@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>P2P Messenger</title>
+<link rel="stylesheet" href="style.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- CONNECT SCREEN -->
+  <div id="connect-screen" class="screen">
+    <div class="card">
+      <h1>🔒 P2P Messenger</h1>
+      <p class="subtitle">Direct, end-to-end encrypted chat &amp; calls. No server ever sees your messages.</p>
+
+      <label>Room code (share this with the other person)</label>
+      <div class="room-row">
+        <input id="room-input" type="text" placeholder="e.g. blue-falcon-42" autocomplete="off" />
+        <button id="generate-room-btn" title="Generate a random room code">🎲</button>
+      </div>
+
+      <label>Your display name</label>
+      <input id="name-input" type="text" placeholder="Your name" autocomplete="off" />
+
+      <button id="connect-btn" class="primary-btn">Connect</button>
+      <p id="connect-status" class="status-text"></p>
+
+      <p class="hint">Both people must open this app and enter the <b>same room code</b> at roughly the same time. The connection only works while both of you are online — there is no message queue or server storage.</p>
+    </div>
+  </div>
+
+  <!-- MAIN APP SCREEN -->
+  <div id="main-screen" class="screen hidden">
+
+    <header id="topbar">
+      <div class="peer-status">
+        <span id="status-dot" class="dot offline"></span>
+        <span id="status-text">Waiting for peer…</span>
+      </div>
+      <div class="call-controls">
+        <button id="audio-call-btn" title="Audio call">🎙️</button>
+        <button id="video-call-btn" title="Video call">🎥</button>
+        <button id="screen-share-btn" title="Share screen">🖥️</button>
+        <button id="screen-share-mic-btn" title="Include microphone while sharing">🎤</button>
+        <button id="screen-share-audio-btn" title="Include system audio while sharing">🔊</button>
+        <button id="backup-btn" title="Download chat backup (.zip)">⬇️ Backup</button>
+      </div>
+    </header>
+
+    <div id="audio-call-bar" class="hidden">
+      <span class="acb-icon">🎙️</span>
+      <span class="acb-label">Audio call</span>
+      <span id="audio-call-timer" class="call-timer">00:00</span>
+      <button id="audio-toggle-mic-btn" title="Mute/Unmute">🔈</button>
+      <button id="audio-call-end-btn" title="End call">📴</button>
+    </div>
+
+    <div id="video-area" class="hidden">
+      <div id="call-panel-header">
+        <span class="drag-handle">⠿⠿ Call</span>
+        <div class="panel-actions">
+          <button id="toggle-mic-btn" title="Mute/Unmute">🔈</button>
+          <button id="toggle-cam-btn" title="Camera on/off">📷</button>
+          <button id="swap-btn" title="Swap main/small view">⇄</button>
+          <button id="popout-btn" title="Open in a separate window">🗔</button>
+          <button id="fullscreen-btn" title="Fullscreen">⛶</button>
+          <button id="end-call-btn" class="danger" title="End call">📴</button>
+        </div>
+      </div>
+      <button id="bubble-close-btn" class="bubble-close" title="End call">✕</button>
+      <span class="bubble-hint">Tap to expand</span>
+      <div id="video-stage">
+        <div class="video-tile remote is-main">
+          <video id="remote-video" autoplay playsinline></video>
+          <span class="video-label">Peer</span>
+        </div>
+        <div class="video-tile local is-pip">
+          <video id="local-video" autoplay playsinline muted></video>
+          <span class="video-label">You</span>
+        </div>
+      </div>
+    </div>
+
+    <main id="chat-area">
+      <div id="messages"></div>
+    </main>
+
+    <footer id="composer">
+      <input id="file-input" type="file" class="hidden" />
+      <button id="attach-btn" title="Send a file" disabled>📎</button>
+      <button id="voice-btn" title="Record a voice message" disabled>🎤</button>
+      <input id="message-input" type="text" placeholder="Type a message…" autocomplete="off" disabled />
+      <button id="send-btn" class="primary-btn" disabled>Send</button>
+    </footer>
+    <div id="recording-banner" class="hidden">
+      <span class="rec-dot"></span> Recording voice message… <button id="stop-recording-btn">Stop &amp; send</button>
+      <button id="cancel-recording-btn">Cancel</button>
+    </div>
+
+  </div>
+
+</div>
+
+<script src="client.js"></script>
+</body>
+</html>

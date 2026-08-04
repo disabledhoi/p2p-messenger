@@ -1,0 +1,13 @@
+{
+  "name": "p2p-messenger",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Peer-to-peer, end-to-end encrypted chat with audio/video calls and screen share.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "ws": "^8.17.0"
+  }
+}
