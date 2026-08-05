@@ -54,6 +54,7 @@ const joinRequestsEl = $('join-requests');
 const lobbyActions = $('lobby-actions');
 
 // ---- DOM: main screen ----
+const mainJoinRequestsEl = $('main-join-requests');
 const statusDot = $('status-dot');
 const statusText = $('status-text');
 const messagesEl = $('messages');
@@ -94,6 +95,7 @@ const audioCallEndBtn = $('audio-call-end-btn');
 const bubbleCloseBtn = $('bubble-close-btn');
 const toggleMicBtn = $('toggle-mic-btn');
 const toggleCamBtn = $('toggle-cam-btn');
+const switchCameraBtn = $('switch-camera-btn');
 const audioToggleMicBtn = $('audio-toggle-mic-btn');
 
 const attachBtn = $('attach-btn');
@@ -143,6 +145,8 @@ let remoteMainStreamId = null;   // stream id of the peer's camera/mic — lets 
 let remoteScreenAudioEl = null;  // hidden <audio> element playing the peer's shared system audio
 let inCall = false;
 let isAudioOnlyCall = false;
+let currentFacingMode = 'user'; // 'user' (front) | 'environment' (rear) — phone camera in a video call
+let switchingCamera = false;
 let callStartTime = null;
 let callPhase = 'idle'; // 'idle' | 'outgoing' | 'incoming' | 'active'
 let pendingCallType = null; // 'audio' | 'video' — the type being negotiated/rung
@@ -482,7 +486,24 @@ function onJoined(data) {
   updateRoomControlsEnabled();
   updateEndRoomVisibility();
 
-  if (data.rejoined) return; // mid-session recovery — peer-joined/peer-reconnected will follow if needed
+  if (data.rejoined) {
+    // Mid-session recovery. If a peer is already connected (we're just
+    // recovering a flaky drop while chatting), leave the screen alone —
+    // a 'peer-joined'/'peer-reconnected' message follows right behind this
+    // one and drives the WebRTC side back to the main screen. But if this
+    // is a full page reload (all in-memory state, including `peerId`, was
+    // wiped) and nobody else happens to be in the room right now, nothing
+    // else will ever arrive to move us off the "Reconnecting…" screen we
+    // showed at startup — so explicitly restore the right waiting screen.
+    if (!peerId) {
+      if (isInitiator) {
+        showLobbyWaitingForPeer();
+      } else {
+        showLobbyConnecting();
+      }
+    }
+    return;
+  }
 
   if (isInitiator) {
     showLobbyWaitingForPeer();
@@ -495,6 +516,12 @@ function onPeerJoined(data) {
   peerId = data.id;
   peerName = data.name || 'Peer';
   showMainScreen();
+  // Defensive: always start from a clean slate. In every normal flow `pc`
+  // is already null here, but tearing down first (a harmless no-op when
+  // there's nothing to tear down) guarantees we never build a second,
+  // parallel RTCPeerConnection on top of a stale one that's still wired up
+  // to send signals under someone else's peer id.
+  teardownPeerConnection();
   setupPeerConnection();
 }
 
@@ -555,7 +582,13 @@ function onJoinPending() {
 
 function onJoinRequest(data) {
   pendingRequests.set(data.id, { id: data.id, name: data.name });
-  if (!lobbyScreen.classList.contains('hidden')) renderJoinRequests();
+  renderJoinRequests();
+  // The host might already be mid-chat with someone else (who left, say),
+  // not sitting on the lobby screen — make sure a request like this doesn't
+  // go unnoticed just because it's a small banner above the chat.
+  if (!mainScreen.classList.contains('hidden')) {
+    addSystemMessage(`${data.name} wants to join the room.`);
+  }
 }
 
 function onJoinDeclined() {
@@ -578,25 +611,30 @@ function addLobbyActionButton(label, onClick, primary) {
   return btn;
 }
 
+// Requests to join are shown in two places: the lobby (while waiting for
+// the first person) and a banner on the main screen (if the host is
+// already mid-chat, e.g. an earlier guest left and someone new is asking
+// to join). Both stay in sync with the same pendingRequests map.
+const joinRequestContainers = [joinRequestsEl, mainJoinRequestsEl].filter(Boolean);
+
 function renderJoinRequests() {
-  joinRequestsEl.innerHTML = '';
-  if (pendingRequests.size === 0) { joinRequestsEl.classList.add('hidden'); return; }
-  joinRequestsEl.classList.remove('hidden');
-  for (const [id, req] of pendingRequests) {
-    const card = document.createElement('div');
-    card.className = 'request-card';
-    card.innerHTML = `
+  const html = [...pendingRequests.entries()].map(([id, req]) => `
+    <div class="request-card">
       <span><span class="request-name">${escapeHtml(req.name)}</span><span class="request-sub">wants to join</span></span>
       <span class="request-actions">
         <button type="button" class="accept-btn" data-id="${escapeHtml(id)}">Accept</button>
         <button type="button" class="decline-btn" data-id="${escapeHtml(id)}">Decline</button>
       </span>
-    `;
-    joinRequestsEl.appendChild(card);
-  }
+    </div>
+  `).join('');
+
+  joinRequestContainers.forEach((el) => {
+    el.innerHTML = html;
+    el.classList.toggle('hidden', pendingRequests.size === 0);
+  });
 }
 
-joinRequestsEl.addEventListener('click', (e) => {
+function handleJoinRequestClick(e) {
   const btn = e.target.closest('button[data-id]');
   if (!btn || !ws) return;
   const id = btn.dataset.id;
@@ -607,7 +645,8 @@ joinRequestsEl.addEventListener('click', (e) => {
   }
   pendingRequests.delete(id);
   renderJoinRequests();
-});
+}
+joinRequestContainers.forEach((el) => el.addEventListener('click', handleJoinRequestClick));
 
 function showLobbyWaitingForPeer() {
   lobbyIcon.textContent = '⏳';
@@ -699,8 +738,14 @@ function showMainScreen() {
   updateRoomControlsEnabled();
 }
 
+// The host's only way out is "End room" (permanent, for everyone) — there's
+// no separate "Leave" for them, since the room can't meaningfully continue
+// without whoever can approve joiners / end it. The guest gets the reverse:
+// "Leave" only, since ending the room outright isn't theirs to do.
 function updateEndRoomVisibility() {
-  endRoomBtn.classList.toggle('hidden', !(session && session.isInitiator));
+  const isHost = !!(session && session.isInitiator);
+  endRoomBtn.classList.toggle('hidden', !isHost);
+  leaveRoomBtn.classList.toggle('hidden', isHost);
 }
 
 // ---------------------------------------------------------------
@@ -717,10 +762,21 @@ endRoomBtn.onclick = () => {
 };
 
 leaveRoomBtn.onclick = () => {
+  if (session && session.isInitiator) return; // host has no "leave" — only "end room"
   manualDisconnect = true;
   if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
-  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'leave' }));
-  if (ws) { try { ws.close(); } catch {} }
+  // Send 'leave' and give it a beat to actually reach the server before we
+  // close the socket — closing in the very same tick occasionally raced
+  // the send on some browsers, which made the server treat it as a dropped
+  // connection (holding the seat for the reconnect grace period) instead of
+  // an intentional leave, blocking an immediate rejoin with the same code.
+  const socket = ws;
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    try { socket.send(JSON.stringify({ type: 'leave' })); } catch {}
+    setTimeout(() => { try { socket.close(); } catch {} }, 250);
+  } else if (socket) {
+    try { socket.close(); } catch {}
+  }
   teardownPeerConnection();
   clearSession();
   resetChatState();
@@ -845,6 +901,29 @@ function teardownPeerConnection() {
   remoteMainStreamId = null;
   if (remoteScreenAudioEl) { try { remoteScreenAudioEl.srcObject = null; } catch {} }
   stopLocalMedia();
+
+  // Any in-progress call is inherently over once the underlying connection
+  // is gone (peer left, a reconnect is rebuilding it, room ended, etc).
+  // Without this, a call's "active"/"busy" flags could survive a teardown
+  // and linger into the next connection — blocking new calls, or leaving
+  // stale video/audio UI showing — for whoever connects next.
+  if (screenStream) { screenStream.getTracks().forEach((t) => t.stop()); screenStream = null; }
+  screenAudioSender = null;
+  sharingScreen = false;
+  remoteSharingScreen = false;
+  inCall = false;
+  isAudioOnlyCall = false;
+  callPhase = 'idle';
+  pendingCallType = null;
+  hideInviteOverlay();
+  stopCallTimer();
+  audioCallBtn.classList.remove('active');
+  videoCallBtn.classList.remove('active');
+  panelScreenBtn.classList.remove('active');
+  audioCallBar.classList.add('hidden');
+  hideVideoArea();
+  localVideo.srcObject = null;
+  remoteVideo.srcObject = null;
 }
 
 // ---------------------------------------------------------------
@@ -1510,6 +1589,10 @@ inviteAcceptBtn.onclick = async () => {
   if (callPhase !== 'incoming') return;
   const type = pendingCallType;
   hideInviteOverlay();
+  // Request fullscreen synchronously within this click, before any `await` —
+  // browsers revoke the "user gesture" needed for the Fullscreen API once
+  // the call stack unwinds past an awaited async boundary.
+  if (type === 'video') attemptMobileFullscreen();
   sendCallSignal('accept');
   const ok = await startCall({ audio: true, video: type === 'video' });
   if (!ok) {
@@ -1528,17 +1611,63 @@ if (toggleMicBtn) toggleMicBtn.onclick = () => toggleMic();
 if (toggleCamBtn) toggleCamBtn.onclick = () => toggleCamera();
 if (audioToggleMicBtn) audioToggleMicBtn.onclick = () => toggleMic();
 
+// True Fullscreen API request for mobile — this is what actually hides the
+// browser's address bar (the CSS "full mobile view" alone just fills the
+// visible viewport, chrome and all). Browsers only allow this from inside a
+// direct user gesture (a click/tap), so `requestFullscreen()` must be the
+// first thing called, with no `await` ahead of it in the same handler.
+// Also tries to lock the screen to landscape, matching how a call/screen
+// share is actually viewed — harmless if unsupported.
+function requestMobileFullscreen() {
+  // Requesting fullscreen on #video-area only works once it's actually
+  // visible — at the moment a call is accepted it's still display:none
+  // (showVideoArea() only runs later, once getUserMedia succeeds), and
+  // some browsers throw SYNCHRONOUSLY for a fullscreen request on a
+  // display:none element rather than just rejecting the promise. That
+  // synchronous throw was escaping uncaught and killing the rest of the
+  // click handler it ran inside of — including, critically, the call
+  // "accept" signal that was supposed to be sent right after it, which is
+  // why accepting a video call looked like it silently did nothing. Fall
+  // back to fullscreening the page itself when the panel isn't visible
+  // yet; once it is (e.g. re-expanding an already-active call), target it
+  // directly as before for the nicer fullscreen layout.
+  const targetVisible = videoArea.requestFullscreen && !videoArea.classList.contains('hidden');
+  const el = targetVisible ? videoArea : document.documentElement;
+  return el.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+    if (screen.orientation && screen.orientation.lock) {
+      screen.orientation.lock('landscape').catch(() => {});
+    }
+  });
+}
+
+// Best-effort auto-fullscreen, called from genuine user-gesture handlers
+// (accepting a call, tapping the minimized call bubble to expand it,
+// toggling the camera on) so people don't have to separately hunt for and
+// tap the ⛶ button just to get rid of the address bar.
+function attemptMobileFullscreen() {
+  if (!mobileCallMQ.matches || document.fullscreenElement) return;
+  // Wrapped in try/catch on top of the .catch() below as a hard guarantee:
+  // this is a pure nice-to-have, so no failure mode of the Fullscreen API —
+  // sync throw or async rejection alike, on this browser or some future
+  // one — should ever be able to break whatever gesture handler called us.
+  try {
+    requestMobileFullscreen().catch(() => {
+      // Fullscreen isn't available/allowed here — the CSS full-screen call
+      // view still works fine, just with the browser's address bar visible.
+    });
+  } catch {
+    // Synchronous failure — same story, just ignore it.
+  }
+}
+
 fullscreenBtn.onclick = async () => {
   if (pipWindow) return;
   if (mobileCallMQ.matches) {
     try {
       if (!document.fullscreenElement) {
-        if (videoArea.requestFullscreen) {
-          await videoArea.requestFullscreen({ navigationUI: 'hide' });
-        } else {
-          await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-        }
+        await requestMobileFullscreen();
       } else {
+        if (screen.orientation && screen.orientation.unlock) { try { screen.orientation.unlock(); } catch {} }
         await document.exitFullscreen();
       }
       return;
@@ -1556,6 +1685,9 @@ fullscreenBtn.onclick = async () => {
 
 document.addEventListener('fullscreenchange', () => {
   fullscreenBtn.textContent = document.fullscreenElement ? '⛶ Exit' : '⛶';
+  if (!document.fullscreenElement && screen.orientation && screen.orientation.unlock) {
+    try { screen.orientation.unlock(); } catch {}
+  }
 });
 
 function showVideoArea(opts = {}) {
@@ -1630,6 +1762,7 @@ videoArea.addEventListener('pointerup', (e) => {
   bubbleDragging = false;
   if (!bubbleMoved && !e.target.closest('.bubble-close')) {
     setMobileMinimized(false);
+    attemptMobileFullscreen();
   }
 });
 videoArea.addEventListener('pointercancel', () => { bubbleDragging = false; });
@@ -1641,7 +1774,12 @@ bubbleCloseBtn.onclick = (e) => {
 
 // --- Drag the floating call panel anywhere on screen (desktop only) ---
 const callPanelHeader = $('call-panel-header');
-const mobileCallMQ = window.matchMedia('(max-width: 768px)');
+// Keep this identical to the CSS `@media` query in style.css that gates the
+// full-screen mobile call view — matching on width OR height so a phone
+// rotated to landscape (width can exceed 768px, but the short side stays
+// phone-sized) still gets the full-screen treatment instead of falling back
+// to the small desktop floating panel.
+const mobileCallMQ = window.matchMedia('(max-width: 768px), (max-height: 500px)');
 let dragOffsetX = 0, dragOffsetY = 0, dragging = false;
 
 callPanelHeader.addEventListener('pointerdown', (e) => {
@@ -1816,6 +1954,7 @@ function openFallbackPopout() {
 
 async function startCall(constraints) {
   if (!pc) return false;
+  currentFacingMode = 'user'; // a fresh call starts on the front camera, like getUserMedia's default
   try {
     localStream = await navigator.mediaDevices.getUserMedia(constraints);
   } catch (err) {
@@ -2032,6 +2171,7 @@ async function toggleScreenShare() {
   panelScreenBtn.classList.add('active');
   sendCallSignal('screen-start');
   updateVideoLayout();
+  updateSwitchCameraVisibility(); // camera switch doesn't apply while sharing the screen
 
   screenVideoTrack.onended = () => stopScreenShare();
   if (screenAudioTrack) screenAudioTrack.onended = () => { if (sharingScreen) stopScreenShare(); };
@@ -2064,12 +2204,20 @@ async function stopScreenShare() {
   }
 
   updateVideoLayout();
+  updateSwitchCameraVisibility(); // camera switch is available again now that the camera is back
 }
 
 function endCall(notifyPeer = true) {
   const wasActive = inCall || sharingScreen;
   if (screenStream) { screenStream.getTracks().forEach((t) => t.stop()); screenStream = null; sharingScreen = false; }
   screenAudioSender = null;
+  // Each call gets a fresh local media stream (a new random stream id from
+  // getUserMedia), so if a second call starts later in the same session,
+  // the *next* incoming stream should be treated as the new "main" one —
+  // otherwise its audio track would be mistaken for screen-share audio
+  // (wrong stream id) and get routed to the hidden element instead of the
+  // normal call audio.
+  remoteMainStreamId = null;
   stopLocalMedia();
   if (pc) {
     pc.getSenders().forEach((s) => { if (s.track) { try { pc.removeTrack(s); } catch {} } });
@@ -2093,6 +2241,7 @@ function endCall(notifyPeer = true) {
   if (toggleCamBtn) { toggleCamBtn.textContent = '📷'; toggleCamBtn.title = 'Camera on/off'; }
   if (audioToggleMicBtn) { audioToggleMicBtn.textContent = '🔈'; audioToggleMicBtn.title = 'Mute/Unmute'; }
   updateVideoLayout();
+  updateSwitchCameraVisibility();
   updateTopButtonsDisabled();
   if (notifyPeer && wasActive) sendCallSignal('end');
 }
@@ -2112,6 +2261,17 @@ function updateLocalMediaButtons() {
   if (toggleMicBtn) { toggleMicBtn.textContent = audioEnabled ? '🔈' : '🔇'; toggleMicBtn.title = audioEnabled ? 'Mute' : 'Unmute'; }
   if (audioToggleMicBtn) { audioToggleMicBtn.textContent = audioEnabled ? '🔈' : '🔇'; audioToggleMicBtn.title = audioEnabled ? 'Mute' : 'Unmute'; }
   if (toggleCamBtn) { toggleCamBtn.textContent = videoEnabled ? '📷' : '🚫📷'; toggleCamBtn.title = videoEnabled ? 'Turn camera off' : 'Turn camera on'; }
+  updateSwitchCameraVisibility();
+}
+
+// Switching between front/rear camera only makes sense on a phone, with an
+// actual camera track active (not screen sharing, which replaces the
+// outgoing video with the shared screen instead).
+function updateSwitchCameraVisibility() {
+  if (!switchCameraBtn) return;
+  const hasVideo = localStream && localStream.getVideoTracks().length > 0;
+  const show = mobileCallMQ.matches && hasVideo && !sharingScreen;
+  switchCameraBtn.classList.toggle('hidden', !show);
 }
 
 function updateVideoLayout() {
@@ -2149,6 +2309,7 @@ async function toggleMic() {
 
 async function toggleCamera() {
   if (!pc) return;
+  attemptMobileFullscreen(); // must happen before any `await` below to keep the user-gesture window
   if (localStream && localStream.getVideoTracks().length > 0) {
     const camTrack = localStream.getVideoTracks()[0];
     camTrack.enabled = !camTrack.enabled;
@@ -2163,6 +2324,60 @@ async function toggleCamera() {
     addSystemMessage('You turned your camera on.');
   } catch (err) {
     addSystemMessage('Could not enable camera: ' + (err && err.message ? err.message : err));
+  }
+}
+
+// Switch between a phone's front and rear camera mid-call. Grabs a fresh
+// track with the opposite facingMode and swaps it into the existing video
+// sender via replaceTrack — this is the same technique screen sharing uses
+// to change what's being sent without renegotiating the whole connection,
+// so the peer's view updates in place and the microphone is untouched.
+if (switchCameraBtn) switchCameraBtn.onclick = () => switchCamera();
+
+async function switchCamera() {
+  if (!pc || !localStream || sharingScreen || switchingCamera) return;
+  const oldTrack = localStream.getVideoTracks()[0];
+  if (!oldTrack) return;
+
+  const wantedFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
+  switchingCamera = true;
+  switchCameraBtn.disabled = true;
+
+  try {
+    let newStream;
+    try {
+      newStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { exact: wantedFacingMode } },
+        audio: false,
+      });
+    } catch (err) {
+      // Some devices/browsers reject an `exact` facingMode they don't have
+      // a matching camera for — fall back to a non-exact request, which
+      // just asks for a *preferred* facing mode instead of demanding it.
+      newStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: wantedFacingMode },
+        audio: false,
+      });
+    }
+
+    const newTrack = newStream.getVideoTracks()[0];
+    newTrack.enabled = oldTrack.enabled;
+
+    const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+    if (sender) await sender.replaceTrack(newTrack);
+
+    localStream.removeTrack(oldTrack);
+    oldTrack.stop();
+    localStream.addTrack(newTrack);
+    localVideo.srcObject = localStream;
+
+    currentFacingMode = wantedFacingMode;
+    addSystemMessage(`Switched to the ${wantedFacingMode === 'environment' ? 'rear' : 'front'} camera.`);
+  } catch (err) {
+    addSystemMessage("Couldn't switch camera: " + (err && err.message ? err.message : err));
+  } finally {
+    switchingCamera = false;
+    switchCameraBtn.disabled = false;
   }
 }
 

@@ -21,8 +21,19 @@ const wss = new WebSocket.Server({ server });
 
 // How long we hold a disconnected peer's seat before giving it up for good.
 // This is what lets someone with a flaky connection drop and come back
-// without losing their spot in the room.
-const RECONNECT_GRACE_MS = 90 * 1000;
+// without losing their spot in the room. Overridable via env for testing
+// or deployment tuning.
+const RECONNECT_GRACE_MS = Number(process.env.RECONNECT_GRACE_MS) || 90 * 1000;
+
+// The host gets a shorter grace period. There's no separate "leave" option
+// for the host anymore — closing the tab and losing the connection look
+// identical to the server either way, so this single timer covers both:
+// a host with slow/flaky internet (browser still open) gets a full minute
+// to reconnect and the room carries on as normal, but if they never come
+// back — whether because their tab is gone or their connection truly died
+// — the room automatically and permanently ends after that minute, since
+// nobody else can approve joiners or end it on the host's behalf.
+const HOST_RECONNECT_GRACE_MS = Number(process.env.HOST_RECONNECT_GRACE_MS) || 60 * 1000;
 
 // roomId -> {
 //   creatorId: string,
@@ -127,7 +138,23 @@ function handleJoinRoom(ws, msg) {
     return;
   }
 
-  if (roomObj.peers.size >= 2) { send(ws, { type: 'room-full' }); return; }
+  if (roomObj.peers.size >= 2) {
+    // The room looks full, but the "other" seat might just be someone whose
+    // connection dropped and hasn't reconnected yet (still held during their
+    // reconnect grace period). Don't force a brand-new join attempt to wait
+    // out that whole grace period — bump the stale seat and let them in.
+    // Never bump the host's own seat this way, only a non-creator guest.
+    let bumped = false;
+    for (const [pid, p] of roomObj.peers) {
+      if (pid !== roomObj.creatorId && p.disconnectTimer) {
+        clearTimeout(p.disconnectTimer);
+        roomObj.peers.delete(pid);
+        bumped = true;
+        break;
+      }
+    }
+    if (!bumped) { send(ws, { type: 'room-full' }); return; }
+  }
 
   if (roomObj.joinMode === 'approval') {
     roomObj.pending.set(id, { ws, name });
@@ -230,7 +257,13 @@ function handleEndRoom(ws) {
   if (!roomObj) return;
   if (ws.peerId !== roomObj.creatorId) return; // only the host can end the room
 
-  endedRooms.add(ws.roomId);
+  endRoomNow(ws.roomId, roomObj);
+}
+
+// Ends a room outright: notifies everyone still connected or waiting on
+// approval, retires the room code permanently, and drops it from memory.
+function endRoomNow(roomId, roomObj) {
+  endedRooms.add(roomId);
   for (const [, p] of roomObj.peers) {
     if (p.disconnectTimer) clearTimeout(p.disconnectTimer);
     send(p.ws, { type: 'room-ended' });
@@ -238,13 +271,25 @@ function handleEndRoom(ws) {
   for (const [, p] of roomObj.pending) {
     send(p.ws, { type: 'room-ended' });
   }
-  rooms.delete(ws.roomId);
+  rooms.delete(roomId);
 }
 
 function handleLeave(ws) {
   const roomObj = rooms.get(ws.roomId);
   if (!roomObj) return;
   const id = ws.peerId;
+
+  // The host has no separate "leave" anymore (only "end room"), but handle
+  // it defensively anyway: if the creator's identity ever sends 'leave',
+  // treat it the same as ending the room rather than leaving it orphaned
+  // with no one able to approve joiners or end it.
+  if (id === roomObj.creatorId) {
+    endRoomNow(ws.roomId, roomObj);
+    ws.roomId = null;
+    ws.peerId = null;
+    return;
+  }
+
   const entry = roomObj.peers.get(id);
   if (entry && entry.disconnectTimer) clearTimeout(entry.disconnectTimer);
   roomObj.peers.delete(id);
@@ -282,6 +327,7 @@ function handleSocketClose(ws) {
 
   const roomId = ws.roomId;
   const peerId = ws.peerId;
+  const isHost = peerId === roomObj.creatorId;
 
   const other = otherPeer(roomObj, peerId);
   if (other) send(other.ws, { type: 'peer-reconnecting', id: peerId });
@@ -291,11 +337,21 @@ function handleSocketClose(ws) {
     if (!r) return;
     const e = r.peers.get(peerId);
     if (!e || e.ws !== ws) return; // reconnected in the meantime
+
+    if (isHost) {
+      // The host never came back — whether their tab closed outright or
+      // their connection just never recovered, the room can't meaningfully
+      // continue without them, so it ends automatically instead of sitting
+      // around with nobody able to approve joiners or end it.
+      endRoomNow(roomId, r);
+      return;
+    }
+
     r.peers.delete(peerId);
     const remaining = otherPeer(r, peerId);
     if (remaining) send(remaining.ws, { type: 'peer-left', id: peerId, permanent: true });
     cleanupRoomIfEmpty(roomId, r);
-  }, RECONNECT_GRACE_MS);
+  }, isHost ? HOST_RECONNECT_GRACE_MS : RECONNECT_GRACE_MS);
 }
 
 const PORT = process.env.PORT || 3000;

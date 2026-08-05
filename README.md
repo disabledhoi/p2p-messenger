@@ -59,18 +59,38 @@ This starts the server on `http://localhost:3000`.
 If someone's connection drops (bad wifi, phone lock, etc.), they are
 **not** removed from the room. The app automatically tries to
 reconnect them — including recovering automatically after a page
-reload — for about 90 seconds before giving up. The other person sees
-a "waiting to reconnect" notice instead of being kicked back to the
-home screen. If reconnecting fails (grace period expired, or the room
-was ended), you're guided back to try joining again.
+reload — before giving up. The other person sees a "waiting to
+reconnect" notice instead of being kicked back to the home screen.
+
+- A **guest's** dropped connection is held for about 90 seconds.
+- The **host's** dropped connection is held for about 60 seconds —
+  see "Ending a room" below for why theirs is shorter and handled
+  differently.
+
+If reconnecting fails (grace period expired, or the room was ended),
+you're guided back to try joining again.
 
 ## Ending a room
 
-The room's creator can permanently **end** a room from the chat
-screen. This notifies everyone still connected, and that room code can
-never be created or joined again — start a fresh room to keep
-chatting. Leaving (without ending) just disconnects you; the room
-itself stays open.
+Only the host can permanently end a room, and it's their only way to
+leave — there's no separate "Leave" button for the host, just "End
+room" in the chat screen. This notifies everyone still connected, and
+that room code can never be created or joined again — start a fresh
+room to keep chatting.
+
+This also happens automatically if the host disappears without
+clicking anything — closes the tab, loses power, whatever. The server
+can't tell the difference between "the host's tab is gone" and "the
+host's internet is just slow" (both look identical: the connection
+just drops), so it treats both the same way: it waits about a minute
+for the host to reconnect, and if the room is still working normally
+by then, nothing happens. If a full minute passes with no host, the
+room ends automatically for whoever's left — since only the host can
+approve joiners or end the room, there's no good reason to leave it
+open indefinitely with no host.
+
+The guest, on the other hand, has a plain **Leave** button — leaving
+just disconnects them; the room stays open for the host.
 
 ## Using it across two different networks
 
@@ -106,6 +126,11 @@ use this between two different people:
 - On phones, a call opens as a small draggable popup (like WhatsApp/
   Signal) instead of taking over the whole screen. Tap it to go
   full-screen; tap the ⛶/⬆️ button again to shrink it back down.
+- On phones, a 🔄 button in the call controls switches between the front
+  and rear camera mid-call — the other person's view updates in place,
+  and your microphone isn't affected. It's hidden while screen sharing
+  (there's no camera feed to switch then) and on desktop, where it
+  doesn't apply.
 - Screen sharing requires a desktop browser — most mobile browsers
   don't expose the API a webpage needs to capture the screen.
 

@@ -15,12 +15,21 @@
 
 * { box-sizing: border-box; }
 
+button, input[type="text"] { touch-action: manipulation; }
+
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
   height: 100vh;
+  height: 100dvh; /* real visible viewport on mobile — 100vh assumes the
+    address bar is hidden, so it overshoots once the bar reappears
+    (e.g. right after exiting a fullscreen call) and pushes the
+    composer off-screen since body has overflow:hidden. No effect on
+    desktop/browsers without a dynamic toolbar. */
   overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #app { height: 100%; }
@@ -261,6 +270,16 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   font-size: 12.5px;
 }
 
+#main-join-requests {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-bottom: 1px solid #262c36;
+}
+#main-join-requests .request-card { background: var(--panel-2); }
+
 /* Floating, draggable call panel (video calls + screen share) */
 #video-area {
   position: fixed;
@@ -341,6 +360,7 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 #video-area:fullscreen {
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   top: 0; left: 0; right: auto;
   border-radius: 0;
   display: flex;
@@ -363,6 +383,7 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   position: static;
   width: 100%;
   height: 100vh;
+  height: 100dvh;
   top: auto; right: auto;
   border-radius: 0;
   box-shadow: none;
@@ -374,8 +395,13 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 
 /* Mobile: full-screen, WhatsApp-style call view instead of a small
    floating panel. Draggable local thumbnail instead of a draggable
-   header; no pop-out (mobile browsers don't support it). */
-@media (max-width: 768px) {
+   header; no pop-out (mobile browsers don't support it).
+   Matched on width OR height so a phone rotated to landscape (where
+   width can exceed 768px but the short side is still phone-sized)
+   keeps this full-screen treatment instead of falling back to the
+   small desktop floating panel — this must stay identical to the
+   `mobileCallMQ` query in client.js. */
+@media (max-width: 768px), (max-height: 500px) {
   #video-area:not(.mobile-minimized) {
     top: 0;
     left: 0;
@@ -429,6 +455,73 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   #video-area.mobile-minimized .video-label { display: none; }
   #video-area.mobile-minimized .bubble-close { display: flex; }
   #video-area.mobile-minimized .bubble-hint { display: block; }
+
+  /* --- General phone layout polish (desktop untouched — everything in
+     this block only applies under the mobile breakpoint above) --- */
+
+  /* Cards (home/create/join/lobby): less wasted padding on narrow screens */
+  .card { padding: 22px 18px; }
+  .card h1 { font-size: 21px; }
+  .card h2 { font-size: 17px; }
+  .subtitle { font-size: 13px; margin-bottom: 18px; }
+  .room-row button { min-width: 44px; }
+
+  /* iOS Safari auto-zooms into any input under 16px font-size on focus —
+     bump just these on mobile so tapping to type doesn't jump-zoom. */
+  input[type="text"],
+  #composer input[type="text"] { font-size: 16px; }
+
+  /* Topbar: icon-only call-control buttons so 5 buttons + status fit a
+     narrow screen without feeling cramped or wrapping badly. Also
+     respect the notch/status-bar area on phones that have one. */
+  #topbar {
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+    gap: 8px;
+  }
+  .peer-status { font-size: 13px; min-width: 0; }
+  #status-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 38vw;
+  }
+  .call-controls { gap: 6px; }
+  .call-controls button {
+    padding: 8px 10px;
+    font-size: 16px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .btn-label { display: none; }
+
+  /* Chat: a little more room for bubbles on a narrow screen */
+  .msg { max-width: 82%; }
+  .msg.file-bubble, .msg.voice-bubble { max-width: 88%; }
+
+  /* Composer: tighter spacing frees up room for the text input itself */
+  #composer {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+  #attach-btn, #voice-btn { padding: 10px 12px; }
+  #composer .primary-btn { padding: 10px 16px; }
+  #composer-context { padding: 0 12px; }
+
+  /* In-call control bar (mic/cam/screen/end etc.) — bigger touch targets */
+  .panel-actions button {
+    padding: 8px 10px;
+    font-size: 15px;
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  /* Incoming/outgoing call screen — slightly smaller so it comfortably
+     fits short viewports (e.g. a landscape phone) without crowding */
+  .invite-icon { width: 72px; height: 72px; font-size: 32px; margin-bottom: 6px; }
+  .invite-btn { width: 54px; height: 54px; font-size: 21px; }
+  .invite-actions { gap: 22px; }
+
+  #audio-call-bar { top: calc(60px + env(safe-area-inset-top)); }
 }
 
 .bubble-close {
@@ -567,7 +660,7 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 }
 
 
-#chat-area { flex: 1; overflow-y: auto; padding: 16px; }
+#chat-area { flex: 1; overflow-y: auto; padding: 16px; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
 #messages { display: flex; flex-direction: column; gap: 8px; max-width: 720px; margin: 0 auto; }
 
 .msg {
@@ -639,9 +732,11 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   line-height: 1;
 }
 .msg-action:hover { background: rgba(0,0,0,0.55); }
-/* Touch devices can't hover — keep actions visible but subtle */
+/* Touch devices can't hover — keep actions visible but subtle, and make
+   them comfortably tappable instead of hover-sized */
 @media (hover: none) {
-  .msg-actions { opacity: 0.8; }
+  .msg-actions { opacity: 0.85; gap: 6px; }
+  .msg-action { padding: 6px 9px; font-size: 13px; }
 }
 
 /* Delete menu popup */

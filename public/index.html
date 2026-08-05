@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>P2P Messenger</title>
 <link rel="stylesheet" href="style.css" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -105,9 +105,9 @@
       <div class="call-controls">
         <button id="audio-call-btn" title="Audio call">🎙️</button>
         <button id="video-call-btn" title="Video call">🎥</button>
-        <button id="backup-btn" type="button" title="Download chat backup (.zip)">⬇️ Backup</button>
-        <button id="leave-room-btn" type="button" title="Leave this room">🚪 Leave</button>
-        <button id="end-room-btn" type="button" class="danger hidden" title="Permanently end this room for everyone">⛔ End room</button>
+        <button id="backup-btn" type="button" title="Download chat backup (.zip)">⬇️ <span class="btn-label">Backup</span></button>
+        <button id="leave-room-btn" type="button" title="Leave this room">🚪 <span class="btn-label">Leave</span></button>
+        <button id="end-room-btn" type="button" class="danger hidden" title="Permanently end this room for everyone">⛔ <span class="btn-label">End room</span></button>
       </div>
     </header>
 
@@ -116,6 +116,10 @@
       <span id="reconnect-text">Reconnecting…</span>
       <button id="reconnect-retry-btn" type="button">Retry now</button>
     </div>
+
+    <!-- Requests to join, shown here too (not just the lobby) since the
+         host may already be mid-chat with someone else who left. -->
+    <div id="main-join-requests" class="hidden"></div>
 
     <!-- Incoming/outgoing call screen — like WhatsApp/Signal, nothing about
          your mic or camera turns on until the call is actually accepted. -->
@@ -146,6 +150,7 @@
         <div class="panel-actions">
           <button id="toggle-mic-btn" title="Mute/Unmute">🔈</button>
           <button id="toggle-cam-btn" title="Camera on/off">📷</button>
+          <button id="switch-camera-btn" class="hidden" title="Switch between front and rear camera">🔄</button>
           <button id="panel-screen-btn" title="Share screen (includes system audio)">🖥️</button>
           <button id="swap-btn" title="Swap main/small view">⇄</button>
           <button id="popout-btn" title="Open in a separate window">🗔</button>
