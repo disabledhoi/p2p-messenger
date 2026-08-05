@@ -2,10 +2,11 @@
 //
 // IMPORTANT: This server never sees your messages, calls, or encryption keys.
 // Its only job is to help two browsers exchange WebRTC connection metadata
-// (SDP offers/answers + ICE candidates) so they can open a direct
-// peer-to-peer connection. Once that connection is open, everything
-// (chat, audio, video, screen share) flows directly between the two
-// browsers, encrypted, and this server is no longer involved.
+// (SDP offers/answers + ICE candidates), coordinate room creation/joining
+// (including optional host approval), and help a dropped peer find their
+// way back into the same room. Once the peer-to-peer connection is open,
+// everything (chat, audio, video, screen share) flows directly between the
+// two browsers, encrypted, and this server is no longer involved.
 
 const express = require('express');
 const http = require('http');
@@ -18,8 +19,23 @@ app.use(express.static(path.join(__dirname, 'public')));
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server });
 
-// roomId -> Map(peerId -> ws)
+// How long we hold a disconnected peer's seat before giving it up for good.
+// This is what lets someone with a flaky connection drop and come back
+// without losing their spot in the room.
+const RECONNECT_GRACE_MS = 90 * 1000;
+
+// roomId -> {
+//   creatorId: string,
+//   joinMode: 'anyone' | 'approval',
+//   peers: Map(peerId -> { ws, name, disconnectTimer }),
+//   pending: Map(peerId -> { ws, name }),   // awaiting host approval
+// }
 const rooms = new Map();
+
+// Room codes that were explicitly ended by their creator. Ended rooms are
+// permanently retired — the same code can't be recreated or rejoined,
+// so a fresh room (new code) is required to keep chatting.
+const endedRooms = new Set();
 
 function send(ws, obj) {
   if (ws && ws.readyState === WebSocket.OPEN) {
@@ -27,9 +43,23 @@ function send(ws, obj) {
   }
 }
 
+function otherPeer(roomObj, exceptId) {
+  for (const [pid, p] of roomObj.peers) {
+    if (pid !== exceptId) return { id: pid, ...p };
+  }
+  return null;
+}
+
+function cleanupRoomIfEmpty(roomId, roomObj) {
+  if (roomObj.peers.size === 0 && roomObj.pending.size === 0) {
+    rooms.delete(roomId);
+  }
+}
+
 wss.on('connection', (ws) => {
   ws.roomId = null;
   ws.peerId = null;
+  ws.pendingJoin = false;
 
   ws.on('message', (raw) => {
     let msg;
@@ -38,61 +68,235 @@ wss.on('connection', (ws) => {
     } catch {
       return;
     }
+    if (!msg || typeof msg.type !== 'string') return;
 
-    if (msg.type === 'join') {
-      const { room, id } = msg;
-      if (!room || !id) return;
-
-      let peers = rooms.get(room);
-      if (!peers) {
-        peers = new Map();
-        rooms.set(room, peers);
-      }
-
-      if (peers.size >= 2 && !peers.has(id)) {
-        send(ws, { type: 'room-full' });
-        return;
-      }
-
-      const isInitiator = peers.size === 0;
-      ws.roomId = room;
-      ws.peerId = id;
-      peers.set(id, ws);
-
-      send(ws, { type: 'joined', initiator: isInitiator, id });
-
-      // Tell the existing peer (if any) that we joined, and tell us about them.
-      for (const [pid, pws] of peers) {
-        if (pid !== id) {
-          send(pws, { type: 'peer-joined', id });
-          send(ws, { type: 'peer-joined', id: pid });
-        }
-      }
-      return;
-    }
-
-    if (msg.type === 'signal') {
-      const peers = rooms.get(ws.roomId);
-      if (!peers) return;
-      const target = peers.get(msg.to);
-      if (target) {
-        send(target, { type: 'signal', from: ws.peerId, data: msg.data });
-      }
-      return;
+    switch (msg.type) {
+      case 'create-room': return handleCreateRoom(ws, msg);
+      case 'join-room': return handleJoinRoom(ws, msg);
+      case 'rejoin': return handleRejoin(ws, msg);
+      case 'approve-join': return handleApproveJoin(ws, msg);
+      case 'decline-join': return handleDeclineJoin(ws, msg);
+      case 'end-room': return handleEndRoom(ws);
+      case 'leave': return handleLeave(ws);
+      case 'signal': return handleSignalMsg(ws, msg);
+      default: return;
     }
   });
 
-  ws.on('close', () => {
-    if (!ws.roomId) return;
-    const peers = rooms.get(ws.roomId);
-    if (!peers) return;
-    peers.delete(ws.peerId);
-    for (const [, pws] of peers) {
-      send(pws, { type: 'peer-left', id: ws.peerId });
-    }
-    if (peers.size === 0) rooms.delete(ws.roomId);
-  });
+  ws.on('close', () => handleSocketClose(ws));
 });
+
+function handleCreateRoom(ws, msg) {
+  const room = (msg.room || '').trim();
+  const id = msg.id;
+  const name = (msg.name || 'Host').trim().slice(0, 60);
+  if (!room || !id) return;
+
+  if (endedRooms.has(room)) { send(ws, { type: 'room-ended' }); return; }
+  if (rooms.has(room)) { send(ws, { type: 'room-exists' }); return; }
+
+  const joinMode = msg.joinMode === 'approval' ? 'approval' : 'anyone';
+  const roomObj = {
+    creatorId: id,
+    joinMode,
+    peers: new Map(),
+    pending: new Map(),
+  };
+  rooms.set(room, roomObj);
+
+  ws.roomId = room;
+  ws.peerId = id;
+  roomObj.peers.set(id, { ws, name, disconnectTimer: null });
+
+  send(ws, { type: 'joined', initiator: true, id, joinMode });
+}
+
+function handleJoinRoom(ws, msg) {
+  const room = (msg.room || '').trim();
+  const id = msg.id;
+  const name = (msg.name || 'Guest').trim().slice(0, 60);
+  if (!room || !id) return;
+
+  if (endedRooms.has(room)) { send(ws, { type: 'room-ended' }); return; }
+  const roomObj = rooms.get(room);
+  if (!roomObj) { send(ws, { type: 'room-not-found' }); return; }
+
+  if (roomObj.peers.has(id)) {
+    // Same id trying to join again (e.g. a stray retry) — treat as rejoin.
+    handleRejoin(ws, msg);
+    return;
+  }
+
+  if (roomObj.peers.size >= 2) { send(ws, { type: 'room-full' }); return; }
+
+  if (roomObj.joinMode === 'approval') {
+    roomObj.pending.set(id, { ws, name });
+    ws.roomId = room;
+    ws.peerId = id;
+    ws.pendingJoin = true;
+    send(ws, { type: 'join-pending' });
+    const creator = roomObj.peers.get(roomObj.creatorId);
+    if (creator) send(creator.ws, { type: 'join-request', id, name });
+    return;
+  }
+
+  admitPeer(roomObj, room, id, name, ws);
+}
+
+function admitPeer(roomObj, room, id, name, ws) {
+  ws.roomId = room;
+  ws.peerId = id;
+  ws.pendingJoin = false;
+  roomObj.peers.set(id, { ws, name, disconnectTimer: null });
+
+  const isInitiator = id === roomObj.creatorId;
+  send(ws, { type: 'joined', initiator: isInitiator, id, joinMode: roomObj.joinMode });
+
+  for (const [pid, p] of roomObj.peers) {
+    if (pid !== id) {
+      send(p.ws, { type: 'peer-joined', id, name });
+      send(ws, { type: 'peer-joined', id: pid, name: p.name });
+    }
+  }
+}
+
+function handleApproveJoin(ws, msg) {
+  const roomObj = rooms.get(ws.roomId);
+  if (!roomObj || ws.peerId !== roomObj.creatorId) return;
+  const pending = roomObj.pending.get(msg.id);
+  if (!pending) return;
+  roomObj.pending.delete(msg.id);
+
+  if (roomObj.peers.size >= 2) {
+    send(pending.ws, { type: 'room-full' });
+    return;
+  }
+
+  admitPeer(roomObj, ws.roomId, msg.id, pending.name, pending.ws);
+
+  // Room is now full — anyone else still waiting on approval can't get in.
+  if (roomObj.peers.size >= 2 && roomObj.pending.size > 0) {
+    for (const [pid, p] of roomObj.pending) {
+      send(p.ws, { type: 'room-full' });
+    }
+    roomObj.pending.clear();
+  }
+}
+
+function handleDeclineJoin(ws, msg) {
+  const roomObj = rooms.get(ws.roomId);
+  if (!roomObj || ws.peerId !== roomObj.creatorId) return;
+  const pending = roomObj.pending.get(msg.id);
+  if (!pending) return;
+  roomObj.pending.delete(msg.id);
+  send(pending.ws, { type: 'join-declined' });
+}
+
+function handleRejoin(ws, msg) {
+  const room = (msg.room || '').trim();
+  const id = msg.id;
+  const name = (msg.name || '').trim().slice(0, 60);
+  if (!room || !id) return;
+
+  if (endedRooms.has(room)) { send(ws, { type: 'room-ended' }); return; }
+  const roomObj = rooms.get(room);
+  if (!roomObj) { send(ws, { type: 'rejoin-failed' }); return; }
+
+  const entry = roomObj.peers.get(id);
+  if (!entry) { send(ws, { type: 'rejoin-failed' }); return; }
+
+  if (entry.disconnectTimer) {
+    clearTimeout(entry.disconnectTimer);
+    entry.disconnectTimer = null;
+  }
+  entry.ws = ws;
+  if (name) entry.name = name;
+  ws.roomId = room;
+  ws.peerId = id;
+  ws.pendingJoin = false;
+
+  const isInitiator = id === roomObj.creatorId;
+  send(ws, { type: 'joined', initiator: isInitiator, id, joinMode: roomObj.joinMode, rejoined: true });
+
+  const other = otherPeer(roomObj, id);
+  if (other) {
+    send(ws, { type: 'peer-joined', id: other.id, name: other.name });
+    send(other.ws, { type: 'peer-reconnected', id });
+  }
+}
+
+function handleEndRoom(ws) {
+  const roomObj = rooms.get(ws.roomId);
+  if (!roomObj) return;
+  if (ws.peerId !== roomObj.creatorId) return; // only the host can end the room
+
+  endedRooms.add(ws.roomId);
+  for (const [, p] of roomObj.peers) {
+    if (p.disconnectTimer) clearTimeout(p.disconnectTimer);
+    send(p.ws, { type: 'room-ended' });
+  }
+  for (const [, p] of roomObj.pending) {
+    send(p.ws, { type: 'room-ended' });
+  }
+  rooms.delete(ws.roomId);
+}
+
+function handleLeave(ws) {
+  const roomObj = rooms.get(ws.roomId);
+  if (!roomObj) return;
+  const id = ws.peerId;
+  const entry = roomObj.peers.get(id);
+  if (entry && entry.disconnectTimer) clearTimeout(entry.disconnectTimer);
+  roomObj.peers.delete(id);
+  for (const [, p] of roomObj.peers) {
+    send(p.ws, { type: 'peer-left', id, permanent: true });
+  }
+  cleanupRoomIfEmpty(ws.roomId, roomObj);
+  ws.roomId = null;
+  ws.peerId = null;
+}
+
+function handleSignalMsg(ws, msg) {
+  const roomObj = rooms.get(ws.roomId);
+  if (!roomObj) return;
+  const target = roomObj.peers.get(msg.to);
+  if (target) send(target.ws, { type: 'signal', from: ws.peerId, data: msg.data });
+}
+
+function handleSocketClose(ws) {
+  if (ws.pendingJoin && ws.roomId && ws.peerId) {
+    const roomObj = rooms.get(ws.roomId);
+    if (roomObj) {
+      roomObj.pending.delete(ws.peerId);
+      cleanupRoomIfEmpty(ws.roomId, roomObj);
+    }
+    return;
+  }
+
+  if (!ws.roomId || !ws.peerId) return;
+  const roomObj = rooms.get(ws.roomId);
+  if (!roomObj) return;
+
+  const entry = roomObj.peers.get(ws.peerId);
+  if (!entry || entry.ws !== ws) return; // stale close — a rejoin already replaced this socket
+
+  const roomId = ws.roomId;
+  const peerId = ws.peerId;
+
+  const other = otherPeer(roomObj, peerId);
+  if (other) send(other.ws, { type: 'peer-reconnecting', id: peerId });
+
+  entry.disconnectTimer = setTimeout(() => {
+    const r = rooms.get(roomId);
+    if (!r) return;
+    const e = r.peers.get(peerId);
+    if (!e || e.ws !== ws) return; // reconnected in the meantime
+    r.peers.delete(peerId);
+    const remaining = otherPeer(r, peerId);
+    if (remaining) send(remaining.ws, { type: 'peer-left', id: peerId, permanent: true });
+    cleanupRoomIfEmpty(roomId, r);
+  }, RECONNECT_GRACE_MS);
+}
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {

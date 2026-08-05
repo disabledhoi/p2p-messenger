@@ -1,34 +1,75 @@
 /* ============================================================
    P2P Messenger client
    - Uses the signaling server ONLY to exchange WebRTC SDP/ICE
-     metadata (needed to open a direct connection).
+     metadata, coordinate room creation/joining (incl. optional
+     host approval), and help a dropped peer reconnect.
    - Chat messages are encrypted with AES-GCM using a key derived
      from an ephemeral ECDH exchange done directly between the two
      browsers over the WebRTC data channel. The signaling server
      never sees the key or the plaintext.
-   - Audio/video/screen share ride the same RTCPeerConnection as
-     WebRTC media tracks (already DTLS-SRTP encrypted end-to-end).
-   - Nothing works unless the RTCPeerConnection + data channel is
-     actually open, i.e. both people are online at the same time.
+   - Audio/video/screen share (including system audio while
+     screen sharing) ride the same RTCPeerConnection as WebRTC
+     media tracks (already DTLS-SRTP encrypted end-to-end).
    ============================================================ */
 
 const $ = (id) => document.getElementById(id);
 
-// ---- DOM ----
-const connectScreen = $('connect-screen');
+// ---- DOM: screens ----
+const homeScreen = $('home-screen');
+const createScreen = $('create-screen');
+const joinScreen = $('join-screen');
+const lobbyScreen = $('lobby-screen');
 const mainScreen = $('main-screen');
-const roomInput = $('room-input');
-const nameInput = $('name-input');
-const connectBtn = $('connect-btn');
-const generateRoomBtn = $('generate-room-btn');
-const connectStatus = $('connect-status');
+const allScreens = [homeScreen, createScreen, joinScreen, lobbyScreen, mainScreen];
 
+// ---- DOM: home ----
+const showCreateBtn = $('show-create-btn');
+const showJoinBtn = $('show-join-btn');
+
+// ---- DOM: create ----
+const createBackBtn = $('create-back-btn');
+const createNameInput = $('create-name-input');
+const createRoomInput = $('create-room-input');
+const createGenerateRoomBtn = $('create-generate-room-btn');
+const approvalToggle = $('approval-toggle');
+const createSubmitBtn = $('create-submit-btn');
+const createStatus = $('create-status');
+
+// ---- DOM: join ----
+const joinBackBtn = $('join-back-btn');
+const joinNameInput = $('join-name-input');
+const joinRoomInput = $('join-room-input');
+const joinSubmitBtn = $('join-submit-btn');
+const joinStatus = $('join-status');
+
+// ---- DOM: lobby ----
+const lobbyIcon = $('lobby-icon');
+const lobbyTitle = $('lobby-title');
+const lobbyMessage = $('lobby-message');
+const lobbyRoomInfo = $('lobby-room-info');
+const lobbyRoomCode = $('lobby-room-code');
+const lobbyCopyCodeBtn = $('lobby-copy-code-btn');
+const lobbyCopyLinkBtn = $('lobby-copy-link-btn');
+const joinRequestsEl = $('join-requests');
+const lobbyActions = $('lobby-actions');
+
+// ---- DOM: main screen ----
 const statusDot = $('status-dot');
 const statusText = $('status-text');
 const messagesEl = $('messages');
 const messageInput = $('message-input');
 const sendBtn = $('send-btn');
 const backupBtn = $('backup-btn');
+const leaveRoomBtn = $('leave-room-btn');
+const endRoomBtn = $('end-room-btn');
+const reconnectBanner = $('reconnect-banner');
+const reconnectText = $('reconnect-text');
+const reconnectRetryBtn = $('reconnect-retry-btn');
+
+const composerContext = $('composer-context');
+const contextLabel = $('context-label');
+const contextSnippet = $('context-snippet');
+const contextCancelBtn = $('context-cancel-btn');
 
 const audioCallBtn = $('audio-call-btn');
 const videoCallBtn = $('video-call-btn');
@@ -63,19 +104,27 @@ const stopRecordingBtn = $('stop-recording-btn');
 const cancelRecordingBtn = $('cancel-recording-btn');
 
 // Screen sharing is not exposed by most mobile browsers (no getDisplayMedia).
-// Detect it up front so we can disable the button with a clear reason
-// instead of letting the click silently fail.
 const supportsScreenShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
 if (!supportsScreenShare) {
   panelScreenBtn.disabled = true;
   panelScreenBtn.title = "Screen sharing isn't supported by this browser (most mobile browsers don't expose it — try a desktop browser).";
 }
 
-// ---- State ----
+// ---------------------------------------------------------------
+// State
+// ---------------------------------------------------------------
 let ws = null;
+let session = null; // { room, id, name, isInitiator, joinMode } — persisted across reloads
+let pendingRoom = null;
+let pendingAction = null; // 'create' | 'join'
+let manualDisconnect = true; // true whenever we shouldn't auto-reconnect (idle, or user left/ended)
+let wsReconnectTimer = null;
+let wsReconnectAttempts = 0;
+const pendingRequests = new Map(); // id -> {id, name} — creator-side join requests awaiting approval
+
 let myId = null;
-let peerId = null;
 let myName = 'Me';
+let peerId = null;
 let peerName = 'Peer';
 let isInitiator = false;
 let polite = false; // "perfect negotiation" role
@@ -86,9 +135,12 @@ let makingOffer = false;
 let ignoreOffer = false;
 
 let localStream = null;   // camera/mic
-let screenStream = null;  // screen share
+let screenStream = null;  // screen share (video + system audio)
+let screenAudioSender = null; // RTCRtpSender for the system-audio track, if the OS/browser provided one
 let sharingScreen = false;
 let remoteSharingScreen = false; // true when the peer is sharing their screen
+let remoteMainStreamId = null;   // stream id of the peer's camera/mic — lets us tell screen-share audio apart
+let remoteScreenAudioEl = null;  // hidden <audio> element playing the peer's shared system audio
 let inCall = false;
 let isAudioOnlyCall = false;
 let callStartTime = null;
@@ -105,11 +157,17 @@ let mediaRecorder = null;
 let recordedChunks = [];
 let recordingStream = null;
 
-const incomingTransfers = new Map(); // transferId -> { meta, chunks: [], received, bubbleId }
+const incomingTransfers = new Map(); // transferId -> { meta, chunks: [], received }
 const CHUNK_SIZE = 16 * 1024; // raw bytes per chunk, before base64
 const BUFFERED_AMOUNT_LOW_THRESHOLD = 256 * 1024;
 
-const chatLog = []; // { from: 'me'|'them'|'system', name, text, time }
+// Every message (text, file, voice, system) is keyed by a shared id so
+// reply/edit/delete can reference it consistently on both sides.
+const messagesById = new Map();
+const chatLog = []; // flat ordered list of the same entry objects, for backup export
+let msgCounter = 0;
+let replyContext = null; // { id, name, snippet }
+let editContext = null;  // { id, snippet }
 
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -117,85 +175,557 @@ const ICE_SERVERS = [
 ];
 
 // ---------------------------------------------------------------
-// Connect screen
+// Small helpers
 // ---------------------------------------------------------------
-generateRoomBtn.onclick = () => {
+function genPeerId() {
+  return 'p' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+}
+
+function genMsgId() {
+  return `${myId}-${Date.now().toString(36)}-${++msgCounter}`;
+}
+
+function generateRoomCode() {
   const words = ['falcon', 'ember', 'quartz', 'nova', 'raven', 'cobalt', 'delta', 'lynx', 'pixel', 'onyx'];
   const w = words[Math.floor(Math.random() * words.length)];
-  roomInput.value = `${w}-${Math.floor(1000 + Math.random() * 9000)}`;
+  return `${w}-${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+function inviteLinkFor(room) {
+  return `${location.origin}${location.pathname}?room=${encodeURIComponent(room)}`;
+}
+
+async function copyToClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+function flashButton(btn, tempText) {
+  const original = btn.textContent;
+  btn.textContent = tempText;
+  setTimeout(() => { btn.textContent = original; }, 1500);
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function formatBytes(bytes) {
+  if (!bytes && bytes !== 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function bufToBase64(buf) {
+  return btoa(String.fromCharCode(...new Uint8Array(buf)));
+}
+function base64ToBuf(b64) {
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
+}
+
+// ---------------------------------------------------------------
+// Session persistence (survives a page reload so a dropped
+// connection can be recovered automatically)
+// ---------------------------------------------------------------
+function saveSession() {
+  if (!session) return;
+  try { sessionStorage.setItem('p2p-session', JSON.stringify(session)); } catch {}
+}
+function clearSession() {
+  session = null;
+  try { sessionStorage.removeItem('p2p-session'); } catch {}
+}
+function loadSession() {
+  try {
+    const raw = sessionStorage.getItem('p2p-session');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------
+// Screen navigation
+// ---------------------------------------------------------------
+function showScreen(id) {
+  allScreens.forEach((s) => s.classList.toggle('hidden', s.id !== id));
+}
+
+function enterCreateScreen() {
+  createStatus.textContent = '';
+  createStatus.classList.remove('error');
+  createSubmitBtn.disabled = false;
+  if (!createRoomInput.value) createRoomInput.value = generateRoomCode();
+  showScreen('create-screen');
+  createNameInput.focus();
+}
+
+function enterJoinScreen(prefillRoom) {
+  joinStatus.textContent = '';
+  joinStatus.classList.remove('error');
+  joinSubmitBtn.disabled = false;
+  if (prefillRoom) joinRoomInput.value = prefillRoom;
+  showScreen('join-screen');
+  joinNameInput.focus();
+}
+
+showCreateBtn.onclick = () => enterCreateScreen();
+showJoinBtn.onclick = () => enterJoinScreen();
+createBackBtn.onclick = () => showScreen('home-screen');
+joinBackBtn.onclick = () => showScreen('home-screen');
+createGenerateRoomBtn.onclick = () => { createRoomInput.value = generateRoomCode(); };
+
+function goHome() {
+  manualDisconnect = true;
+  if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
+  if (ws) { try { ws.close(); } catch {} }
+  teardownPeerConnection();
+  clearSession();
+  resetChatState();
+  showScreen('home-screen');
+}
+
+function resetChatState() {
+  messagesEl.innerHTML = '';
+  messagesById.clear();
+  chatLog.length = 0;
+  peerId = null;
+  peerName = 'Peer';
+  setComposerContext(null);
+  setOnlineStatus(false);
+  setReconnecting(false);
+  pendingRequests.clear();
+}
+
+// ---------------------------------------------------------------
+// Create room
+// ---------------------------------------------------------------
+createSubmitBtn.onclick = () => {
+  const room = createRoomInput.value.trim();
+  const name = createNameInput.value.trim();
+  if (!room) { createStatus.textContent = 'Please enter or generate a room code.'; return; }
+  myName = name || 'Host';
+  myId = genPeerId();
+  const joinMode = approvalToggle.checked ? 'approval' : 'anyone';
+  createSubmitBtn.disabled = true;
+  createStatus.textContent = 'Creating room…';
+  manualDisconnect = false;
+  pendingRoom = room;
+  pendingAction = 'create';
+  openSocket(() => {
+    ws.send(JSON.stringify({ type: 'create-room', room, id: myId, name: myName, joinMode }));
+  });
 };
 
-connectBtn.onclick = () => {
-  const room = roomInput.value.trim();
-  const name = nameInput.value.trim();
-  if (!room) { connectStatus.textContent = 'Please enter a room code.'; return; }
-  myName = name || 'Me';
-  connectBtn.disabled = true;
-  connectStatus.textContent = 'Connecting to signaling server…';
-  startSignaling(room);
+// ---------------------------------------------------------------
+// Join room
+// ---------------------------------------------------------------
+joinSubmitBtn.onclick = () => {
+  const room = joinRoomInput.value.trim();
+  const name = joinNameInput.value.trim();
+  if (!room) { joinStatus.textContent = 'Please enter a room code.'; return; }
+  myName = name || 'Guest';
+  myId = genPeerId();
+  joinSubmitBtn.disabled = true;
+  joinStatus.textContent = 'Connecting…';
+  manualDisconnect = false;
+  pendingRoom = room;
+  pendingAction = 'join';
+  openSocket(() => {
+    ws.send(JSON.stringify({ type: 'join-room', room, id: myId, name: myName }));
+  });
 };
 
-function startSignaling(room) {
+function cancelCreateAttempt() {
+  manualDisconnect = true;
+  if (ws && ws.readyState === WebSocket.OPEN) { try { ws.send(JSON.stringify({ type: 'leave' })); } catch {} }
+  if (ws) { try { ws.close(); } catch {} }
+  clearSession();
+  enterCreateScreen();
+}
+
+function cancelJoinAttempt() {
+  manualDisconnect = true;
+  if (ws) { try { ws.close(); } catch {} }
+  clearSession();
+  enterJoinScreen();
+}
+
+// ---------------------------------------------------------------
+// WebSocket signaling layer
+// ---------------------------------------------------------------
+function openSocket(onOpen) {
+  if (ws) { try { ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null; ws.close(); } catch {} }
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}`);
+  const socket = new WebSocket(`${proto}://${location.host}`);
+  ws = socket;
 
-  ws.onopen = () => {
-    myId = myName + '-' + Math.random().toString(36).slice(2, 8);
-    ws.send(JSON.stringify({ type: 'join', room, id: myId }));
-    connectStatus.textContent = 'Waiting for the other person to join the same room…';
+  socket.onopen = () => {
+    if (ws !== socket) return;
+    updateRoomControlsEnabled();
+    onOpen();
   };
 
-  ws.onmessage = (event) => {
-    const msg = JSON.parse(event.data);
-
-    if (msg.type === 'room-full') {
-      connectStatus.textContent = 'That room already has two people in it. Try a different room code.';
-      connectBtn.disabled = false;
-      ws.close();
-      return;
-    }
-
-    if (msg.type === 'joined') {
-      isInitiator = msg.initiator;
-      polite = !isInitiator; // the one who joined second is "polite"
-      return;
-    }
-
-    if (msg.type === 'peer-joined') {
-      peerId = msg.id;
-      showMainScreen();
-      setupPeerConnection();
-      return;
-    }
-
-    if (msg.type === 'peer-left') {
-      addSystemMessage('The other person disconnected.');
-      teardownPeerConnection();
-      setOnlineStatus(false);
-      return;
-    }
-
-    if (msg.type === 'signal') {
-      handleSignal(msg.data);
-      return;
-    }
+  socket.onmessage = (event) => {
+    if (ws !== socket) return;
+    let data;
+    try { data = JSON.parse(event.data); } catch { return; }
+    handleServerMessage(data);
   };
 
-  ws.onclose = () => {
+  socket.onclose = () => {
+    if (ws !== socket) return;
     setOnlineStatus(false);
+    updateRoomControlsEnabled();
+    if (!manualDisconnect && session) scheduleReconnect();
   };
 
-  ws.onerror = () => {
-    connectStatus.textContent = 'Could not reach the signaling server.';
-    connectBtn.disabled = false;
+  socket.onerror = () => {
+    if (ws !== socket) return;
+    if (pendingAction === 'create' && !createScreen.classList.contains('hidden')) {
+      createStatus.textContent = 'Could not reach the signaling server.';
+      createSubmitBtn.disabled = false;
+    }
+    if (pendingAction === 'join' && !joinScreen.classList.contains('hidden')) {
+      joinStatus.textContent = 'Could not reach the signaling server.';
+      joinSubmitBtn.disabled = false;
+    }
   };
 }
+
+function updateRoomControlsEnabled() {
+  const ready = !!(ws && ws.readyState === WebSocket.OPEN);
+  leaveRoomBtn.disabled = !ready;
+  endRoomBtn.disabled = !ready;
+}
+
+function scheduleReconnect() {
+  if (manualDisconnect || !session) return;
+  if (wsReconnectTimer) return;
+  wsReconnectAttempts++;
+  const delay = Math.min(20000, 1000 * Math.pow(1.6, wsReconnectAttempts - 1));
+  setReconnecting(true, wsReconnectAttempts);
+  wsReconnectTimer = setTimeout(() => {
+    wsReconnectTimer = null;
+    doRejoin();
+  }, delay);
+}
+
+function doRejoin() {
+  if (manualDisconnect || !session) return;
+  openSocket(() => {
+    ws.send(JSON.stringify({ type: 'rejoin', room: session.room, id: session.id, name: session.name }));
+  });
+}
+
+reconnectRetryBtn.onclick = () => {
+  if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
+  wsReconnectAttempts = 0;
+  doRejoin();
+};
+
+function setReconnecting(on, attempt) {
+  reconnectBanner.classList.toggle('hidden', !on);
+  if (on) reconnectText.textContent = attempt > 1 ? `Reconnecting… (attempt ${attempt})` : 'Reconnecting…';
+  statusDot.classList.toggle('reconnecting', !!on);
+}
+
+// ---------------------------------------------------------------
+// Server message dispatch
+// ---------------------------------------------------------------
+function handleServerMessage(data) {
+  switch (data.type) {
+    case 'joined': return onJoined(data);
+    case 'peer-joined': return onPeerJoined(data);
+    case 'peer-left': return onPeerLeft(data);
+    case 'peer-reconnecting': return onPeerReconnecting();
+    case 'peer-reconnected': return onPeerReconnected();
+    case 'rejoin-failed': return onRejoinFailed();
+    case 'room-exists': return onRoomExists();
+    case 'room-not-found': return onRoomNotFound();
+    case 'room-full': return onRoomFull();
+    case 'room-ended': return onRoomEnded();
+    case 'join-pending': return onJoinPending();
+    case 'join-request': return onJoinRequest(data);
+    case 'join-declined': return onJoinDeclined();
+    case 'signal': return handleSignal(data.data);
+    default: return;
+  }
+}
+
+function onJoined(data) {
+  isInitiator = data.initiator;
+  polite = !isInitiator;
+  session = { room: pendingRoom || (session && session.room), id: myId, name: myName, isInitiator, joinMode: data.joinMode };
+  saveSession();
+  wsReconnectAttempts = 0;
+  setReconnecting(false);
+  updateRoomControlsEnabled();
+  updateEndRoomVisibility();
+
+  if (data.rejoined) return; // mid-session recovery — peer-joined/peer-reconnected will follow if needed
+
+  if (isInitiator) {
+    showLobbyWaitingForPeer();
+  } else {
+    showLobbyConnecting();
+  }
+}
+
+function onPeerJoined(data) {
+  peerId = data.id;
+  peerName = data.name || 'Peer';
+  showMainScreen();
+  setupPeerConnection();
+}
+
+function onPeerLeft(data) {
+  addSystemMessage(`${peerName} left the room.`);
+  teardownPeerConnection();
+  setOnlineStatus(false);
+  peerId = null;
+}
+
+function onPeerReconnecting() {
+  addSystemMessage(`${peerName}'s connection dropped — waiting for them to reconnect…`);
+}
+
+function onPeerReconnected() {
+  addSystemMessage(`${peerName} is back — restoring the secure connection…`);
+  teardownPeerConnection();
+  setupPeerConnection();
+}
+
+function onRejoinFailed() {
+  setReconnecting(false);
+  if (!lobbyScreen.classList.contains('hidden') || !mainScreen.classList.contains('hidden')) {
+    showLobbyRejoinFailed();
+  }
+}
+
+function onRoomExists() {
+  createStatus.textContent = 'That room code is already in use — try the 🎲 button for a new one.';
+  createStatus.classList.add('error');
+  createSubmitBtn.disabled = false;
+}
+
+function onRoomNotFound() {
+  joinStatus.textContent = "That room code doesn't exist. Double-check it with whoever shared it.";
+  joinStatus.classList.add('error');
+  joinSubmitBtn.disabled = false;
+}
+
+function onRoomFull() {
+  joinStatus.textContent = 'That room already has two people in it.';
+  joinStatus.classList.add('error');
+  joinSubmitBtn.disabled = false;
+  showScreen('join-screen');
+}
+
+function onRoomEnded() {
+  manualDisconnect = true;
+  if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
+  teardownPeerConnection();
+  clearSession();
+  showLobbyEnded();
+}
+
+function onJoinPending() {
+  showLobbyPendingApproval();
+}
+
+function onJoinRequest(data) {
+  pendingRequests.set(data.id, { id: data.id, name: data.name });
+  if (!lobbyScreen.classList.contains('hidden')) renderJoinRequests();
+}
+
+function onJoinDeclined() {
+  manualDisconnect = true;
+  clearSession();
+  showLobbyDeclined();
+}
+
+// ---------------------------------------------------------------
+// Lobby screen states
+// ---------------------------------------------------------------
+function clearLobbyActions() { lobbyActions.innerHTML = ''; }
+function addLobbyActionButton(label, onClick, primary) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = label;
+  if (primary) btn.classList.add('primary-btn');
+  btn.onclick = onClick;
+  lobbyActions.appendChild(btn);
+  return btn;
+}
+
+function renderJoinRequests() {
+  joinRequestsEl.innerHTML = '';
+  if (pendingRequests.size === 0) { joinRequestsEl.classList.add('hidden'); return; }
+  joinRequestsEl.classList.remove('hidden');
+  for (const [id, req] of pendingRequests) {
+    const card = document.createElement('div');
+    card.className = 'request-card';
+    card.innerHTML = `
+      <span><span class="request-name">${escapeHtml(req.name)}</span><span class="request-sub">wants to join</span></span>
+      <span class="request-actions">
+        <button type="button" class="accept-btn" data-id="${escapeHtml(id)}">Accept</button>
+        <button type="button" class="decline-btn" data-id="${escapeHtml(id)}">Decline</button>
+      </span>
+    `;
+    joinRequestsEl.appendChild(card);
+  }
+}
+
+joinRequestsEl.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-id]');
+  if (!btn || !ws) return;
+  const id = btn.dataset.id;
+  if (btn.classList.contains('accept-btn')) {
+    ws.send(JSON.stringify({ type: 'approve-join', id }));
+  } else {
+    ws.send(JSON.stringify({ type: 'decline-join', id }));
+  }
+  pendingRequests.delete(id);
+  renderJoinRequests();
+});
+
+function showLobbyWaitingForPeer() {
+  lobbyIcon.textContent = '⏳';
+  lobbyTitle.textContent = 'Waiting for someone to join…';
+  lobbyMessage.textContent = session.joinMode === 'approval'
+    ? 'Share the code or link below. Requests to join will show up here for you to accept or decline.'
+    : "Share the code or link below. They can join any time you're both online — no need to be online at the same moment.";
+  lobbyRoomInfo.classList.remove('hidden');
+  lobbyRoomCode.value = session.room;
+  renderJoinRequests();
+  clearLobbyActions();
+  addLobbyActionButton('Cancel & go back', cancelCreateAttempt);
+  showScreen('lobby-screen');
+}
+
+function showLobbyConnecting() {
+  lobbyIcon.textContent = '🔗';
+  lobbyTitle.textContent = 'Connecting…';
+  lobbyMessage.textContent = 'Joining the room.';
+  lobbyRoomInfo.classList.add('hidden');
+  joinRequestsEl.classList.add('hidden');
+  clearLobbyActions();
+  addLobbyActionButton('Cancel', cancelJoinAttempt);
+  showScreen('lobby-screen');
+}
+
+function showLobbyPendingApproval() {
+  lobbyIcon.textContent = '🙋';
+  lobbyTitle.textContent = 'Waiting for the host to let you in…';
+  lobbyMessage.textContent = "They'll see your name and can accept or decline your request.";
+  lobbyRoomInfo.classList.add('hidden');
+  joinRequestsEl.classList.add('hidden');
+  clearLobbyActions();
+  addLobbyActionButton('Cancel', cancelJoinAttempt);
+  showScreen('lobby-screen');
+}
+
+function showLobbyDeclined() {
+  lobbyIcon.textContent = '🚫';
+  lobbyTitle.textContent = 'Request declined';
+  lobbyMessage.textContent = 'The host declined your request to join this room.';
+  lobbyRoomInfo.classList.add('hidden');
+  joinRequestsEl.classList.add('hidden');
+  clearLobbyActions();
+  addLobbyActionButton('Try again', () => enterJoinScreen(pendingRoom));
+  addLobbyActionButton('Back to home', goHome);
+  showScreen('lobby-screen');
+}
+
+function showLobbyEnded() {
+  lobbyIcon.textContent = '⛔';
+  lobbyTitle.textContent = 'This room has ended';
+  lobbyMessage.textContent = 'The host permanently ended this room. Start a new one to keep chatting.';
+  lobbyRoomInfo.classList.add('hidden');
+  joinRequestsEl.classList.add('hidden');
+  clearLobbyActions();
+  addLobbyActionButton('Create a new room', () => { resetChatState(); createRoomInput.value = ''; enterCreateScreen(); }, true);
+  addLobbyActionButton('Back to home', goHome);
+  showScreen('lobby-screen');
+}
+
+function showLobbyRejoinFailed() {
+  lobbyIcon.textContent = '⚠️';
+  lobbyTitle.textContent = "Couldn't reconnect";
+  lobbyMessage.textContent = "We couldn't get you back into the room automatically — it may have ended, or too much time passed since you dropped. You can try joining again with the room code.";
+  lobbyRoomInfo.classList.add('hidden');
+  joinRequestsEl.classList.add('hidden');
+  clearLobbyActions();
+  const room = session ? session.room : pendingRoom;
+  addLobbyActionButton('Try joining again', () => { clearSession(); resetChatState(); enterJoinScreen(room); }, true);
+  addLobbyActionButton('Back to home', goHome);
+  showScreen('lobby-screen');
+}
+
+lobbyCopyCodeBtn.onclick = async () => {
+  const ok = await copyToClipboard(session.room);
+  flashButton(lobbyCopyCodeBtn, ok ? '✅' : '❌');
+};
+
+lobbyCopyLinkBtn.onclick = async () => {
+  const ok = await copyToClipboard(inviteLinkFor(session.room));
+  flashButton(lobbyCopyLinkBtn, ok ? '🔗 Copied!' : "🔗 Couldn't copy");
+};
 
 function showMainScreen() {
-  connectScreen.classList.add('hidden');
-  mainScreen.classList.remove('hidden');
+  showScreen('main-screen');
   statusText.textContent = 'Peer found, connecting…';
+  updateEndRoomVisibility();
+  updateRoomControlsEnabled();
 }
+
+function updateEndRoomVisibility() {
+  endRoomBtn.classList.toggle('hidden', !(session && session.isInitiator));
+}
+
+// ---------------------------------------------------------------
+// End room / Leave
+// ---------------------------------------------------------------
+endRoomBtn.onclick = () => {
+  if (!confirm("End this room for everyone? This is permanent — you'll need to create a new room to chat again.")) return;
+  manualDisconnect = true;
+  if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'end-room' }));
+  teardownPeerConnection();
+  clearSession();
+  showLobbyEnded();
+};
+
+leaveRoomBtn.onclick = () => {
+  manualDisconnect = true;
+  if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'leave' }));
+  if (ws) { try { ws.close(); } catch {} }
+  teardownPeerConnection();
+  clearSession();
+  resetChatState();
+  showScreen('home-screen');
+};
 
 function sendSignal(data) {
   if (ws && ws.readyState === WebSocket.OPEN && peerId) {
@@ -209,6 +739,7 @@ function sendSignal(data) {
 // ---------------------------------------------------------------
 function setupPeerConnection() {
   pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  remoteMainStreamId = null;
 
   pc.onicecandidate = ({ candidate }) => {
     if (candidate) sendSignal({ candidate });
@@ -235,13 +766,39 @@ function setupPeerConnection() {
   };
 
   pc.ontrack = (event) => {
-    remoteVideo.srcObject = event.streams[0];
-    if (event.track.kind === 'video') {
+    const track = event.track;
+    const stream = event.streams[0];
+
+    if (track.kind === 'video') {
+      remoteVideo.srcObject = stream;
+      if (!remoteMainStreamId && stream) remoteMainStreamId = stream.id;
       showVideoArea();
+      return;
     }
-    // Audio-only tracks don't open the video panel — the audio-call
-    // bar is shown instead, driven by the 'call-signal' message from
-    // the caller (see handleRemoteCallSignal).
+
+    // Audio track: the first one (or any sharing the same stream as the
+    // camera/mic) is the peer's normal call audio. A LATER audio track
+    // arriving on a *different* stream is their shared screen's system
+    // audio — play it through its own hidden element instead of
+    // clobbering the main call audio.
+    if (!remoteMainStreamId || !stream || stream.id === remoteMainStreamId) {
+      if (!remoteMainStreamId && stream) remoteMainStreamId = stream.id;
+      remoteVideo.srcObject = stream;
+      return;
+    }
+
+    if (!remoteScreenAudioEl) {
+      remoteScreenAudioEl = document.createElement('audio');
+      remoteScreenAudioEl.autoplay = true;
+      remoteScreenAudioEl.id = 'remote-screen-audio';
+      remoteScreenAudioEl.style.display = 'none';
+      document.body.appendChild(remoteScreenAudioEl);
+    }
+    remoteScreenAudioEl.srcObject = stream;
+    remoteScreenAudioEl.play().catch(() => {});
+    track.addEventListener('ended', () => {
+      if (remoteScreenAudioEl) remoteScreenAudioEl.srcObject = null;
+    });
   };
 
   pc.ondatachannel = (event) => {
@@ -285,6 +842,8 @@ function teardownPeerConnection() {
   dataChannel = null;
   sharedKey = null;
   peerKeySent = false;
+  remoteMainStreamId = null;
+  if (remoteScreenAudioEl) { try { remoteScreenAudioEl.srcObject = null; } catch {} }
   stopLocalMedia();
 }
 
@@ -318,20 +877,36 @@ function attachDataChannel(channel) {
     if (payload.kind === 'msg' && sharedKey) {
       try {
         const plaintext = await decryptMessage(payload.iv, payload.data);
-        addMessage('them', peerName, plaintext);
+        const obj = JSON.parse(plaintext);
+        addMessage({ id: payload.id, from: 'them', name: peerName, text: obj.text, replyTo: obj.replyTo || null });
       } catch (err) {
         console.error('decrypt failed', err);
       }
       return;
     }
 
+    if (payload.kind === 'edit' && sharedKey) {
+      try {
+        const plaintext = await decryptMessage(payload.iv, payload.data);
+        const obj = JSON.parse(plaintext);
+        applyEdit(payload.id, obj.text);
+      } catch (err) {
+        console.error('edit decrypt failed', err);
+      }
+      return;
+    }
+
+    if (payload.kind === 'delete') {
+      applyDelete(payload.id);
+      return;
+    }
+
     if (payload.kind === 'file-meta') {
-      const bubbleId = addIncomingTransferPlaceholder(payload.fileKind, payload.name, payload.size);
+      addTransferMessage({ id: payload.transferId, kind: payload.fileKind, name: payload.name, size: payload.size, outgoing: false, replyTo: payload.replyTo || null });
       incomingTransfers.set(payload.transferId, {
         meta: payload,
         chunks: new Array(payload.totalChunks),
         received: 0,
-        bubbleId,
       });
       return;
     }
@@ -341,7 +916,7 @@ function attachDataChannel(channel) {
       if (!transfer) return;
       transfer.chunks[payload.index] = base64ToBuf(payload.data);
       transfer.received += 1;
-      updateTransferProgress(transfer.bubbleId, Math.round((transfer.received / transfer.meta.totalChunks) * 100));
+      updateTransferProgress(payload.transferId, Math.round((transfer.received / transfer.meta.totalChunks) * 100));
       return;
     }
 
@@ -361,8 +936,7 @@ function attachDataChannel(channel) {
         const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(iv) }, sharedKey, combined);
         const blob = new Blob([plainBuf], { type: transfer.meta.mime });
         const url = URL.createObjectURL(blob);
-        finalizeTransferBubble(transfer.bubbleId, transfer.meta.fileKind, transfer.meta.name, transfer.meta.size, url, transfer.meta.mime);
-        chatLog.push({ from: 'them', name: peerName, text: `[${transfer.meta.fileKind === 'voice' ? 'voice message' : 'file'}: ${transfer.meta.name}]`, time: new Date().toISOString() });
+        finalizeTransfer(transfer.meta.transferId, url, transfer.meta.mime);
       } catch (err) {
         console.error('file decrypt failed', err);
       }
@@ -417,15 +991,8 @@ async function decryptMessage(ivBase64, dataBase64) {
   return new TextDecoder().decode(plainBuf);
 }
 
-function bufToBase64(buf) {
-  return btoa(String.fromCharCode(...new Uint8Array(buf)));
-}
-function base64ToBuf(b64) {
-  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
-}
-
 // ---------------------------------------------------------------
-// Online/offline status + chat UI
+// Online/offline status
 // ---------------------------------------------------------------
 function setOnlineStatus(online) {
   statusDot.classList.toggle('online', online);
@@ -449,38 +1016,294 @@ function updateTopButtonsDisabled() {
   videoCallBtn.disabled = !isOnline || busy;
 }
 
-function addMessage(from, name, text) {
-  const time = new Date();
-  chatLog.push({ from, name, text, time: time.toISOString() });
-  const div = document.createElement('div');
-  div.className = `msg ${from}`;
-  div.innerHTML = `${escapeHtml(text)}<span class="meta">${from === 'system' ? '' : name + ' · '}${time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>`;
-  messagesEl.appendChild(div);
+// ---------------------------------------------------------------
+// Chat: message model (text / file / voice / system) with
+// reply, edit, and delete (for me / for everyone)
+// ---------------------------------------------------------------
+function scrollChatToBottom() {
   messagesEl.parentElement.scrollTop = messagesEl.parentElement.scrollHeight;
 }
 
+function addMessage({ id, from, name, text, replyTo }) {
+  const entry = {
+    id, kind: 'text', from, name, text,
+    time: new Date().toISOString(),
+    replyTo: replyTo || null,
+    edited: false,
+    deleted: false,
+  };
+  messagesById.set(id, entry);
+  chatLog.push(entry);
+  renderMessageEntry(entry);
+  scrollChatToBottom();
+}
+
 function addSystemMessage(text) {
-  addMessage('system', 'System', text);
+  const id = 'sys-' + Date.now().toString(36) + '-' + (++msgCounter);
+  const entry = { id, kind: 'system', from: 'system', name: 'System', text, time: new Date().toISOString() };
+  messagesById.set(id, entry);
+  chatLog.push(entry);
+  renderMessageEntry(entry);
+  scrollChatToBottom();
 }
 
-function escapeHtml(str) {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
+function metaLineHtml(entry, timeLabel) {
+  const namePart = entry.from === 'system' ? '' : `${escapeHtml(entry.name)} · `;
+  const editedPart = entry.edited && !entry.deleted ? '<span class="edited-tag">edited</span> ' : '';
+  return `<span class="meta">${namePart}${editedPart}${timeLabel}</span>`;
 }
 
-sendBtn.onclick = sendChatMessage;
+function replyQuoteHtml(replyTo) {
+  return `<div class="reply-quote" data-jump="${escapeHtml(replyTo.id)}"><span class="rq-name">${escapeHtml(replyTo.name)}</span><span class="rq-text">${escapeHtml(replyTo.snippet)}</span></div>`;
+}
+
+function renderMsgActions(entry) {
+  const canEdit = entry.from === 'me' && entry.kind === 'text';
+  return `
+    <span class="msg-actions">
+      <button type="button" class="msg-action" data-action="reply" data-id="${escapeHtml(entry.id)}" title="Reply">↩️</button>
+      ${canEdit ? `<button type="button" class="msg-action" data-action="edit" data-id="${escapeHtml(entry.id)}" title="Edit">✏️</button>` : ''}
+      <button type="button" class="msg-action" data-action="delete" data-id="${escapeHtml(entry.id)}" title="Delete">🗑️</button>
+    </span>
+  `;
+}
+
+function renderMessageEntry(entry) {
+  let div = document.getElementById('msg-' + entry.id);
+  const isNew = !div;
+  if (!div) {
+    div = document.createElement('div');
+    div.id = 'msg-' + entry.id;
+    div.dataset.id = entry.id;
+  }
+
+  if (entry.kind === 'system') {
+    div.className = 'msg system';
+    div.textContent = entry.text;
+    if (isNew) messagesEl.appendChild(div);
+    return;
+  }
+
+  const timeLabel = new Date(entry.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const isFileKind = entry.kind === 'file' || entry.kind === 'voice';
+
+  let className = `msg ${entry.from}`;
+  if (isFileKind) className += entry.kind === 'voice' ? ' voice-bubble' : ' file-bubble';
+  if (entry.deleted) className += ' deleted';
+  div.className = className;
+
+  let html = '';
+  if (entry.replyTo && !entry.deleted) html += replyQuoteHtml(entry.replyTo);
+
+  if (entry.deleted) {
+    html += `<span class="deleted-text">🚫 ${entry.from === 'me' ? 'You deleted this message' : 'This message was deleted'}</span>`;
+    html += metaLineHtml(entry, timeLabel);
+  } else if (entry.kind === 'text') {
+    html += escapeHtml(entry.text);
+    html += metaLineHtml(entry, timeLabel);
+    html += renderMsgActions(entry);
+  } else if (isFileKind) {
+    const fm = entry.fileMeta;
+    if (fm.status !== 'done') {
+      html += `
+        <div class="file-row">
+          <span class="file-icon">${entry.kind === 'voice' ? '🎤' : '📎'}</span>
+          <div class="file-info">
+            <span class="file-name">${escapeHtml(fm.name)}</span>
+            <span class="file-size">${formatBytes(fm.size)} · ${entry.from === 'me' ? 'sending…' : 'receiving…'}</span>
+          </div>
+        </div>
+        <div class="progress-track"><div class="progress-fill" style="width:${fm.pct || 0}%"></div></div>
+      `;
+    } else if (entry.kind === 'voice') {
+      html += `
+        <audio controls src="${fm.url}"></audio>
+        <span class="file-error hidden">⚠️ Couldn't play this voice message in your browser.</span>
+      `;
+    } else {
+      const isImage = fm.mime && fm.mime.startsWith('image/');
+      html += `
+        ${isImage ? `<img class="file-thumb" src="${fm.url}" alt="${escapeHtml(fm.name)}" />` : ''}
+        <div class="file-row">
+          <span class="file-icon">📎</span>
+          <div class="file-info">
+            <span class="file-name">${escapeHtml(fm.name)}</span>
+            <span class="file-size">${formatBytes(fm.size)}</span>
+          </div>
+        </div>
+        <a class="file-download" href="${fm.url}" download="${escapeHtml(fm.name)}">Download</a>
+      `;
+    }
+    html += metaLineHtml(entry, timeLabel);
+    html += renderMsgActions(entry);
+  }
+
+  div.innerHTML = html;
+
+  if (entry.kind === 'voice' && !entry.deleted && entry.fileMeta.status === 'done') {
+    const audioEl = div.querySelector('audio');
+    const errEl = div.querySelector('.file-error');
+    if (audioEl && errEl) audioEl.addEventListener('error', () => errEl.classList.remove('hidden'));
+  }
+
+  if (isNew) messagesEl.appendChild(div);
+}
+
+function snippetFor(entry) {
+  if (entry.kind === 'file') return `📎 ${entry.fileMeta.name}`;
+  if (entry.kind === 'voice') return '🎤 Voice message';
+  if (entry.deleted) return 'This message was deleted';
+  const text = entry.text || '';
+  return text.length > 80 ? text.slice(0, 80) + '…' : text;
+}
+
+function jumpToMessage(id) {
+  const el = document.getElementById('msg-' + id);
+  if (!el) { addSystemMessage("That message isn't visible anymore."); return; }
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1200);
+}
+
+// ---- Reply / edit composer context ----
+function setComposerContext(mode, data) {
+  if (mode === 'reply') {
+    replyContext = data;
+    editContext = null;
+    contextLabel.textContent = `Replying to ${data.name}`;
+    contextSnippet.textContent = data.snippet;
+    composerContext.classList.remove('hidden');
+    sendBtn.textContent = 'Send';
+    messageInput.value = '';
+  } else if (mode === 'edit') {
+    editContext = data;
+    replyContext = null;
+    contextLabel.textContent = 'Editing message';
+    contextSnippet.textContent = data.snippet;
+    composerContext.classList.remove('hidden');
+    sendBtn.textContent = 'Save';
+    messageInput.value = data.currentText;
+  } else {
+    replyContext = null;
+    editContext = null;
+    composerContext.classList.add('hidden');
+    sendBtn.textContent = 'Send';
+  }
+  if (!messageInput.disabled) messageInput.focus();
+}
+
+contextCancelBtn.onclick = () => setComposerContext(null);
+
 messageInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') sendChatMessage();
+  if (e.key === 'Escape' && (replyContext || editContext)) setComposerContext(null);
 });
+sendBtn.onclick = sendChatMessage;
 
 async function sendChatMessage() {
   const text = messageInput.value.trim();
   if (!text || !dataChannel || dataChannel.readyState !== 'open' || !sharedKey) return;
-  const enc = await encryptMessage(text);
-  dataChannel.send(JSON.stringify({ kind: 'msg', iv: enc.iv, data: enc.data }));
-  addMessage('me', myName, text);
+
+  if (editContext) {
+    const id = editContext.id;
+    const entry = messagesById.get(id);
+    messageInput.value = '';
+    if (!entry || entry.deleted) { setComposerContext(null); return; }
+    const enc = await encryptMessage(JSON.stringify({ text, replyTo: entry.replyTo || null }));
+    dataChannel.send(JSON.stringify({ kind: 'edit', id, iv: enc.iv, data: enc.data }));
+    applyEdit(id, text);
+    setComposerContext(null);
+    return;
+  }
+
+  const id = genMsgId();
+  const replyTo = replyContext ? { id: replyContext.id, name: replyContext.name, snippet: replyContext.snippet } : null;
+  const enc = await encryptMessage(JSON.stringify({ text, replyTo }));
+  dataChannel.send(JSON.stringify({ kind: 'msg', id, iv: enc.iv, data: enc.data }));
+  addMessage({ id, from: 'me', name: myName, text, replyTo });
   messageInput.value = '';
+  setComposerContext(null);
+}
+
+// ---- Message action buttons (reply / edit / delete), delegated ----
+messagesEl.addEventListener('click', (e) => {
+  const quote = e.target.closest('.reply-quote');
+  if (quote) { jumpToMessage(quote.dataset.jump); return; }
+
+  const actionBtn = e.target.closest('.msg-action');
+  if (!actionBtn) return;
+  const action = actionBtn.dataset.action;
+  const id = actionBtn.dataset.id;
+  const entry = messagesById.get(id);
+  if (!entry) return;
+
+  if (action === 'reply') {
+    setComposerContext('reply', {
+      id: entry.id,
+      name: entry.from === 'me' ? myName : entry.name,
+      snippet: snippetFor(entry),
+    });
+  } else if (action === 'edit') {
+    if (entry.kind !== 'text') return;
+    setComposerContext('edit', { id: entry.id, currentText: entry.text, snippet: snippetFor(entry) });
+  } else if (action === 'delete') {
+    openDeleteMenu(entry, actionBtn);
+  }
+});
+
+// ---- Delete menu (delete for me / delete for everyone) ----
+let openMenuEl = null;
+function closeDeleteMenu() { if (openMenuEl) { openMenuEl.remove(); openMenuEl = null; } }
+document.addEventListener('click', (e) => {
+  if (openMenuEl && !e.target.closest('.delete-menu') && !e.target.closest('[data-action="delete"]')) closeDeleteMenu();
+});
+
+function openDeleteMenu(entry, btn) {
+  closeDeleteMenu();
+  const menu = document.createElement('div');
+  menu.className = 'delete-menu';
+  const opts = [];
+  if (entry.from === 'me') opts.push({ label: 'Delete for everyone', action: 'everyone' });
+  opts.push({ label: 'Delete for me', action: 'me' });
+  menu.innerHTML = opts.map((o) => `<button type="button" data-del="${o.action}">${o.label}</button>`).join('');
+  document.body.appendChild(menu);
+  const rect = btn.getBoundingClientRect();
+  menu.style.top = (rect.bottom + window.scrollY + 4) + 'px';
+  menu.style.left = Math.min(rect.left + window.scrollX, window.innerWidth - 190) + 'px';
+  menu.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-del]');
+    if (!b) return;
+    deleteMessage(entry.id, b.dataset.del === 'everyone');
+    closeDeleteMenu();
+  });
+  openMenuEl = menu;
+}
+
+function deleteMessage(id, forEveryone) {
+  const entry = messagesById.get(id);
+  if (!entry) return;
+  if (forEveryone && entry.from === 'me' && dataChannel && dataChannel.readyState === 'open') {
+    dataChannel.send(JSON.stringify({ kind: 'delete', id }));
+  }
+  applyDelete(id);
+}
+
+function applyDelete(id) {
+  const entry = messagesById.get(id);
+  if (!entry || entry.kind === 'system') return;
+  entry.deleted = true;
+  if ((entry.kind === 'file' || entry.kind === 'voice') && entry.fileMeta && entry.fileMeta.url) {
+    try { URL.revokeObjectURL(entry.fileMeta.url); } catch {}
+  }
+  renderMessageEntry(entry);
+}
+
+function applyEdit(id, newText) {
+  const entry = messagesById.get(id);
+  if (!entry || entry.deleted || entry.kind !== 'text') return;
+  entry.text = newText;
+  entry.edited = true;
+  renderMessageEntry(entry);
 }
 
 // ---------------------------------------------------------------
@@ -505,10 +1328,6 @@ voiceBtn.onclick = async () => {
   }
   recordedChunks = [];
 
-  // Pick a MIME type this browser actually supports & will correctly
-  // recognize on playback. Forcing a mismatched label (e.g. always
-  // 'audio/webm' when the browser really recorded Ogg/Opus) is what
-  // caused voice messages to fail to play.
   const mimeCandidates = [
     'audio/webm;codecs=opus',
     'audio/webm',
@@ -525,8 +1344,6 @@ voiceBtn.onclick = async () => {
     recordingBanner.classList.add('hidden');
     voiceBtn.classList.remove('recording');
     if (recordedChunks.length === 0) return;
-    // Use the recorder's own reported mimeType — it's the ground truth for
-    // what was actually encoded, and may differ slightly from what we asked for.
     const actualMime = (mediaRecorder.mimeType || chosenMime || 'audio/webm').split(';')[0];
     const ext = actualMime.includes('ogg') ? 'ogg' : actualMime.includes('mp4') ? 'm4a' : 'webm';
     const blob = new Blob(recordedChunks, { type: actualMime });
@@ -556,13 +1373,49 @@ function cancelRecording() {
   }
 }
 
+function addTransferMessage({ id, kind, name, size, outgoing, replyTo }) {
+  const entry = {
+    id, kind, from: outgoing ? 'me' : 'them', name: outgoing ? myName : peerName,
+    time: new Date().toISOString(),
+    replyTo: replyTo || null,
+    edited: false,
+    deleted: false,
+    fileMeta: { name, size, mime: null, url: null, status: outgoing ? 'sending' : 'receiving', pct: 0 },
+  };
+  messagesById.set(id, entry);
+  chatLog.push(entry);
+  renderMessageEntry(entry);
+  scrollChatToBottom();
+  return entry;
+}
+
+function updateTransferProgress(id, pct) {
+  const entry = messagesById.get(id);
+  if (entry && entry.fileMeta) entry.fileMeta.pct = pct;
+  const div = document.getElementById('msg-' + id);
+  if (!div) return;
+  const fill = div.querySelector('.progress-fill');
+  if (fill) fill.style.width = pct + '%';
+}
+
+function finalizeTransfer(id, url, mime) {
+  const entry = messagesById.get(id);
+  if (!entry) return;
+  entry.fileMeta.url = url;
+  entry.fileMeta.mime = mime;
+  entry.fileMeta.status = 'done';
+  renderMessageEntry(entry);
+  scrollChatToBottom();
+}
+
 async function sendFileOverDataChannel(file, fileKind) {
   if (!dataChannel || dataChannel.readyState !== 'open' || !sharedKey) {
     addSystemMessage('Cannot send — not connected.');
     return;
   }
 
-  const transferId = Math.random().toString(36).slice(2, 10);
+  const transferId = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  const replyTo = replyContext ? { id: replyContext.id, name: replyContext.name, snippet: replyContext.snippet } : null;
   const arrayBuffer = await file.arrayBuffer();
 
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -579,9 +1432,11 @@ async function sendFileOverDataChannel(file, fileKind) {
     size: file.size,
     iv: bufToBase64(iv),
     totalChunks,
+    replyTo,
   }));
 
-  const bubbleId = addIncomingTransferPlaceholder(fileKind, file.name, file.size, true);
+  addTransferMessage({ id: transferId, kind: fileKind, name: file.name, size: file.size, outgoing: true, replyTo });
+  setComposerContext(null);
 
   dataChannel.bufferedAmountLowThreshold = BUFFERED_AMOUNT_LOW_THRESHOLD;
 
@@ -591,83 +1446,14 @@ async function sendFileOverDataChannel(file, fileKind) {
       await new Promise((resolve) => dataChannel.addEventListener('bufferedamountlow', resolve, { once: true }));
     }
     dataChannel.send(JSON.stringify({ kind: 'file-chunk', transferId, index: i, data: bufToBase64(chunk) }));
-    updateTransferProgress(bubbleId, Math.round(((i + 1) / totalChunks) * 100));
+    updateTransferProgress(transferId, Math.round(((i + 1) / totalChunks) * 100));
   }
 
   dataChannel.send(JSON.stringify({ kind: 'file-end', transferId }));
 
   const localBlob = new Blob([arrayBuffer], { type: file.type });
   const localUrl = URL.createObjectURL(localBlob);
-  finalizeTransferBubble(bubbleId, fileKind, file.name, file.size, localUrl, file.type);
-  chatLog.push({ from: 'me', name: myName, text: `[${fileKind === 'voice' ? 'voice message' : 'file'}: ${file.name}]`, time: new Date().toISOString() });
-}
-
-let bubbleCounter = 0;
-
-function addIncomingTransferPlaceholder(fileKind, name, size, outgoing) {
-  const id = `xfer-${++bubbleCounter}`;
-  const div = document.createElement('div');
-  div.id = id;
-  div.className = `msg ${outgoing ? 'me' : 'them'} ${fileKind === 'voice' ? 'voice-bubble' : 'file-bubble'}`;
-  div.innerHTML = `
-    <div class="file-row">
-      <span class="file-icon">${fileKind === 'voice' ? '🎤' : '📎'}</span>
-      <div class="file-info">
-        <span class="file-name">${escapeHtml(name)}</span>
-        <span class="file-size">${formatBytes(size)} · ${outgoing ? 'sending…' : 'receiving…'}</span>
-      </div>
-    </div>
-    <div class="progress-track"><div class="progress-fill" style="width:0%"></div></div>
-  `;
-  messagesEl.appendChild(div);
-  messagesEl.parentElement.scrollTop = messagesEl.parentElement.scrollHeight;
-  return id;
-}
-
-function updateTransferProgress(bubbleId, pct) {
-  const div = document.getElementById(bubbleId);
-  if (!div) return;
-  const fill = div.querySelector('.progress-fill');
-  if (fill) fill.style.width = pct + '%';
-}
-
-function finalizeTransferBubble(bubbleId, fileKind, name, size, url, mime) {
-  const div = document.getElementById(bubbleId);
-  if (!div) return;
-  const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-  if (fileKind === 'voice') {
-    div.innerHTML = `
-      <audio controls src="${url}"></audio>
-      <span class="file-error hidden">⚠️ Couldn't play this voice message in your browser.</span>
-      <span class="meta">${time}</span>
-    `;
-    const audioEl = div.querySelector('audio');
-    const errEl = div.querySelector('.file-error');
-    audioEl.addEventListener('error', () => errEl.classList.remove('hidden'));
-    return;
-  }
-
-  const isImage = mime && mime.startsWith('image/');
-  div.innerHTML = `
-    ${isImage ? `<img class="file-thumb" src="${url}" alt="${escapeHtml(name)}" />` : ''}
-    <div class="file-row">
-      <span class="file-icon">📎</span>
-      <div class="file-info">
-        <span class="file-name">${escapeHtml(name)}</span>
-        <span class="file-size">${formatBytes(size)}</span>
-      </div>
-    </div>
-    <a class="file-download" href="${url}" download="${escapeHtml(name)}">Download</a>
-    <span class="meta">${time}</span>
-  `;
-}
-
-function formatBytes(bytes) {
-  if (!bytes && bytes !== 0) return '';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  finalizeTransfer(transferId, localUrl, file.type);
 }
 
 // ---------------------------------------------------------------
@@ -724,12 +1510,9 @@ inviteAcceptBtn.onclick = async () => {
   if (callPhase !== 'incoming') return;
   const type = pendingCallType;
   hideInviteOverlay();
-  // Tell the caller right away so their "Calling…" screen dismisses
-  // promptly even while the permission prompt / device init is pending.
   sendCallSignal('accept');
   const ok = await startCall({ audio: true, video: type === 'video' });
   if (!ok) {
-    // Mic/camera access failed after accepting — don't leave a dead call hanging.
     sendCallSignal('end');
     callPhase = 'idle';
     pendingCallType = null;
@@ -741,16 +1524,13 @@ endCallBtn.onclick = endCall;
 audioCallEndBtn.onclick = endCall;
 panelScreenBtn.onclick = toggleScreenShare;
 
-// New controls: mute/unmute and toggle camera during call
 if (toggleMicBtn) toggleMicBtn.onclick = () => toggleMic();
 if (toggleCamBtn) toggleCamBtn.onclick = () => toggleCamera();
 if (audioToggleMicBtn) audioToggleMicBtn.onclick = () => toggleMic();
 
 fullscreenBtn.onclick = async () => {
-  if (pipWindow) return; // fullscreen doesn't apply while popped out
+  if (pipWindow) return;
   if (mobileCallMQ.matches) {
-    // Try to enter the browser's fullscreen mode and hide the UI bar
-    // when possible (navigationUI: 'hide' is supported in modern Chrome on Android).
     try {
       if (!document.fullscreenElement) {
         if (videoArea.requestFullscreen) {
@@ -763,8 +1543,6 @@ fullscreenBtn.onclick = async () => {
       }
       return;
     } catch (err) {
-      // If requestFullscreen with options failed (or not supported),
-      // fall back to the previous mobile behavior (minimized bubble toggle).
       setMobileMinimized(!videoArea.classList.contains('mobile-minimized'));
       return;
     }
@@ -787,18 +1565,12 @@ function showVideoArea(opts = {}) {
   stopCallTimer();
   videoArea.classList.remove('hidden');
   if (!wasHidden) {
-    // ensure layout is correct if already visible
     updateVideoLayout();
-    return; // already open (e.g. a second track arrived) — leave the current view/minimize state alone
+    return;
   }
   resetMainPipRoles();
-  // On mobile: if I just started this myself, show it full-screen right
-  // away. If it's arriving because the other person started it, open as
-  // a small popup bubble first (like WhatsApp/Signal's in-call notice)
-  // so I can choose when to expand.
   const shouldMinimize = mobileCallMQ.matches && opts.startMinimized !== false;
   setMobileMinimized(shouldMinimize);
-  // ensure local pip visibility matches whether a screenshare is active
   updateVideoLayout();
 }
 function hideVideoArea() {
@@ -822,7 +1594,7 @@ function setMobileMinimized(minimized) {
 
 // --- Mobile: the minimized call bubble is draggable, and tapping it
 // (without dragging) expands it back to the full-screen call view. ---
-const bubbleDragThreshold = 8; // px of movement before a tap counts as a drag
+const bubbleDragThreshold = 8;
 let bubbleDragging = false, bubbleMoved = false, bubbleOffsetX = 0, bubbleOffsetY = 0;
 
 videoArea.addEventListener('pointerdown', (e) => {
@@ -857,7 +1629,7 @@ videoArea.addEventListener('pointerup', (e) => {
   if (!bubbleDragging) return;
   bubbleDragging = false;
   if (!bubbleMoved && !e.target.closest('.bubble-close')) {
-    setMobileMinimized(false); // treat as a tap: expand to full screen
+    setMobileMinimized(false);
   }
 });
 videoArea.addEventListener('pointercancel', () => { bubbleDragging = false; });
@@ -867,16 +1639,14 @@ bubbleCloseBtn.onclick = (e) => {
   endCall();
 };
 
-// --- Drag the floating call panel anywhere on screen (desktop only —
-// on mobile the panel is full-screen, so the local thumbnail is
-// draggable instead; see below). ---
+// --- Drag the floating call panel anywhere on screen (desktop only) ---
 const callPanelHeader = $('call-panel-header');
 const mobileCallMQ = window.matchMedia('(max-width: 768px)');
 let dragOffsetX = 0, dragOffsetY = 0, dragging = false;
 
 callPanelHeader.addEventListener('pointerdown', (e) => {
   if (mobileCallMQ.matches) return;
-  if (e.target.closest('button')) return; // don't drag when clicking a control
+  if (e.target.closest('button')) return;
   if (videoArea.classList.contains('in-pip') || document.fullscreenElement) return;
   dragging = true;
   const rect = videoArea.getBoundingClientRect();
@@ -902,8 +1672,7 @@ callPanelHeader.addEventListener('pointermove', (e) => {
   callPanelHeader.addEventListener(evt, () => { dragging = false; });
 });
 
-// --- Mobile only: drag the small self-view thumbnail anywhere within
-// the full-screen call view, WhatsApp-style. ---
+// --- Mobile only: drag the small self-view thumbnail ---
 const videoStageEl = $('video-stage');
 let pipDragging = false, pipOffsetX = 0, pipOffsetY = 0;
 
@@ -957,8 +1726,6 @@ function applyMainPipRoles() {
   mainTile.classList.remove('is-pip');
   pipTile.classList.add('is-pip');
   pipTile.classList.remove('is-main');
-  // Dragged position only makes sense for whichever tile is currently
-  // the small one — clear any leftover custom position on swap.
   pipTile.style.left = pipTile.style.top = pipTile.style.right = pipTile.style.bottom = '';
 }
 
@@ -990,7 +1757,6 @@ popoutBtn.onclick = async () => {
 
   pipWindow = await window.documentPictureInPicture.requestWindow({ width: 420, height: 340 });
 
-  // Bring the app's styling into the pop-out window.
   [...document.styleSheets].forEach((sheet) => {
     try {
       const css = [...sheet.cssRules].map((r) => r.cssText).join('\n');
@@ -1029,8 +1795,6 @@ function closePip() {
 }
 
 function openFallbackPopout() {
-  // Fallback for browsers without the Document Picture-in-Picture API
-  // (e.g. Firefox): a plain popup window the user can drag/resize themselves.
   const w = window.open('', 'p2p-call', 'width=420,height=340,popup=1');
   if (!w) {
     addSystemMessage('Your browser blocked the pop-out window, or does not support it. You can still drag the call panel around this page, or use fullscreen.');
@@ -1051,8 +1815,6 @@ function openFallbackPopout() {
 }
 
 async function startCall(constraints) {
-  // Called only once a call has actually been accepted (by either side) —
-  // this is what turns the mic/camera on, never the invite itself.
   if (!pc) return false;
   try {
     localStream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -1069,13 +1831,12 @@ async function startCall(constraints) {
 
   if (constraints.video) {
     localVideo.srcObject = localStream;
-    showVideoArea({ startMinimized: false }); // this device deliberately joined — show it full, not as a popup
+    showVideoArea({ startMinimized: false });
   } else {
     audioCallBar.classList.remove('hidden');
     startCallTimer();
   }
 
-  // Update mute/camera controls to reflect current tracks
   updateLocalMediaButtons();
 
   audioCallBtn.classList.add('active');
@@ -1120,7 +1881,6 @@ async function enableLocalMedia(constraints) {
     addSystemMessage('Your camera is now active.');
   }
 
-  // Make sure control buttons reflect the new tracks
   updateLocalMediaButtons();
 }
 
@@ -1134,7 +1894,7 @@ function handleRemoteCallSignal(action) {
   if (action === 'invite-audio' || action === 'invite-video') {
     const type = action === 'invite-video' ? 'video' : 'audio';
     if (callPhase !== 'idle') {
-      sendCallSignal('busy'); // already on a call — auto-decline like a real phone
+      sendCallSignal('busy');
       return;
     }
     callPhase = 'incoming';
@@ -1175,14 +1935,12 @@ function handleRemoteCallSignal(action) {
     updateTopButtonsDisabled();
   } else if (action === 'screen-start') {
     addSystemMessage(`${peerName} started sharing their screen.`);
-    // The video panel itself is opened by pc.ontrack once the shared
-    // screen's video track actually arrives.
     remoteSharingScreen = true;
-    // Hide local self-view so the screenshare uses the full panel
     updateVideoLayout();
   } else if (action === 'screen-end') {
     remoteSharingScreen = false;
     updateVideoLayout();
+    if (remoteScreenAudioEl) remoteScreenAudioEl.srcObject = null;
     if (!inCall) hideVideoArea();
   } else if (action === 'mute') {
     addSystemMessage(`${peerName} muted their microphone.`);
@@ -1201,7 +1959,7 @@ function handleRemoteCallSignal(action) {
     const tile = document.querySelector('.video-tile.remote');
     if (tile) tile.classList.remove('video-off');
   } else if (action === 'end') {
-    endCall(false); // don't echo the signal back — avoids a hangup ping-pong
+    endCall(false);
   }
 }
 
@@ -1226,11 +1984,13 @@ function updateCallTimer() {
   audioCallTimerEl.textContent = `${mm}:${ss}`;
 }
 
+// ---------------------------------------------------------------
+// Screen sharing — system/tab audio is always requested and sent
+// alongside the video, riding as a second audio track on the same
+// peer connection. Your microphone track is completely separate
+// and untouched by any of this.
+// ---------------------------------------------------------------
 async function toggleScreenShare() {
-  // Screen share only makes sense inside an active video call — it
-  // replaces your outgoing video with your screen. Your mic keeps
-  // working exactly as it did before (nothing about the audio track
-  // is touched here), so the mute button keeps controlling it normally.
   if (!pc || !inCall || isAudioOnlyCall) return;
 
   if (!supportsScreenShare) {
@@ -1244,15 +2004,14 @@ async function toggleScreenShare() {
   }
 
   try {
-    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
   } catch (err) {
     return; // user cancelled the picker
   }
 
   const screenVideoTrack = screenStream.getVideoTracks()[0];
+  const screenAudioTrack = screenStream.getAudioTracks()[0] || null;
 
-  // Replace or add the video sender — the audio sender (mic) is left
-  // completely alone, whatever its current mute state is.
   const videoSender = pc.getSenders().find((s) => s.track && s.track.kind === 'video');
   if (videoSender) {
     await videoSender.replaceTrack(screenVideoTrack);
@@ -1260,16 +2019,22 @@ async function toggleScreenShare() {
     pc.addTrack(screenVideoTrack, screenStream);
   }
 
+  if (screenAudioTrack) {
+    screenAudioSender = pc.addTrack(screenAudioTrack, screenStream);
+    addSystemMessage('Sharing your screen with system audio. Your microphone is unaffected — use the mute button to control it.');
+  } else {
+    screenAudioSender = null;
+    addSystemMessage("Screen sharing started, but your browser/OS didn't provide system audio for this share (this varies by platform — sharing a Chrome tab usually includes audio; a whole screen on macOS often doesn't). Your microphone is unaffected.");
+  }
+
   localVideo.srcObject = screenStream;
   sharingScreen = true;
   panelScreenBtn.classList.add('active');
   sendCallSignal('screen-start');
-  addSystemMessage('Screen sharing started. Your microphone is unaffected — use the mute button to control it.');
-
-  // hide the small self-view to let the screenshare occupy full area
   updateVideoLayout();
 
   screenVideoTrack.onended = () => stopScreenShare();
+  if (screenAudioTrack) screenAudioTrack.onended = () => { if (sharingScreen) stopScreenShare(); };
 }
 
 async function stopScreenShare() {
@@ -1281,7 +2046,6 @@ async function stopScreenShare() {
   sendCallSignal('screen-end');
   addSystemMessage('Screen sharing stopped.');
 
-  // Revert video sender to camera track if present, otherwise remove it
   const videoSender = pc && pc.getSenders().find((s) => s.track && s.track.kind === 'video');
   if (videoSender) {
     const camTrack = localStream && localStream.getVideoTracks()[0];
@@ -1294,13 +2058,18 @@ async function stopScreenShare() {
     }
   }
 
-  // restore local pip visibility now that screenshare stopped
+  if (screenAudioSender && pc) {
+    try { pc.removeTrack(screenAudioSender); } catch {}
+    screenAudioSender = null;
+  }
+
   updateVideoLayout();
 }
 
 function endCall(notifyPeer = true) {
   const wasActive = inCall || sharingScreen;
   if (screenStream) { screenStream.getTracks().forEach((t) => t.stop()); screenStream = null; sharingScreen = false; }
+  screenAudioSender = null;
   stopLocalMedia();
   if (pc) {
     pc.getSenders().forEach((s) => { if (s.track) { try { pc.removeTrack(s); } catch {} } });
@@ -1318,12 +2087,11 @@ function endCall(notifyPeer = true) {
   hideVideoArea();
   localVideo.srcObject = null;
   remoteVideo.srcObject = null;
+  if (remoteScreenAudioEl) remoteScreenAudioEl.srcObject = null;
   remoteSharingScreen = false;
-  // reset local UI controls
   if (toggleMicBtn) { toggleMicBtn.textContent = '🔈'; toggleMicBtn.title = 'Mute/Unmute'; }
   if (toggleCamBtn) { toggleCamBtn.textContent = '📷'; toggleCamBtn.title = 'Camera on/off'; }
   if (audioToggleMicBtn) { audioToggleMicBtn.textContent = '🔈'; audioToggleMicBtn.title = 'Mute/Unmute'; }
-  // restore layout
   updateVideoLayout();
   updateTopButtonsDisabled();
   if (notifyPeer && wasActive) sendCallSignal('end');
@@ -1336,33 +2104,27 @@ function stopLocalMedia() {
   }
 }
 
-// Toggle mute / camera controls
 function updateLocalMediaButtons() {
   const hasAudio = localStream && localStream.getAudioTracks().length > 0;
   const hasVideo = localStream && localStream.getVideoTracks().length > 0;
-  const audioEnabled = hasAudio ? localStream.getAudioTracks().some(t => t.enabled) : false;
-  const videoEnabled = hasVideo ? localStream.getVideoTracks().some(t => t.enabled) : false;
+  const audioEnabled = hasAudio ? localStream.getAudioTracks().some((t) => t.enabled) : false;
+  const videoEnabled = hasVideo ? localStream.getVideoTracks().some((t) => t.enabled) : false;
   if (toggleMicBtn) { toggleMicBtn.textContent = audioEnabled ? '🔈' : '🔇'; toggleMicBtn.title = audioEnabled ? 'Mute' : 'Unmute'; }
   if (audioToggleMicBtn) { audioToggleMicBtn.textContent = audioEnabled ? '🔈' : '🔇'; audioToggleMicBtn.title = audioEnabled ? 'Mute' : 'Unmute'; }
   if (toggleCamBtn) { toggleCamBtn.textContent = videoEnabled ? '📷' : '🚫📷'; toggleCamBtn.title = videoEnabled ? 'Turn camera off' : 'Turn camera on'; }
 }
 
-// Update layout when a screenshare is active: hide local self-view so
-// the screenshare can occupy the full video area.
 function updateVideoLayout() {
   const localTile = document.querySelector('.video-tile.local');
   if (!localTile) return;
   if (sharingScreen || remoteSharingScreen) {
-    // hide the local small tile entirely
     localTile.style.display = 'none';
-    // ensure main occupies full stage (remove pip/main classes on local)
     const remoteTile = document.querySelector('.video-tile.remote');
     if (remoteTile) {
       remoteTile.classList.add('is-main');
       remoteTile.classList.remove('is-pip');
     }
   } else {
-    // restore local tile and roles
     localTile.style.display = '';
     applyMainPipRoles();
   }
@@ -1395,10 +2157,8 @@ async function toggleCamera() {
     addSystemMessage(camTrack.enabled ? 'You turned your camera on.' : 'You turned your camera off.');
     return;
   }
-  // No camera track yet — request access and add it into the call
   try {
     await enableLocalMedia({ audio: true, video: true });
-    // enableLocalMedia will call updateLocalMediaButtons
     sendCallSignal('cam-on');
     addSystemMessage('You turned your camera on.');
   } catch (err) {
@@ -1426,8 +2186,15 @@ backupBtn.onclick = async () => {
     zip.file('chat_backup.json', JSON.stringify(exportObj, null, 2));
 
     const readableLines = chatLog
-      .filter((m) => m.from !== 'system')
-      .map((m) => `[${new Date(m.time).toLocaleString()}] ${m.name}: ${m.text}`)
+      .filter((m) => m.kind !== 'system')
+      .map((m) => {
+        let body;
+        if (m.deleted) body = '[deleted]';
+        else if (m.kind === 'text') body = m.text;
+        else if (m.fileMeta) body = `[${m.kind === 'voice' ? 'voice message' : 'file'}: ${m.fileMeta.name}]`;
+        else body = '';
+        return `[${new Date(m.time).toLocaleString()}] ${m.name}: ${body}`;
+      })
       .join('\n');
     zip.file('chat_backup.txt', readableLines || 'No messages yet.');
 
@@ -1442,10 +2209,6 @@ backupBtn.onclick = async () => {
     document.body.appendChild(a);
     a.click();
 
-    // Some browsers (notably Safari) need the link to stay in the DOM and
-    // the blob URL to stay alive a moment after click() before the
-    // download actually starts — removing/revoking immediately can
-    // silently cancel it. Defer cleanup instead.
     setTimeout(() => {
       a.remove();
       URL.revokeObjectURL(url);
@@ -1460,3 +2223,38 @@ window.addEventListener('beforeunload', () => {
   stopLocalMedia();
   if (screenStream) screenStream.getTracks().forEach((t) => t.stop());
 });
+
+// ---------------------------------------------------------------
+// Startup: resume a saved session (page reload while connected),
+// or follow an invite link (?room=...), or show the home screen.
+// ---------------------------------------------------------------
+function bootstrap() {
+  const urlRoom = new URLSearchParams(location.search).get('room');
+  if (urlRoom) history.replaceState(null, '', location.pathname);
+
+  const saved = loadSession();
+  if (saved && saved.room && saved.id) {
+    session = saved;
+    myId = saved.id;
+    myName = saved.name;
+    isInitiator = saved.isInitiator;
+    polite = !isInitiator;
+    pendingRoom = saved.room;
+    pendingAction = isInitiator ? 'create' : 'join';
+    manualDisconnect = false;
+    showLobbyConnecting();
+    lobbyTitle.textContent = 'Reconnecting…';
+    lobbyMessage.textContent = 'Picking up where you left off.';
+    doRejoin();
+    return;
+  }
+
+  if (urlRoom) {
+    enterJoinScreen(urlRoom);
+    return;
+  }
+
+  showScreen('home-screen');
+}
+
+bootstrap();

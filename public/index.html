@@ -11,25 +11,86 @@
 
 <div id="app">
 
-  <!-- CONNECT SCREEN -->
-  <div id="connect-screen" class="screen">
+  <!-- HOME SCREEN: choose to create or join -->
+  <div id="home-screen" class="screen centered-screen">
     <div class="card">
       <h1>🔒 P2P Messenger</h1>
       <p class="subtitle">Direct, end-to-end encrypted chat &amp; calls. No server ever sees your messages.</p>
 
-      <label>Room code (share this with the other person)</label>
-      <div class="room-row">
-        <input id="room-input" type="text" placeholder="e.g. blue-falcon-42" autocomplete="off" />
-        <button id="generate-room-btn" title="Generate a random room code">🎲</button>
-      </div>
+      <button id="show-create-btn" class="primary-btn">➕ Create a room</button>
+      <button id="show-join-btn" class="primary-btn secondary-variant">🔑 Join a room</button>
+
+      <p class="hint">Creating a room makes you the host — you choose whether anyone with the link can join, or whether you approve each person. Joining connects you to a room someone already created; you don't need to be online at the same moment they made it.</p>
+    </div>
+  </div>
+
+  <!-- CREATE ROOM SCREEN -->
+  <div id="create-screen" class="screen centered-screen hidden">
+    <div class="card">
+      <button class="back-btn" id="create-back-btn" type="button">← Back</button>
+      <h1>Create a room</h1>
 
       <label>Your display name</label>
-      <input id="name-input" type="text" placeholder="Your name" autocomplete="off" />
+      <input id="create-name-input" type="text" placeholder="Your name" autocomplete="off" />
 
-      <button id="connect-btn" class="primary-btn">Connect</button>
-      <p id="connect-status" class="status-text"></p>
+      <label>Room code</label>
+      <div class="room-row">
+        <input id="create-room-input" type="text" placeholder="e.g. blue-falcon-42" autocomplete="off" />
+        <button id="create-generate-room-btn" type="button" title="Generate a random room code">🎲</button>
+      </div>
 
-      <p class="hint">Both people must open this app and enter the <b>same room code</b> at roughly the same time. The connection only works while both of you are online — there is no message queue or server storage.</p>
+      <div class="toggle-row">
+        <label class="switch">
+          <input type="checkbox" id="approval-toggle" />
+          <span class="slider"></span>
+        </label>
+        <div class="toggle-label">
+          <span>Require my approval to join</span>
+          <span class="toggle-sub">Off — anyone with the code or invite link can join instantly.</span>
+        </div>
+      </div>
+
+      <button id="create-submit-btn" class="primary-btn">Create Room</button>
+      <p id="create-status" class="status-text"></p>
+    </div>
+  </div>
+
+  <!-- JOIN ROOM SCREEN -->
+  <div id="join-screen" class="screen centered-screen hidden">
+    <div class="card">
+      <button class="back-btn" id="join-back-btn" type="button">← Back</button>
+      <h1>Join a room</h1>
+
+      <label>Your display name</label>
+      <input id="join-name-input" type="text" placeholder="Your name" autocomplete="off" />
+
+      <label>Room code</label>
+      <input id="join-room-input" type="text" placeholder="e.g. blue-falcon-42" autocomplete="off" />
+
+      <button id="join-submit-btn" class="primary-btn">Join Room</button>
+      <p id="join-status" class="status-text"></p>
+    </div>
+  </div>
+
+  <!-- LOBBY SCREEN: waiting to be joined / waiting for approval / declined / ended -->
+  <div id="lobby-screen" class="screen centered-screen hidden">
+    <div class="card">
+      <div id="lobby-icon" class="lobby-icon">⏳</div>
+      <h2 id="lobby-title">Waiting…</h2>
+      <p id="lobby-message" class="subtitle"></p>
+
+      <div id="lobby-room-info" class="hidden">
+        <label>Room code</label>
+        <div class="room-row">
+          <input id="lobby-room-code" type="text" readonly />
+          <button id="lobby-copy-code-btn" type="button" title="Copy room code">📋</button>
+        </div>
+        <button id="lobby-copy-link-btn" type="button" class="secondary-btn">🔗 Copy invite link</button>
+      </div>
+
+      <div id="join-requests" class="hidden"></div>
+
+      <div id="lobby-actions" class="lobby-actions"></div>
     </div>
   </div>
 
@@ -45,8 +106,16 @@
         <button id="audio-call-btn" title="Audio call">🎙️</button>
         <button id="video-call-btn" title="Video call">🎥</button>
         <button id="backup-btn" type="button" title="Download chat backup (.zip)">⬇️ Backup</button>
+        <button id="leave-room-btn" type="button" title="Leave this room">🚪 Leave</button>
+        <button id="end-room-btn" type="button" class="danger hidden" title="Permanently end this room for everyone">⛔ End room</button>
       </div>
     </header>
+
+    <div id="reconnect-banner" class="hidden">
+      <span class="rec-dot"></span>
+      <span id="reconnect-text">Reconnecting…</span>
+      <button id="reconnect-retry-btn" type="button">Retry now</button>
+    </div>
 
     <!-- Incoming/outgoing call screen — like WhatsApp/Signal, nothing about
          your mic or camera turns on until the call is actually accepted. -->
@@ -77,7 +146,7 @@
         <div class="panel-actions">
           <button id="toggle-mic-btn" title="Mute/Unmute">🔈</button>
           <button id="toggle-cam-btn" title="Camera on/off">📷</button>
-          <button id="panel-screen-btn" title="Share screen">🖥️</button>
+          <button id="panel-screen-btn" title="Share screen (includes system audio)">🖥️</button>
           <button id="swap-btn" title="Swap main/small view">⇄</button>
           <button id="popout-btn" title="Open in a separate window">🗔</button>
           <button id="fullscreen-btn" title="Fullscreen">⛶</button>
@@ -101,6 +170,16 @@
     <main id="chat-area">
       <div id="messages"></div>
     </main>
+
+    <div id="composer-context" class="hidden">
+      <div class="context-bar">
+        <div class="context-info">
+          <span id="context-label"></span>
+          <span id="context-snippet"></span>
+        </div>
+        <button id="context-cancel-btn" type="button" title="Cancel">✕</button>
+      </div>
+    </div>
 
     <footer id="composer">
       <input id="file-input" type="file" class="hidden" />
