@@ -12,12 +12,60 @@ const express = require('express');
 const http = require('http');
 const WebSocket = require('ws');
 const path = require('path');
+const crypto = require('crypto');
 
 const app = express();
 app.use(express.static(path.join(__dirname, 'public')));
 
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server });
+
+// --- Optional self-hosted TURN (coturn) support ----------------------------
+// STUN alone can only establish a direct P2P connection when at least one
+// peer is easily reachable (a public IP, or a "friendly" cone NAT). It fails
+// when BOTH peers are behind carrier-grade NAT (CGNAT) — very common on
+// mobile networks and many modern ISPs that have run out of IPv4 addresses —
+// because CGNAT boxes are usually "symmetric" NATs, and two symmetric NATs
+// can't hole-punch each other no matter how many times ICE retries.
+//
+// A TURN server fixes this as a fallback: both browsers just make an
+// ordinary outbound connection to it (always possible), and it relays the
+// (still end-to-end encrypted) traffic between them when a direct route
+// isn't possible. This whole block is optional — leave TURN_SECRET unset
+// and the app runs exactly as before, STUN-only.
+//
+// Credentials use coturn's time-limited "shared secret" scheme (the same
+// convention coturn's `use-auth-secret` / REST API expects) instead of a
+// fixed username/password baked into the client, so nothing permanent is
+// ever exposed in the browser. See README for how to configure coturn to
+// match.
+const TURN_URLS = (process.env.TURN_URLS || '') // comma-separated, e.g. "turn:turn.example.com:3478,turns:turn.example.com:5349"
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+const TURN_SECRET = process.env.TURN_SECRET || '';
+const TURN_CRED_TTL_SECONDS = Number(process.env.TURN_CRED_TTL_SECONDS) || 6 * 60 * 60; // 6h
+
+function buildIceServers() {
+  const iceServers = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+  ];
+  if (TURN_URLS.length && TURN_SECRET) {
+    // username = an expiry timestamp; credential = HMAC-SHA1(secret, username).
+    // coturn validates this itself, no shared database/session needed, and
+    // the credential naturally stops working after TURN_CRED_TTL_SECONDS.
+    const username = `${Math.floor(Date.now() / 1000) + TURN_CRED_TTL_SECONDS}`;
+    const credential = crypto.createHmac('sha1', TURN_SECRET).update(username).digest('base64');
+    iceServers.push({ urls: TURN_URLS, username, credential });
+  }
+  return iceServers;
+}
+
+// Client fetches this once at startup to build its RTCPeerConnection config.
+app.get('/api/ice-servers', (req, res) => {
+  res.json({ iceServers: buildIceServers() });
+});
 
 // How long we hold a disconnected peer's seat before giving it up for good.
 // This is what lets someone with a flaky connection drop and come back

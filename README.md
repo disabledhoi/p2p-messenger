@@ -92,6 +92,67 @@ open indefinitely with no host.
 The guest, on the other hand, has a plain **Leave** button — leaving
 just disconnects them; the room stays open for the host.
 
+## TURN server (optional — fixes calls that won't connect on some networks)
+
+By default this app only uses public STUN servers, which is enough for most
+connections. It fails in one specific situation: **both people are behind
+carrier-grade NAT (CGNAT)** — common on mobile data and a growing number of
+home ISPs that have run out of IPv4 addresses — with no public IPv6 either.
+CGNAT boxes are usually "symmetric" NATs, and two symmetric NATs can't
+hole-punch each other no matter how many times it retries. If that's your
+situation, connections (including chat, since it rides the same WebRTC
+data channel) will simply never establish.
+
+The fix is a TURN server: both browsers connect *outward* to it (always
+possible), and it relays the still end-to-end-encrypted traffic between them
+when a direct route isn't possible. This is entirely optional — nothing
+changes if you skip it.
+
+### 1. Run coturn
+
+Easiest via Docker, on any small VPS with a public IP:
+
+```bash
+docker run -d --name coturn --network host \
+  -e TURNSERVER_ENABLED=1 \
+  coturn/coturn \
+  --listening-port=3478 --tls-listening-port=5349 \
+  --min-port=49152 --max-port=65535 \
+  --fingerprint \
+  --use-auth-secret \
+  --static-auth-secret=CHANGE_ME_TO_A_LONG_RANDOM_STRING \
+  --realm=your-server-ip-or-domain
+```
+
+(Or `apt install coturn` and put the equivalent lines in
+`/etc/turnserver.conf` — either way, `use-auth-secret` +
+`static-auth-secret` are the important bits; this app generates short-lived
+credentials against that same secret instead of a fixed username/password.)
+
+Open these ports in your firewall/security group: `3478` (UDP+TCP),
+`5349` (UDP+TCP, only if using TLS), and the **whole relay range**
+`49152-65535/UDP` — this last one is the one people usually forget, and
+without it coturn can't actually relay any media.
+
+For TLS (`turns:`), point coturn at a real cert (e.g. via certbot) — not
+required, but some restrictive networks only allow TURN-over-TLS on port
+443/5349.
+
+### 2. Point this app at it
+
+Set these environment variables wherever you run `npm start`:
+
+```bash
+TURN_URLS="turn:your-server-ip:3478,turns:your-server-ip:5349"
+TURN_SECRET="CHANGE_ME_TO_A_LONG_RANDOM_STRING"   # same value as static-auth-secret above
+```
+
+That's it — the server mints a fresh, time-limited TURN credential
+(6-hour expiry by default, override with `TURN_CRED_TTL_SECONDS`) every
+time a browser loads the page, and WebRTC automatically falls back to it
+only when a direct P2P route can't be found. Leave `TURN_SECRET` unset and
+the app behaves exactly as before (STUN-only).
+
 ## Using it across two different networks
 
 `localhost:3000` only works for testing on one machine. To actually
@@ -152,6 +213,7 @@ from your own view.
   starts a fresh chat view when you come back, even though the room
   itself is still there to rejoin.)
 - No server-side chat storage — backups are local `.zip` downloads only.
-- No TURN server included — works great on most home networks, may
-  fail on very restrictive corporate networks (add your own TURN
-  server to `ICE_SERVERS` in `public/client.js` if needed).
+- No TURN server *required* — works great on most home networks. If
+  both people are behind CGNAT (common on mobile data) or a very
+  restrictive corporate network, see "TURN server" above to add your
+  own self-hosted coturn as a fallback.

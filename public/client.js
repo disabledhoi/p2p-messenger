@@ -173,10 +173,31 @@ let msgCounter = 0;
 let replyContext = null; // { id, name, snippet }
 let editContext = null;  // { id, snippet }
 
-const ICE_SERVERS = [
+// Default STUN-only config, used immediately and while /api/ice-servers is
+// in flight. If the server has a self-hosted coturn TURN server configured
+// (see server.js / README), refreshIceServers() below replaces this with a
+// list that includes it — needed for two peers who are both behind
+// carrier-grade NAT (CGNAT), where STUN-only hole-punching can't succeed.
+let ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
 ];
+async function refreshIceServers() {
+  try {
+    const res = await fetch('/api/ice-servers');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (Array.isArray(data.iceServers) && data.iceServers.length) {
+      ICE_SERVERS = data.iceServers;
+    }
+  } catch {
+    // Offline briefly, or server predates this endpoint — keep STUN-only.
+  }
+}
+// Kick this off immediately at page load; by the time either peer actually
+// creates/joins a room and a connection is set up, this has long since
+// resolved (it's a same-origin fetch, far faster than the room handshake).
+refreshIceServers();
 
 // ---------------------------------------------------------------
 // Small helpers
