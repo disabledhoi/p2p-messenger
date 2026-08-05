@@ -44,12 +44,24 @@
       <div class="call-controls">
         <button id="audio-call-btn" title="Audio call">🎙️</button>
         <button id="video-call-btn" title="Video call">🎥</button>
-        <button id="screen-share-btn" title="Share screen">🖥️</button>
-        <button id="screen-share-mic-btn" title="Include microphone while sharing">🎤</button>
-        <button id="screen-share-audio-btn" title="Include system audio while sharing">🔊</button>
-        <button id="backup-btn" title="Download chat backup (.zip)">⬇️ Backup</button>
+        <button id="backup-btn" type="button" title="Download chat backup (.zip)">⬇️ Backup</button>
       </div>
     </header>
+
+    <!-- Incoming/outgoing call screen — like WhatsApp/Signal, nothing about
+         your mic or camera turns on until the call is actually accepted. -->
+    <div id="call-invite-overlay" class="hidden">
+      <div class="invite-card">
+        <div id="invite-icon" class="invite-icon">🎙️</div>
+        <div id="invite-peer-name" class="invite-peer-name">Peer</div>
+        <div id="invite-status-text" class="invite-status-text">Calling…</div>
+        <div class="invite-actions">
+          <button id="invite-cancel-btn" class="invite-btn decline hidden" title="Cancel">📴</button>
+          <button id="invite-decline-btn" class="invite-btn decline hidden" title="Decline">📴</button>
+          <button id="invite-accept-btn" class="invite-btn accept hidden" title="Accept">📞</button>
+        </div>
+      </div>
+    </div>
 
     <div id="audio-call-bar" class="hidden">
       <span class="acb-icon">🎙️</span>
@@ -65,6 +77,7 @@
         <div class="panel-actions">
           <button id="toggle-mic-btn" title="Mute/Unmute">🔈</button>
           <button id="toggle-cam-btn" title="Camera on/off">📷</button>
+          <button id="panel-screen-btn" title="Share screen">🖥️</button>
           <button id="swap-btn" title="Swap main/small view">⇄</button>
           <button id="popout-btn" title="Open in a separate window">🗔</button>
           <button id="fullscreen-btn" title="Fullscreen">⛶</button>

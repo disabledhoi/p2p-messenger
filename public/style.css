@@ -129,12 +129,7 @@ input[type="text"]:focus { border-color: var(--accent); }
 .call-controls button:hover { filter: brightness(1.2); }
 .call-controls button.active { background: var(--accent); border-color: var(--accent); }
 .call-controls button.danger { background: var(--danger); border-color: var(--danger); color: white; }
-
-/* Small toggle buttons for screen-share options */
-#screen-share-mic-btn, #screen-share-audio-btn {
-  padding: 6px 8px; font-size: 14px;
-}
-#screen-share-mic-btn.active, #screen-share-audio-btn.active { background: rgba(79,157,255,0.18); border-color: var(--accent); }
+.call-controls button:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* Floating, draggable call panel (video calls + screen share) */
 #video-area {
@@ -154,7 +149,8 @@ input[type="text"]:focus { border-color: var(--accent); }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px;
+  gap: 6px;
+  padding: 6px 8px;
   background: var(--panel-2);
   cursor: grab;
   user-select: none;
@@ -162,19 +158,21 @@ input[type="text"]:focus { border-color: var(--accent); }
   color: var(--muted);
 }
 #call-panel-header:active { cursor: grabbing; }
-.drag-handle { letter-spacing: 1px; }
-.panel-actions { display: flex; gap: 6px; }
+.drag-handle { letter-spacing: 1px; flex: none; }
+.panel-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
 .panel-actions button {
   background: transparent;
   border: 1px solid #2a323e;
   color: var(--text);
   border-radius: 7px;
-  padding: 5px 8px;
+  padding: 5px 7px;
   cursor: pointer;
   font-size: 13px;
+  line-height: 1;
 }
 .panel-actions button:hover { filter: brightness(1.3); }
 .panel-actions button.danger { background: var(--danger); border-color: var(--danger); }
+.panel-actions button.active { background: var(--accent); border-color: var(--accent); }
 
 #video-stage {
   position: relative;
@@ -271,7 +269,7 @@ input[type="text"]:focus { border-color: var(--accent); }
     background: linear-gradient(rgba(0,0,0,0.55), transparent);
     cursor: default;
   }
-  .drag-handle { visibility: hidden; }
+  .drag-handle { display: none; }
   #popout-btn { display: none; }
   .video-tile.is-pip {
     width: 108px;
@@ -328,6 +326,56 @@ input[type="text"]:focus { border-color: var(--accent); }
   background: rgba(0,0,0,0.45);
   padding: 2px 0;
 }
+
+/* Incoming/outgoing call screen — full-screen modal, like a real phone call */
+#call-invite-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(8, 10, 14, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.invite-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 32px;
+}
+.invite-icon {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: var(--panel-2);
+  border: 1px solid #2a323e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 38px;
+  margin-bottom: 10px;
+  animation: invite-pulse 1.6s ease-in-out infinite;
+}
+@keyframes invite-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(79, 157, 255, 0.35); }
+  50% { box-shadow: 0 0 0 16px rgba(79, 157, 255, 0); }
+}
+.invite-peer-name { font-size: 21px; font-weight: 700; }
+.invite-status-text { color: var(--muted); font-size: 14px; margin-bottom: 22px; }
+.invite-actions { display: flex; gap: 30px; }
+.invite-btn {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: none;
+  font-size: 24px;
+  cursor: pointer;
+  color: #fff;
+}
+.invite-btn.accept { background: var(--accent-2); }
+.invite-btn.decline { background: var(--danger); }
+.invite-btn:hover { filter: brightness(1.1); }
 
 /* Always-visible bar for audio-only calls (no video panel to host
    an end-call button in) */

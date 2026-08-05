@@ -32,14 +32,20 @@ const backupBtn = $('backup-btn');
 
 const audioCallBtn = $('audio-call-btn');
 const videoCallBtn = $('video-call-btn');
-const screenShareBtn = $('screen-share-btn');
-const screenShareMicBtn = $('screen-share-mic-btn');
-const screenShareAudioBtn = $('screen-share-audio-btn');
+const panelScreenBtn = $('panel-screen-btn');
 const fullscreenBtn = $('fullscreen-btn');
 const endCallBtn = $('end-call-btn');
 const videoArea = $('video-area');
 const localVideo = $('local-video');
 const remoteVideo = $('remote-video');
+
+const inviteOverlay = $('call-invite-overlay');
+const inviteIcon = $('invite-icon');
+const invitePeerName = $('invite-peer-name');
+const inviteStatusText = $('invite-status-text');
+const inviteCancelBtn = $('invite-cancel-btn');
+const inviteDeclineBtn = $('invite-decline-btn');
+const inviteAcceptBtn = $('invite-accept-btn');
 
 const audioCallBar = $('audio-call-bar');
 const audioCallTimerEl = $('audio-call-timer');
@@ -61,8 +67,8 @@ const cancelRecordingBtn = $('cancel-recording-btn');
 // instead of letting the click silently fail.
 const supportsScreenShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
 if (!supportsScreenShare) {
-  screenShareBtn.disabled = true;
-  screenShareBtn.title = "Screen sharing isn't supported by this browser (most mobile browsers don't expose it — try a desktop browser).";
+  panelScreenBtn.disabled = true;
+  panelScreenBtn.title = "Screen sharing isn't supported by this browser (most mobile browsers don't expose it — try a desktop browser).";
 }
 
 // ---- State ----
@@ -86,6 +92,9 @@ let remoteSharingScreen = false; // true when the peer is sharing their screen
 let inCall = false;
 let isAudioOnlyCall = false;
 let callStartTime = null;
+let callPhase = 'idle'; // 'idle' | 'outgoing' | 'incoming' | 'active'
+let pendingCallType = null; // 'audio' | 'video' — the type being negotiated/rung
+let isOnline = false;
 let callTimerInterval = null;
 
 let myKeyPair = null;     // ECDH keypair
@@ -426,12 +435,18 @@ function setOnlineStatus(online) {
   sendBtn.disabled = !online;
   attachBtn.disabled = !online;
   voiceBtn.disabled = !online;
-  [audioCallBtn, videoCallBtn].forEach((b) => (b.disabled = !online));
-  screenShareBtn.disabled = !online || !supportsScreenShare;
+  isOnline = online;
+  updateTopButtonsDisabled();
   if (!online) {
     endCall();
     if (mediaRecorder && mediaRecorder.state !== 'inactive') cancelRecording();
   }
+}
+
+function updateTopButtonsDisabled() {
+  const busy = callPhase !== 'idle';
+  audioCallBtn.disabled = !isOnline || busy;
+  videoCallBtn.disabled = !isOnline || busy;
 }
 
 function addMessage(from, name, text) {
@@ -656,29 +671,75 @@ function formatBytes(bytes) {
 }
 
 // ---------------------------------------------------------------
-// Calls: audio / video / screen share
+// Calls: ring → accept/decline, like a real phone call. Nothing
+// touches the mic or camera until the callee actually accepts.
 // ---------------------------------------------------------------
-audioCallBtn.onclick = async () => {
-  if (!inCall) {
-    startCall({ audio: true, video: false });
-    return;
-  }
-  if (!localStream) {
-    await enableLocalMedia({ audio: true, video: false });
+audioCallBtn.onclick = () => sendCallInvite('audio');
+videoCallBtn.onclick = () => sendCallInvite('video');
+
+function sendCallInvite(type) {
+  if (!pc || callPhase !== 'idle') return;
+  callPhase = 'outgoing';
+  pendingCallType = type;
+  showInviteOverlay('outgoing', type);
+  sendCallSignal(type === 'video' ? 'invite-video' : 'invite-audio');
+  updateTopButtonsDisabled();
+}
+
+function showInviteOverlay(direction, type) {
+  inviteIcon.textContent = type === 'video' ? '🎥' : '🎙️';
+  invitePeerName.textContent = peerName;
+  inviteStatusText.textContent = direction === 'outgoing'
+    ? `Calling… (${type === 'video' ? 'video' : 'audio'})`
+    : `Incoming ${type === 'video' ? 'video' : 'audio'} call`;
+  inviteCancelBtn.classList.toggle('hidden', direction !== 'outgoing');
+  inviteDeclineBtn.classList.toggle('hidden', direction !== 'incoming');
+  inviteAcceptBtn.classList.toggle('hidden', direction !== 'incoming');
+  inviteOverlay.classList.remove('hidden');
+}
+
+function hideInviteOverlay() {
+  inviteOverlay.classList.add('hidden');
+}
+
+inviteCancelBtn.onclick = () => {
+  if (callPhase !== 'outgoing') return;
+  sendCallSignal('cancel');
+  callPhase = 'idle';
+  pendingCallType = null;
+  hideInviteOverlay();
+  updateTopButtonsDisabled();
+};
+
+inviteDeclineBtn.onclick = () => {
+  if (callPhase !== 'incoming') return;
+  sendCallSignal('decline');
+  callPhase = 'idle';
+  pendingCallType = null;
+  hideInviteOverlay();
+  updateTopButtonsDisabled();
+};
+
+inviteAcceptBtn.onclick = async () => {
+  if (callPhase !== 'incoming') return;
+  const type = pendingCallType;
+  hideInviteOverlay();
+  // Tell the caller right away so their "Calling…" screen dismisses
+  // promptly even while the permission prompt / device init is pending.
+  sendCallSignal('accept');
+  const ok = await startCall({ audio: true, video: type === 'video' });
+  if (!ok) {
+    // Mic/camera access failed after accepting — don't leave a dead call hanging.
+    sendCallSignal('end');
+    callPhase = 'idle';
+    pendingCallType = null;
+    updateTopButtonsDisabled();
   }
 };
-videoCallBtn.onclick = async () => {
-  if (!inCall) {
-    startCall({ audio: true, video: true });
-    return;
-  }
-  if (!localStream) {
-    await enableLocalMedia({ audio: true, video: true });
-  }
-};
-screenShareBtn.onclick = toggleScreenShare;
+
 endCallBtn.onclick = endCall;
 audioCallEndBtn.onclick = endCall;
+panelScreenBtn.onclick = toggleScreenShare;
 
 // New controls: mute/unmute and toggle camera during call
 if (toggleMicBtn) toggleMicBtn.onclick = () => toggleMic();
@@ -990,21 +1051,25 @@ function openFallbackPopout() {
 }
 
 async function startCall(constraints) {
-  if (!pc || inCall) return; // guard against double-starting (was causing "voice call started" again with no way to stop)
+  // Called only once a call has actually been accepted (by either side) —
+  // this is what turns the mic/camera on, never the invite itself.
+  if (!pc) return false;
   try {
     localStream = await navigator.mediaDevices.getUserMedia(constraints);
   } catch (err) {
     addSystemMessage('Could not access camera/microphone: ' + err.message);
-    return;
+    return false;
   }
 
   localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
 
   isAudioOnlyCall = !constraints.video;
+  callPhase = 'active';
+  inCall = true;
 
   if (constraints.video) {
     localVideo.srcObject = localStream;
-    showVideoArea({ startMinimized: false }); // I started this call — show it full, not as a popup
+    showVideoArea({ startMinimized: false }); // this device deliberately joined — show it full, not as a popup
   } else {
     audioCallBar.classList.remove('hidden');
     startCallTimer();
@@ -1013,12 +1078,11 @@ async function startCall(constraints) {
   // Update mute/camera controls to reflect current tracks
   updateLocalMediaButtons();
 
-  sendCallSignal(constraints.video ? 'video-start' : 'audio-start');
-
-  inCall = true;
   audioCallBtn.classList.add('active');
   if (constraints.video) videoCallBtn.classList.add('active');
+  updateTopButtonsDisabled();
   addSystemMessage(constraints.video ? 'Video call started.' : 'Audio call started.');
+  return true;
 }
 
 async function enableLocalMedia(constraints) {
@@ -1067,20 +1131,48 @@ function sendCallSignal(action) {
 }
 
 function handleRemoteCallSignal(action) {
-  if (action === 'audio-start') {
-    isAudioOnlyCall = true;
-    inCall = true;
-    audioCallBtn.classList.add('active');
-    audioCallBar.classList.remove('hidden');
-    startCallTimer();
-    addSystemMessage(`${peerName} started an audio call.`);
-  } else if (action === 'video-start') {
-    isAudioOnlyCall = false;
-    inCall = true;
-    videoCallBtn.classList.add('active');
-    addSystemMessage(`${peerName} started a video call.`);
-    // The video panel itself is opened by pc.ontrack once the video
-    // track actually arrives.
+  if (action === 'invite-audio' || action === 'invite-video') {
+    const type = action === 'invite-video' ? 'video' : 'audio';
+    if (callPhase !== 'idle') {
+      sendCallSignal('busy'); // already on a call — auto-decline like a real phone
+      return;
+    }
+    callPhase = 'incoming';
+    pendingCallType = type;
+    showInviteOverlay('incoming', type);
+    updateTopButtonsDisabled();
+  } else if (action === 'accept') {
+    if (callPhase !== 'outgoing') return;
+    hideInviteOverlay();
+    const type = pendingCallType;
+    startCall({ audio: true, video: type === 'video' }).then((ok) => {
+      if (!ok) {
+        sendCallSignal('end');
+        callPhase = 'idle';
+        pendingCallType = null;
+        updateTopButtonsDisabled();
+      }
+    });
+  } else if (action === 'decline') {
+    if (callPhase !== 'outgoing') return;
+    hideInviteOverlay();
+    addSystemMessage(`${peerName} declined the call.`);
+    callPhase = 'idle';
+    pendingCallType = null;
+    updateTopButtonsDisabled();
+  } else if (action === 'cancel') {
+    if (callPhase !== 'incoming') return;
+    hideInviteOverlay();
+    addSystemMessage(`${peerName} cancelled the call.`);
+    callPhase = 'idle';
+    pendingCallType = null;
+    updateTopButtonsDisabled();
+  } else if (action === 'busy') {
+    hideInviteOverlay();
+    addSystemMessage(`${peerName} is already in a call.`);
+    callPhase = 'idle';
+    pendingCallType = null;
+    updateTopButtonsDisabled();
   } else if (action === 'screen-start') {
     addSystemMessage(`${peerName} started sharing their screen.`);
     // The video panel itself is opened by pc.ontrack once the shared
@@ -1135,7 +1227,11 @@ function updateCallTimer() {
 }
 
 async function toggleScreenShare() {
-  if (!pc) return;
+  // Screen share only makes sense inside an active video call — it
+  // replaces your outgoing video with your screen. Your mic keeps
+  // working exactly as it did before (nothing about the audio track
+  // is touched here), so the mute button keeps controlling it normally.
+  if (!pc || !inCall || isAudioOnlyCall) return;
 
   if (!supportsScreenShare) {
     addSystemMessage("Screen sharing isn't supported by this browser — most mobile browsers don't expose it. Try a desktop browser to share your screen.");
@@ -1147,20 +1243,16 @@ async function toggleScreenShare() {
     return;
   }
 
-  const includeSystem = screenShareAudioBtn && screenShareAudioBtn.classList.contains('active');
-  const includeMic = screenShareMicBtn && screenShareMicBtn.classList.contains('active');
-
   try {
-    // Request system audio only if the user enabled the option; video always requested
-    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: includeSystem });
+    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
   } catch (err) {
-    return; // user cancelled
+    return; // user cancelled the picker
   }
 
   const screenVideoTrack = screenStream.getVideoTracks()[0];
-  const screenAudioTrack = screenStream.getAudioTracks()[0];
 
-  // Replace or add video sender
+  // Replace or add the video sender — the audio sender (mic) is left
+  // completely alone, whatever its current mute state is.
   const videoSender = pc.getSenders().find((s) => s.track && s.track.kind === 'video');
   if (videoSender) {
     await videoSender.replaceTrack(screenVideoTrack);
@@ -1168,26 +1260,16 @@ async function toggleScreenShare() {
     pc.addTrack(screenVideoTrack, screenStream);
   }
 
-  // Apply audio selection (mic / system / both)
-  await applyAudioSelection({ includeSystem, includeMic, screenStream });
-
   localVideo.srcObject = screenStream;
-  showVideoArea({ startMinimized: false }); // I started this myself — show it full, not as a popup
   sharingScreen = true;
-  screenShareBtn.classList.add('active');
+  panelScreenBtn.classList.add('active');
   sendCallSignal('screen-start');
-  addSystemMessage('Screen sharing started.');
+  addSystemMessage('Screen sharing started. Your microphone is unaffected — use the mute button to control it.');
 
   // hide the small self-view to let the screenshare occupy full area
   updateVideoLayout();
 
   screenVideoTrack.onended = () => stopScreenShare();
-  if (screenAudioTrack) {
-    screenAudioTrack.onended = () => {
-      // If audio ends separately, stop screenshare cleanup as well
-      if (sharingScreen) stopScreenShare();
-    };
-  }
 }
 
 async function stopScreenShare() {
@@ -1195,7 +1277,7 @@ async function stopScreenShare() {
   if (screenStream) screenStream.getTracks().forEach((t) => t.stop());
   screenStream = null;
   sharingScreen = false;
-  screenShareBtn.classList.remove('active');
+  panelScreenBtn.classList.remove('active');
   sendCallSignal('screen-end');
   addSystemMessage('Screen sharing stopped.');
 
@@ -1209,12 +1291,8 @@ async function stopScreenShare() {
     } else {
       try { pc.removeTrack(videoSender); } catch {}
       localVideo.srcObject = null;
-      if (!inCall) hideVideoArea();
     }
   }
-
-  // Cleanup any mixing/temp mic streams and restore mic audio
-  await cleanupAudioSelection();
 
   // restore local pip visibility now that screenshare stopped
   updateVideoLayout();
@@ -1229,10 +1307,13 @@ function endCall(notifyPeer = true) {
   }
   inCall = false;
   isAudioOnlyCall = false;
+  callPhase = 'idle';
+  pendingCallType = null;
+  hideInviteOverlay();
   stopCallTimer();
   audioCallBtn.classList.remove('active');
   videoCallBtn.classList.remove('active');
-  screenShareBtn.classList.remove('active');
+  panelScreenBtn.classList.remove('active');
   audioCallBar.classList.add('hidden');
   hideVideoArea();
   localVideo.srcObject = null;
@@ -1244,6 +1325,7 @@ function endCall(notifyPeer = true) {
   if (audioToggleMicBtn) { audioToggleMicBtn.textContent = '🔈'; audioToggleMicBtn.title = 'Mute/Unmute'; }
   // restore layout
   updateVideoLayout();
+  updateTopButtonsDisabled();
   if (notifyPeer && wasActive) sendCallSignal('end');
 }
 
@@ -1283,100 +1365,6 @@ function updateVideoLayout() {
     // restore local tile and roles
     localTile.style.display = '';
     applyMainPipRoles();
-  }
-}
-
-// --- Audio mixing & selection for screen share ---
-let tempMicStream = null; // if we request mic separately for mixing
-let audioContext = null;
-let mixedAudioTrack = null;
-
-async function applyAudioSelection({ includeSystem, includeMic, screenStream }) {
-  // includeSystem: boolean (use system/tab audio from screenStream)
-  // includeMic: boolean (include microphone audio)
-  // screenStream: MediaStream returned by getDisplayMedia (may have audio track)
-
-  // Determine available tracks
-  const systemTrack = (includeSystem && screenStream && screenStream.getAudioTracks().length > 0) ? screenStream.getAudioTracks()[0] : null;
-  let micTrack = (localStream && localStream.getAudioTracks().length > 0) ? localStream.getAudioTracks()[0] : null;
-
-  // If we need mic and don't have one in localStream, request one (temp)
-  if (includeMic && !micTrack) {
-    try {
-      tempMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      micTrack = tempMicStream.getAudioTracks()[0];
-    } catch (err) {
-      addSystemMessage('Could not access microphone for screen-share mix: ' + err.message);
-      micTrack = null;
-    }
-  }
-
-  // Decide outgoing audio track
-  let outgoingAudioTrack = null;
-
-  // If both requested and available, mix them
-  if (includeSystem && includeMic && systemTrack && micTrack) {
-    // Create AudioContext and mix sources into a destination
-    try {
-      audioContext = new (window.AudioContext || window.webkitAudioContext)();
-      const dest = audioContext.createMediaStreamDestination();
-      const sysSrc = audioContext.createMediaStreamSource(new MediaStream([systemTrack]));
-      const micSrc = audioContext.createMediaStreamSource(new MediaStream([micTrack]));
-      sysSrc.connect(dest);
-      micSrc.connect(dest);
-      mixedAudioTrack = dest.stream.getAudioTracks()[0];
-      outgoingAudioTrack = mixedAudioTrack;
-    } catch (err) {
-      console.error('Audio mixing failed', err);
-      addSystemMessage('Audio mixing failed; sending system audio only.');
-      outgoingAudioTrack = systemTrack;
-    }
-  } else if (includeSystem && systemTrack) {
-    outgoingAudioTrack = systemTrack;
-  } else if (includeMic && micTrack) {
-    outgoingAudioTrack = micTrack;
-  } else {
-    // neither selected or available — remove audio sender
-    outgoingAudioTrack = null;
-  }
-
-  // Apply to RTCRtpSender
-  const audioSender = pc && pc.getSenders().find((s) => s.track && s.track.kind === 'audio');
-  if (audioSender) {
-    if (outgoingAudioTrack) {
-      try { await audioSender.replaceTrack(outgoingAudioTrack); } catch (err) { console.warn('replaceTrack failed', err); }
-    } else {
-      try { pc.removeTrack(audioSender); } catch (err) { console.warn('removeTrack failed', err); }
-    }
-  } else if (outgoingAudioTrack) {
-    try { pc.addTrack(outgoingAudioTrack, outgoingAudioTrack.kind ? new MediaStream([outgoingAudioTrack]) : new MediaStream()); } catch (err) { console.warn('addTrack failed', err); }
-  }
-}
-
-async function cleanupAudioSelection() {
-  // Restore microphone if localStream has one
-  const audioSender = pc && pc.getSenders().find((s) => s.track && s.track.kind === 'audio');
-  if (audioSender) {
-    const micTrack = (localStream && localStream.getAudioTracks().length > 0) ? localStream.getAudioTracks()[0] : null;
-    if (micTrack) {
-      try { await audioSender.replaceTrack(micTrack); } catch (err) { /* ignore */ }
-    }
-  }
-
-  // Stop and clear temp mic stream
-  if (tempMicStream) {
-    tempMicStream.getTracks().forEach((t) => t.stop());
-    tempMicStream = null;
-  }
-
-  // Stop mixed track and close audio context
-  if (mixedAudioTrack) {
-    try { mixedAudioTrack.stop(); } catch {}
-    mixedAudioTrack = null;
-  }
-  if (audioContext) {
-    try { audioContext.close(); } catch {}
-    audioContext = null;
   }
 }
 
@@ -1422,31 +1410,50 @@ async function toggleCamera() {
 // Chat backup: downloads a .zip you can manually upload anywhere
 // ---------------------------------------------------------------
 backupBtn.onclick = async () => {
-  const zip = new JSZip();
-  const exportObj = {
-    exportedAt: new Date().toISOString(),
-    me: myName,
-    peer: peerName,
-    messages: chatLog,
-  };
-  zip.file('chat_backup.json', JSON.stringify(exportObj, null, 2));
+  try {
+    if (typeof JSZip === 'undefined') {
+      addSystemMessage("Backup failed: the zip library didn't load (check your internet connection and try again).");
+      return;
+    }
 
-  const readableLines = chatLog
-    .filter((m) => m.from !== 'system')
-    .map((m) => `[${new Date(m.time).toLocaleString()}] ${m.name}: ${m.text}`)
-    .join('\n');
-  zip.file('chat_backup.txt', readableLines || 'No messages yet.');
+    const zip = new JSZip();
+    const exportObj = {
+      exportedAt: new Date().toISOString(),
+      me: myName,
+      peer: peerName,
+      messages: chatLog,
+    };
+    zip.file('chat_backup.json', JSON.stringify(exportObj, null, 2));
 
-  const blob = await zip.generateAsync({ type: 'blob' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  a.href = url;
-  a.download = `chat-backup-${stamp}.zip`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+    const readableLines = chatLog
+      .filter((m) => m.from !== 'system')
+      .map((m) => `[${new Date(m.time).toLocaleString()}] ${m.name}: ${m.text}`)
+      .join('\n');
+    zip.file('chat_backup.txt', readableLines || 'No messages yet.');
+
+    const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/zip' });
+    const url = URL.createObjectURL(blob);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = `chat-backup-${stamp}.zip`;
+    document.body.appendChild(a);
+    a.click();
+
+    // Some browsers (notably Safari) need the link to stay in the DOM and
+    // the blob URL to stay alive a moment after click() before the
+    // download actually starts — removing/revoking immediately can
+    // silently cancel it. Defer cleanup instead.
+    setTimeout(() => {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 2000);
+  } catch (err) {
+    console.error('Backup failed', err);
+    addSystemMessage('Backup failed: ' + (err && err.message ? err.message : err));
+  }
 };
 
 window.addEventListener('beforeunload', () => {
