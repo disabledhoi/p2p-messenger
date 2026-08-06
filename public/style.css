@@ -17,6 +17,14 @@
 
 button, input[type="text"] { touch-action: manipulation; }
 
+/* Inline SVG icon set — sized in em so it automatically matches whatever
+   font-size a given button/container already uses, no per-button tuning. */
+.icon { display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
+/* Self-sizing regardless of wrapper — see the comment on svgIcon() in
+   client.js for why this can't just be a ".icon svg" descendant rule. */
+.icon-svg { width: 1em; height: 1em; display: inline-block; vertical-align: -0.125em; flex: none; }
+.icon-inline { margin-right: 3px; vertical-align: -3px; }
+
 body {
   margin: 0;
   background: var(--bg);
@@ -322,6 +330,7 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 .panel-actions button:hover { filter: brightness(1.3); }
 .panel-actions button.danger { background: var(--danger); border-color: var(--danger); }
 .panel-actions button.active { background: var(--accent); border-color: var(--accent); }
+.panel-actions button:disabled { opacity: 0.4; cursor: not-allowed; }
 
 #video-stage {
   position: relative;
@@ -348,6 +357,7 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   overflow: hidden;
   border: 2px solid rgba(255,255,255,0.25);
   z-index: 3;
+  cursor: pointer;
 }
 .video-label {
   position: absolute; bottom: 4px; left: 6px;
@@ -680,6 +690,19 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 .deleted-text { color: rgba(255,255,255,0.6); font-style: italic; font-size: 13.5px; }
 .edited-tag { font-style: italic; opacity: 0.85; }
 
+/* WhatsApp/Signal-style date divider between days of chat history */
+.date-divider {
+  align-self: center;
+  background: var(--panel-2);
+  border: 1px solid #2a323e;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 20px;
+  margin: 6px 0;
+}
+
 .msg.flash {
   animation: flash-highlight 1.2s ease;
 }
@@ -711,35 +734,54 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   white-space: nowrap;
 }
 
-/* Hover-reveal reply/edit/delete actions on a bubble */
+/* WhatsApp-desktop-style: hover a bubble to reveal a small chevron;
+   clicking it opens the unified reply/edit/delete menu below. */
 .msg-actions {
   display: inline-flex;
-  gap: 4px;
   margin-left: 6px;
   opacity: 0;
   transition: opacity 0.12s;
   vertical-align: middle;
 }
 .msg:hover .msg-actions { opacity: 1; }
-.msg-action {
+.msg-menu-btn {
   background: rgba(0,0,0,0.35);
   border: none;
   border-radius: 6px;
   color: #fff;
-  font-size: 11px;
+  font-size: 13px;
   padding: 3px 5px;
   cursor: pointer;
   line-height: 1;
 }
-.msg-action:hover { background: rgba(0,0,0,0.55); }
-/* Touch devices can't hover — keep actions visible but subtle, and make
-   them comfortably tappable instead of hover-sized */
+.msg-menu-btn:hover { background: rgba(0,0,0,0.55); }
+/* Touch devices can't hover — no lingering chevron to get in the way;
+   a long-press on the bubble opens the same menu instead (see client.js). */
 @media (hover: none) {
-  .msg-actions { opacity: 0.85; gap: 6px; }
-  .msg-action { padding: 6px 9px; font-size: 13px; }
+  .msg-actions { display: none; }
+  /* Long-press opens the menu instead — don't let the press-and-hold also
+     trigger native text selection / the iOS copy-and-lookup callout. */
+  .msg { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 }
 
-/* Delete menu popup */
+/* WhatsApp-style long-press treatment: dim/blur the rest of the chat and
+   lift the pressed bubble above it while its menu is open. */
+.msg-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 149;
+  background: rgba(0,0,0,0.35);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+.msg.menu-open {
+  position: relative;
+  z-index: 150;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+}
+
+/* Unified message menu popup: reply / edit / delete for me / delete for
+   everyone — opened from the chevron (desktop) or a long-press (touch) */
 .delete-menu {
   position: absolute;
   z-index: 150;
@@ -748,10 +790,12 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   border-radius: 10px;
   box-shadow: 0 8px 24px rgba(0,0,0,0.5);
   overflow: hidden;
-  min-width: 170px;
+  min-width: 190px;
 }
 .delete-menu button {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: 100%;
   text-align: left;
   background: none;
@@ -761,8 +805,9 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   font-size: 13.5px;
   cursor: pointer;
 }
+.delete-menu button svg { width: 16px; height: 16px; flex: none; }
 .delete-menu button:hover { background: rgba(255,255,255,0.06); }
-.delete-menu button[data-del="everyone"] { color: var(--danger); }
+.delete-menu button[data-menu-action="delete-everyone"] { color: var(--danger); }
 
 /* Reply/edit composer context bar */
 #composer-context {

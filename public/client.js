@@ -14,6 +14,65 @@
 
 const $ = (id) => document.getElementById(id);
 
+// ---- Icon set: self-contained inline SVGs (no external font/CDN), clean
+// minimal line-icon style. Referenced by name from <span data-icon="..">
+// placeholders in index.html and swapped dynamically for toggle states. ----
+const ICONS = {
+  lock: '<path d="M7 11V7a5 5 0 0 1 10 0v4"/><rect x="3" y="11" width="18" height="11" rx="2"/>',
+  plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2 11.4 11.6"/><path d="M15.5 7.5l3 3L22 7l-3-3"/>',
+  dice: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.1"/><circle cx="16" cy="8" r="1.1"/><circle cx="8" cy="16" r="1.1"/><circle cx="16" cy="16" r="1.1"/><circle cx="12" cy="12" r="1.1"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  hourglass: '<path d="M6 3h12"/><path d="M6 21h12"/><path d="M6 3c0 5 6 6.5 6 9s-6 4-6 9"/><path d="M18 3c0 5-6 6.5-6 9s6 4 6 9"/>',
+  ban: '<circle cx="12" cy="12" r="10"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/>',
+  alertTriangle: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+  power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>',
+  phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  phoneOff: '<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45c.86.33 1.75.56 2.66.7A2 2 0 0 1 22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="1" y1="1" x2="23" y2="23"/>',
+  video: '<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
+  videoOff: '<path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5.66 0H14a2 2 0 0 1 2 2v3.34l1 1L23 7v10"/><line x1="1" y1="1" x2="23" y2="23"/>',
+  mic: '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>',
+  micOff: '<path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/><line x1="1" y1="1" x2="23" y2="23"/>',
+  refreshCw: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+  screenShare: '<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/><polyline points="9 10 12 7 15 10"/><line x1="12" y1="7" x2="12" y2="13"/>',
+  pip: '<rect x="2" y="4" width="20" height="14" rx="2"/><rect x="12" y="12" width="8" height="6" rx="1"/>',
+  maximize: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>',
+  minimize: '<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>',
+  chevronDown: '<polyline points="6 9 12 15 18 9"/>',
+  chevronUp: '<polyline points="18 15 12 9 6 15"/>',
+  x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  check: '<polyline points="20 6 9 17 4 12"/>',
+  paperclip: '<path d="M21.44 11.05 12.25 20.24a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+  send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
+  pencil: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>',
+  trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>',
+  reply: '<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+  doorExit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+};
+
+function svgIcon(name) {
+  // class="icon-svg" makes sizing self-contained on the <svg> itself (see
+  // style.css) instead of depending on a wrapping .icon element — several
+  // call sites (setIcon() on a <button> directly, or svgIcon() spliced
+  // straight into a template string) don't have that wrapper, and an
+  // unsized inline SVG falls back to the browser's 300x150 default box,
+  // which then gets clipped by a small button/overflow:hidden into
+  // looking blank instead of just "the wrong size".
+  return `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+}
+
+function setIcon(el, name) {
+  if (el) el.innerHTML = svgIcon(name);
+}
+
+function paintIcons(root = document) {
+  root.querySelectorAll('[data-icon]').forEach((el) => setIcon(el, el.dataset.icon));
+}
+paintIcons();
+
 // ---- DOM: screens ----
 const homeScreen = $('home-screen');
 const createScreen = $('create-screen');
@@ -139,6 +198,8 @@ let ignoreOffer = false;
 let localStream = null;   // camera/mic
 let screenStream = null;  // screen share (video + system audio)
 let screenAudioSender = null; // RTCRtpSender for the system-audio track, if the OS/browser provided one
+let cameraStoppedForScreenShare = false; // true if we powered the camera off for the current share (see toggleScreenShare)
+let wasCameraEnabledBeforeShare = true;  // remembers on/off so stopping the share restores the same state
 let sharingScreen = false;
 let remoteSharingScreen = false; // true when the peer is sharing their screen
 let remoteMainStreamId = null;   // stream id of the peer's camera/mic — lets us tell screen-share audio apart
@@ -241,10 +302,10 @@ async function copyToClipboard(text) {
   }
 }
 
-function flashButton(btn, tempText) {
-  const original = btn.textContent;
-  btn.textContent = tempText;
-  setTimeout(() => { btn.textContent = original; }, 1500);
+function flashButton(btn, tempHtml) {
+  const original = btn.innerHTML;
+  btn.innerHTML = tempHtml;
+  setTimeout(() => { btn.innerHTML = original; }, 1500);
 }
 
 function escapeHtml(str) {
@@ -333,6 +394,7 @@ function resetChatState() {
   messagesEl.innerHTML = '';
   messagesById.clear();
   chatLog.length = 0;
+  lastRenderedDateKey = null;
   peerId = null;
   peerName = 'Peer';
   setComposerContext(null);
@@ -571,7 +633,7 @@ function onRejoinFailed() {
 }
 
 function onRoomExists() {
-  createStatus.textContent = 'That room code is already in use — try the 🎲 button for a new one.';
+  createStatus.textContent = 'That room code is already in use — try the dice button for a new one.';
   createStatus.classList.add('error');
   createSubmitBtn.disabled = false;
 }
@@ -670,7 +732,7 @@ function handleJoinRequestClick(e) {
 joinRequestContainers.forEach((el) => el.addEventListener('click', handleJoinRequestClick));
 
 function showLobbyWaitingForPeer() {
-  lobbyIcon.textContent = '⏳';
+  setIcon(lobbyIcon, 'clock');
   lobbyTitle.textContent = 'Waiting for someone to join…';
   lobbyMessage.textContent = session.joinMode === 'approval'
     ? 'Share the code or link below. Requests to join will show up here for you to accept or decline.'
@@ -684,7 +746,7 @@ function showLobbyWaitingForPeer() {
 }
 
 function showLobbyConnecting() {
-  lobbyIcon.textContent = '🔗';
+  setIcon(lobbyIcon, 'link');
   lobbyTitle.textContent = 'Connecting…';
   lobbyMessage.textContent = 'Joining the room.';
   lobbyRoomInfo.classList.add('hidden');
@@ -695,7 +757,7 @@ function showLobbyConnecting() {
 }
 
 function showLobbyPendingApproval() {
-  lobbyIcon.textContent = '🙋';
+  setIcon(lobbyIcon, 'hourglass');
   lobbyTitle.textContent = 'Waiting for the host to let you in…';
   lobbyMessage.textContent = "They'll see your name and can accept or decline your request.";
   lobbyRoomInfo.classList.add('hidden');
@@ -706,7 +768,7 @@ function showLobbyPendingApproval() {
 }
 
 function showLobbyDeclined() {
-  lobbyIcon.textContent = '🚫';
+  setIcon(lobbyIcon, 'ban');
   lobbyTitle.textContent = 'Request declined';
   lobbyMessage.textContent = 'The host declined your request to join this room.';
   lobbyRoomInfo.classList.add('hidden');
@@ -718,7 +780,7 @@ function showLobbyDeclined() {
 }
 
 function showLobbyEnded() {
-  lobbyIcon.textContent = '⛔';
+  setIcon(lobbyIcon, 'power');
   lobbyTitle.textContent = 'This room has ended';
   lobbyMessage.textContent = 'The host ended this room. Start a new one to keep chatting.';
   lobbyRoomInfo.classList.add('hidden');
@@ -730,7 +792,7 @@ function showLobbyEnded() {
 }
 
 function showLobbyRejoinFailed() {
-  lobbyIcon.textContent = '⚠️';
+  setIcon(lobbyIcon, 'alertTriangle');
   lobbyTitle.textContent = "Couldn't reconnect";
   lobbyMessage.textContent = "We couldn't get you back into the room automatically — it may have ended, or too much time passed since you dropped. You can try joining again with the room code.";
   lobbyRoomInfo.classList.add('hidden');
@@ -744,12 +806,13 @@ function showLobbyRejoinFailed() {
 
 lobbyCopyCodeBtn.onclick = async () => {
   const ok = await copyToClipboard(session.room);
-  flashButton(lobbyCopyCodeBtn, ok ? '✅' : '❌');
+  flashButton(lobbyCopyCodeBtn, svgIcon(ok ? 'check' : 'x'));
 };
 
 lobbyCopyLinkBtn.onclick = async () => {
   const ok = await copyToClipboard(inviteLinkFor(session.room));
-  flashButton(lobbyCopyLinkBtn, ok ? '🔗 Copied!' : "🔗 Couldn't copy");
+  flashButton(lobbyCopyLinkBtn, `<span class="icon icon-inline" data-icon="${ok ? 'check' : 'alertTriangle'}"></span> ${ok ? 'Copied!' : "Couldn't copy"}`);
+  paintIcons(lobbyCopyLinkBtn);
 };
 
 function showMainScreen() {
@@ -931,6 +994,8 @@ function teardownPeerConnection() {
   if (screenStream) { screenStream.getTracks().forEach((t) => t.stop()); screenStream = null; }
   screenAudioSender = null;
   sharingScreen = false;
+  cameraStoppedForScreenShare = false;
+  if (toggleCamBtn) toggleCamBtn.disabled = false;
   remoteSharingScreen = false;
   inCall = false;
   isAudioOnlyCall = false;
@@ -1158,14 +1223,38 @@ function replyQuoteHtml(replyTo) {
 }
 
 function renderMsgActions(entry) {
-  const canEdit = entry.from === 'me' && entry.kind === 'text';
   return `
     <span class="msg-actions">
-      <button type="button" class="msg-action" data-action="reply" data-id="${escapeHtml(entry.id)}" title="Reply">↩️</button>
-      ${canEdit ? `<button type="button" class="msg-action" data-action="edit" data-id="${escapeHtml(entry.id)}" title="Edit">✏️</button>` : ''}
-      <button type="button" class="msg-action" data-action="delete" data-id="${escapeHtml(entry.id)}" title="Delete">🗑️</button>
+      <button type="button" class="msg-menu-btn" data-id="${escapeHtml(entry.id)}" title="Message options">${svgIcon('chevronDown')}</button>
     </span>
   `;
+}
+
+// ---- WhatsApp/Signal-style date dividers ----
+let lastRenderedDateKey = null;
+
+function dateDividerLabel(d) {
+  const now = new Date();
+  const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diffDays = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  return d.toLocaleDateString([], {
+    day: 'numeric',
+    month: 'long',
+    year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
+  });
+}
+
+function maybeInsertDateDivider(entry) {
+  const d = new Date(entry.time);
+  const key = d.toDateString();
+  if (key === lastRenderedDateKey) return;
+  lastRenderedDateKey = key;
+  const divider = document.createElement('div');
+  divider.className = 'date-divider';
+  divider.textContent = dateDividerLabel(d);
+  messagesEl.appendChild(divider);
 }
 
 function renderMessageEntry(entry) {
@@ -1180,7 +1269,7 @@ function renderMessageEntry(entry) {
   if (entry.kind === 'system') {
     div.className = 'msg system';
     div.textContent = entry.text;
-    if (isNew) messagesEl.appendChild(div);
+    if (isNew) { maybeInsertDateDivider(entry); messagesEl.appendChild(div); }
     return;
   }
 
@@ -1196,7 +1285,7 @@ function renderMessageEntry(entry) {
   if (entry.replyTo && !entry.deleted) html += replyQuoteHtml(entry.replyTo);
 
   if (entry.deleted) {
-    html += `<span class="deleted-text">🚫 ${entry.from === 'me' ? 'You deleted this message' : 'This message was deleted'}</span>`;
+    html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="ban"></span> ${entry.from === 'me' ? 'You deleted this message' : 'This message was deleted'}</span>`;
     html += metaLineHtml(entry, timeLabel);
   } else if (entry.kind === 'text') {
     html += escapeHtml(entry.text);
@@ -1207,7 +1296,7 @@ function renderMessageEntry(entry) {
     if (fm.status !== 'done') {
       html += `
         <div class="file-row">
-          <span class="file-icon">${entry.kind === 'voice' ? '🎤' : '📎'}</span>
+          <span class="file-icon">${svgIcon(entry.kind === 'voice' ? 'mic' : 'paperclip')}</span>
           <div class="file-info">
             <span class="file-name">${escapeHtml(fm.name)}</span>
             <span class="file-size">${formatBytes(fm.size)} · ${entry.from === 'me' ? 'sending…' : 'receiving…'}</span>
@@ -1218,14 +1307,14 @@ function renderMessageEntry(entry) {
     } else if (entry.kind === 'voice') {
       html += `
         <audio controls src="${fm.url}"></audio>
-        <span class="file-error hidden">⚠️ Couldn't play this voice message in your browser.</span>
+        <span class="file-error hidden">${svgIcon('alertTriangle')} Couldn't play this voice message in your browser.</span>
       `;
     } else {
       const isImage = fm.mime && fm.mime.startsWith('image/');
       html += `
         ${isImage ? `<img class="file-thumb" src="${fm.url}" alt="${escapeHtml(fm.name)}" />` : ''}
         <div class="file-row">
-          <span class="file-icon">📎</span>
+          <span class="file-icon">${svgIcon('paperclip')}</span>
           <div class="file-info">
             <span class="file-name">${escapeHtml(fm.name)}</span>
             <span class="file-size">${formatBytes(fm.size)}</span>
@@ -1246,12 +1335,12 @@ function renderMessageEntry(entry) {
     if (audioEl && errEl) audioEl.addEventListener('error', () => errEl.classList.remove('hidden'));
   }
 
-  if (isNew) messagesEl.appendChild(div);
+  if (isNew) { maybeInsertDateDivider(entry); messagesEl.appendChild(div); }
 }
 
 function snippetFor(entry) {
-  if (entry.kind === 'file') return `📎 ${entry.fileMeta.name}`;
-  if (entry.kind === 'voice') return '🎤 Voice message';
+  if (entry.kind === 'file') return `Attachment: ${entry.fileMeta.name}`;
+  if (entry.kind === 'voice') return 'Voice message';
   if (entry.deleted) return 'This message was deleted';
   const text = entry.text || '';
   return text.length > 80 ? text.slice(0, 80) + '…' : text;
@@ -1325,55 +1414,148 @@ async function sendChatMessage() {
   setComposerContext(null);
 }
 
-// ---- Message action buttons (reply / edit / delete), delegated ----
+// ---- Message actions: WhatsApp-style unified menu ----
+// Desktop: hover a bubble, click the small chevron that appears. Touch
+// devices have no hover, so a long-press on the bubble opens the same
+// menu instead (the chevron itself is also still tappable either way).
 messagesEl.addEventListener('click', (e) => {
   const quote = e.target.closest('.reply-quote');
   if (quote) { jumpToMessage(quote.dataset.jump); return; }
 
-  const actionBtn = e.target.closest('.msg-action');
-  if (!actionBtn) return;
-  const action = actionBtn.dataset.action;
-  const id = actionBtn.dataset.id;
-  const entry = messagesById.get(id);
+  const menuBtn = e.target.closest('.msg-menu-btn');
+  if (!menuBtn) return;
+  const entry = messagesById.get(menuBtn.dataset.id);
   if (!entry) return;
+  openMsgMenu(entry, menuBtn, { withBackdrop: false });
+});
 
-  if (action === 'reply') {
-    setComposerContext('reply', {
-      id: entry.id,
-      name: entry.from === 'me' ? myName : entry.name,
-      snippet: snippetFor(entry),
-    });
-  } else if (action === 'edit') {
-    if (entry.kind !== 'text') return;
-    setComposerContext('edit', { id: entry.id, currentText: entry.text, snippet: snippetFor(entry) });
-  } else if (action === 'delete') {
-    openDeleteMenu(entry, actionBtn);
+// Long-press detection for touch devices (no hover to reveal the chevron).
+const LONG_PRESS_MS = 500;
+const LONG_PRESS_MOVE_TOLERANCE = 10;
+let longPressTimer = null;
+let longPressStart = null;
+
+messagesEl.addEventListener('touchstart', (e) => {
+  const bubble = e.target.closest('.msg');
+  if (!bubble || !bubble.dataset.id) return;
+  const touch = e.touches[0];
+  longPressStart = { x: touch.clientX, y: touch.clientY };
+  longPressTimer = setTimeout(() => {
+    longPressTimer = null;
+    const entry = messagesById.get(bubble.dataset.id);
+    if (!entry) return;
+    const menuBtn = bubble.querySelector('.msg-menu-btn');
+    if (!menuBtn) return;
+    if (navigator.vibrate) { try { navigator.vibrate(15); } catch {} }
+    openMsgMenu(entry, menuBtn, { withBackdrop: true });
+  }, LONG_PRESS_MS);
+}, { passive: true });
+
+function cancelLongPress(e) {
+  if (!longPressTimer) return;
+  if (e && e.type === 'touchmove' && longPressStart) {
+    const touch = e.touches[0];
+    const dx = touch.clientX - longPressStart.x;
+    const dy = touch.clientY - longPressStart.y;
+    if (Math.hypot(dx, dy) < LONG_PRESS_MOVE_TOLERANCE) return;
   }
-});
+  clearTimeout(longPressTimer);
+  longPressTimer = null;
+}
+messagesEl.addEventListener('touchmove', cancelLongPress, { passive: true });
+messagesEl.addEventListener('touchend', cancelLongPress);
+messagesEl.addEventListener('touchcancel', cancelLongPress);
 
-// ---- Delete menu (delete for me / delete for everyone) ----
 let openMenuEl = null;
-function closeDeleteMenu() { if (openMenuEl) { openMenuEl.remove(); openMenuEl = null; } }
+let openMenuBackdropEl = null;
+let openMenuBubbleEl = null;
+
+function closeDeleteMenu() {
+  if (openMenuEl) { openMenuEl.remove(); openMenuEl = null; }
+  if (openMenuBackdropEl) { openMenuBackdropEl.remove(); openMenuBackdropEl = null; }
+  if (openMenuBubbleEl) { openMenuBubbleEl.classList.remove('menu-open'); openMenuBubbleEl = null; }
+}
 document.addEventListener('click', (e) => {
-  if (openMenuEl && !e.target.closest('.delete-menu') && !e.target.closest('[data-action="delete"]')) closeDeleteMenu();
+  if (!openMenuEl) return;
+  if (e.target.closest('.delete-menu') || e.target.closest('.msg-menu-btn')) return;
+  closeDeleteMenu();
 });
 
-function openDeleteMenu(entry, btn) {
+function openMsgMenu(entry, anchorEl, { withBackdrop = false } = {}) {
   closeDeleteMenu();
+  const canEdit = entry.from === 'me' && entry.kind === 'text';
+  const opts = [{ label: 'Reply', action: 'reply', icon: 'reply' }];
+  opts.push({ label: 'Copy', action: 'copy', icon: 'copy' });
+  if (canEdit) opts.push({ label: 'Edit', action: 'edit', icon: 'pencil' });
+  if (entry.from === 'me') opts.push({ label: 'Delete for everyone', action: 'delete-everyone', icon: 'trash' });
+  opts.push({ label: 'Delete for me', action: 'delete-me', icon: 'trash' });
+
+  // WhatsApp-style long-press treatment: dim/blur the chat behind it and
+  // lift the pressed bubble above the backdrop. Desktop's chevron-click
+  // stays a plain lightweight dropdown, no backdrop.
+  let bubble = null;
+  if (withBackdrop) {
+    bubble = document.getElementById('msg-' + entry.id);
+    // Bring the pressed message to the middle of the screen first (like
+    // Signal/WhatsApp), so the menu always opens in a predictable, reachable
+    // spot instead of wherever the bubble happened to be scrolled to.
+    if (bubble) bubble.scrollIntoView({ block: 'center', behavior: 'auto' });
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'msg-menu-backdrop';
+    backdrop.addEventListener('click', closeDeleteMenu);
+    document.body.appendChild(backdrop);
+    openMenuBackdropEl = backdrop;
+
+    if (bubble) { bubble.classList.add('menu-open'); openMenuBubbleEl = bubble; }
+  }
+
   const menu = document.createElement('div');
   menu.className = 'delete-menu';
-  const opts = [];
-  if (entry.from === 'me') opts.push({ label: 'Delete for everyone', action: 'everyone' });
-  opts.push({ label: 'Delete for me', action: 'me' });
-  menu.innerHTML = opts.map((o) => `<button type="button" data-del="${o.action}">${o.label}</button>`).join('');
+  menu.innerHTML = opts.map((o) =>
+    `<button type="button" data-menu-action="${o.action}">${svgIcon(o.icon)}${escapeHtml(o.label)}</button>`
+  ).join('');
   document.body.appendChild(menu);
-  const rect = btn.getBoundingClientRect();
-  menu.style.top = (rect.bottom + window.scrollY + 4) + 'px';
-  menu.style.left = Math.min(rect.left + window.scrollX, window.innerWidth - 190) + 'px';
+
+  if (withBackdrop && bubble) {
+    // Centered directly under the (now-centered) message, clamped so it
+    // never runs off either edge of the screen; flips above the bubble
+    // instead if there isn't enough room below it.
+    const rect = bubble.getBoundingClientRect();
+    const menuRect = menu.getBoundingClientRect();
+    let left = rect.left + rect.width / 2 - menuRect.width / 2;
+    left = Math.min(Math.max(8, left), window.innerWidth - menuRect.width - 8);
+    let top = rect.bottom + window.scrollY + 12;
+    if (rect.bottom + menuRect.height + 20 > window.innerHeight) {
+      top = rect.top + window.scrollY - menuRect.height - 12;
+    }
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
+  } else {
+    const rect = anchorEl.getBoundingClientRect();
+    menu.style.top = (rect.bottom + window.scrollY + 4) + 'px';
+    menu.style.left = Math.min(rect.left + window.scrollX, window.innerWidth - 190) + 'px';
+  }
+
   menu.addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-del]');
+    const b = e.target.closest('button[data-menu-action]');
     if (!b) return;
-    deleteMessage(entry.id, b.dataset.del === 'everyone');
+    const action = b.dataset.menuAction;
+    if (action === 'reply') {
+      setComposerContext('reply', {
+        id: entry.id,
+        name: entry.from === 'me' ? myName : entry.name,
+        snippet: snippetFor(entry),
+      });
+    } else if (action === 'copy') {
+      copyToClipboard(entry.kind === 'text' ? entry.text : snippetFor(entry));
+    } else if (action === 'edit') {
+      setComposerContext('edit', { id: entry.id, currentText: entry.text, snippet: snippetFor(entry) });
+    } else if (action === 'delete-everyone') {
+      deleteMessage(entry.id, true);
+    } else if (action === 'delete-me') {
+      deleteMessage(entry.id, false);
+    }
     closeDeleteMenu();
   });
   openMenuEl = menu;
@@ -1573,7 +1755,7 @@ function sendCallInvite(type) {
 }
 
 function showInviteOverlay(direction, type) {
-  inviteIcon.textContent = type === 'video' ? '🎥' : '🎙️';
+  setIcon(inviteIcon, type === 'video' ? 'video' : 'phone');
   invitePeerName.textContent = peerName;
   inviteStatusText.textContent = direction === 'outgoing'
     ? `Calling… (${type === 'video' ? 'video' : 'audio'})`
@@ -1664,7 +1846,7 @@ function requestMobileFullscreen() {
 // Best-effort auto-fullscreen, called from genuine user-gesture handlers
 // (accepting a call, tapping the minimized call bubble to expand it,
 // toggling the camera on) so people don't have to separately hunt for and
-// tap the ⛶ button just to get rid of the address bar.
+// tap the fullscreen button just to get rid of the address bar.
 function attemptMobileFullscreen() {
   if (!mobileCallMQ.matches || document.fullscreenElement) return;
   // Wrapped in try/catch on top of the .catch() below as a hard guarantee:
@@ -1705,7 +1887,8 @@ fullscreenBtn.onclick = async () => {
 };
 
 document.addEventListener('fullscreenchange', () => {
-  fullscreenBtn.textContent = document.fullscreenElement ? '⛶ Exit' : '⛶';
+  setIcon(fullscreenBtn, document.fullscreenElement ? 'minimize' : 'maximize');
+  fullscreenBtn.title = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
   if (!document.fullscreenElement && screen.orientation && screen.orientation.unlock) {
     try { screen.orientation.unlock(); } catch {}
   }
@@ -1737,10 +1920,10 @@ function setMobileMinimized(minimized) {
   videoArea.classList.toggle('mobile-minimized', minimized);
   videoArea.style.left = videoArea.style.top = videoArea.style.right = videoArea.style.bottom = '';
   if (mobileCallMQ.matches) {
-    fullscreenBtn.textContent = minimized ? '⬆️' : '🔽';
+    setIcon(fullscreenBtn, minimized ? 'chevronUp' : 'chevronDown');
     fullscreenBtn.title = minimized ? 'Expand call' : 'Minimize call';
   } else {
-    fullscreenBtn.textContent = '⛶';
+    setIcon(fullscreenBtn, 'maximize');
     fullscreenBtn.title = 'Fullscreen';
   }
 }
@@ -1834,6 +2017,8 @@ callPanelHeader.addEventListener('pointermove', (e) => {
 // --- Mobile only: drag the small self-view thumbnail ---
 const videoStageEl = $('video-stage');
 let pipDragging = false, pipOffsetX = 0, pipOffsetY = 0;
+let pipDownX = 0, pipDownY = 0, pipMoved = false;
+const PIP_TAP_TOLERANCE = 8;
 
 function pipTileEl() {
   return videoStageEl.querySelector('.video-tile.is-pip');
@@ -1844,6 +2029,9 @@ videoStageEl.addEventListener('pointerdown', (e) => {
   const tile = e.target.closest('.video-tile.is-pip');
   if (!tile) return;
   pipDragging = true;
+  pipMoved = false;
+  pipDownX = e.clientX;
+  pipDownY = e.clientY;
   const stageRect = videoStageEl.getBoundingClientRect();
   const tileRect = tile.getBoundingClientRect();
   pipOffsetX = e.clientX - tileRect.left;
@@ -1857,6 +2045,7 @@ videoStageEl.addEventListener('pointerdown', (e) => {
 
 videoStageEl.addEventListener('pointermove', (e) => {
   if (!pipDragging) return;
+  if (!pipMoved && Math.hypot(e.clientX - pipDownX, e.clientY - pipDownY) > PIP_TAP_TOLERANCE) pipMoved = true;
   const tile = pipTileEl();
   if (!tile) return;
   const stageRect = videoStageEl.getBoundingClientRect();
@@ -1872,8 +2061,11 @@ videoStageEl.addEventListener('pointermove', (e) => {
   videoStageEl.addEventListener(evt, () => { pipDragging = false; });
 });
 
-// --- Swap which video (yours or your peer's) is shown large ---
-const swapBtn = $('swap-btn');
+// --- Swap which video (yours or your peer's) is shown large — tap/click
+// the small picture-in-picture tile itself, like Zoom/Meet/FaceTime.
+// No dedicated button: on mobile this must be told apart from dragging
+// the tile to reposition it (see pipMoved above); on desktop the tile
+// isn't draggable at all, so a plain click always means "swap". ---
 const remoteTileEl = document.querySelector('.video-tile.remote');
 const localTileEl = document.querySelector('.video-tile.local');
 let mainView = 'remote';
@@ -1885,13 +2077,27 @@ function applyMainPipRoles() {
   mainTile.classList.remove('is-pip');
   pipTile.classList.add('is-pip');
   pipTile.classList.remove('is-main');
-  pipTile.style.left = pipTile.style.top = pipTile.style.right = pipTile.style.bottom = '';
+  // Clear leftover inline left/top/right/bottom on BOTH tiles, not just the
+  // new pip. On mobile the pip thumbnail is user-draggable (see the
+  // videoStageEl pointer handlers above), which sets inline positioning
+  // directly on whichever element is currently .is-pip. If that same
+  // element then gets promoted to .is-main on a swap, those leftover
+  // inline offsets stuck around (only the *new* pip tile was ever reset)
+  // and shifted/clipped the new main view instead of letting it cleanly
+  // fill the stage via the .is-main CSS rule — this is why the swap
+  // looked like "the small view fails to fill the bigger screen".
+  [mainTile, pipTile].forEach((t) => {
+    t.style.left = t.style.top = t.style.right = t.style.bottom = '';
+  });
 }
 
-swapBtn.onclick = () => {
+videoStageEl.addEventListener('click', (e) => {
+  const tile = e.target.closest('.video-tile.is-pip');
+  if (!tile) return;
+  if (mobileCallMQ.matches && pipMoved) { pipMoved = false; return; }
   mainView = mainView === 'remote' ? 'local' : 'remote';
   applyMainPipRoles();
-};
+});
 
 function resetMainPipRoles() {
   mainView = 'remote';
@@ -1937,7 +2143,7 @@ popoutBtn.onclick = async () => {
   videoArea.classList.add('in-pip');
   videoArea.style.left = videoArea.style.top = videoArea.style.right = '';
   pipWindow.document.body.appendChild(videoArea);
-  popoutBtn.textContent = '↩️';
+  setIcon(popoutBtn, 'minimize');
   popoutBtn.title = 'Bring back into the page';
 
   pipWindow.addEventListener('pagehide', () => closePip());
@@ -1949,7 +2155,7 @@ function closePip() {
   pipWindow = null;
   videoArea.classList.remove('in-pip');
   if (pipHomeParent) pipHomeParent.insertBefore(videoArea, pipHomeNextSibling);
-  popoutBtn.textContent = '🗔';
+  setIcon(popoutBtn, 'pip');
   popoutBtn.title = 'Open in a separate window';
 }
 
@@ -1968,7 +2174,7 @@ function openFallbackPopout() {
   videoArea.style.left = videoArea.style.top = videoArea.style.right = '';
   w.document.body.appendChild(videoArea);
   pipWindow = w;
-  popoutBtn.textContent = '↩️';
+  setIcon(popoutBtn, 'minimize');
   popoutBtn.title = 'Bring back into the page';
   w.addEventListener('beforeunload', () => closePip());
 }
@@ -2194,6 +2400,24 @@ async function toggleScreenShare() {
   updateVideoLayout();
   updateSwitchCameraVisibility(); // camera switch doesn't apply while sharing the screen
 
+  // The camera's video sender was just replaceTrack()'d with the screen
+  // track above, but that alone leaves the camera hardware itself running
+  // in the background doing nothing useful. Physically stop it here to
+  // free that up — it's transparently re-acquired the moment screen
+  // sharing ends (see stopScreenShare below), so nothing about the call
+  // changes from the peer's point of view.
+  const camTrack = localStream && localStream.getVideoTracks()[0];
+  if (camTrack) {
+    cameraStoppedForScreenShare = true;
+    wasCameraEnabledBeforeShare = camTrack.enabled;
+    localStream.removeTrack(camTrack);
+    camTrack.stop();
+  }
+  // Camera on/off doesn't mean anything right now — the sender is carrying
+  // the screen, not the camera — so avoid the confusing edge case of
+  // toggling it mid-share.
+  if (toggleCamBtn) toggleCamBtn.disabled = true;
+
   screenVideoTrack.onended = () => stopScreenShare();
   if (screenAudioTrack) screenAudioTrack.onended = () => { if (sharingScreen) stopScreenShare(); };
 }
@@ -2208,7 +2432,38 @@ async function stopScreenShare() {
   addSystemMessage('Screen sharing stopped.');
 
   const videoSender = pc && pc.getSenders().find((s) => s.track && s.track.kind === 'video');
-  if (videoSender) {
+
+  if (cameraStoppedForScreenShare) {
+    // We physically stopped the camera when the share started (see
+    // toggleScreenShare) instead of just leaving it idle in the
+    // background — re-acquire a fresh track now and put it right back
+    // where the old one was, restoring whatever on/off state it had
+    // before the share started.
+    cameraStoppedForScreenShare = false;
+    try {
+      const camConstraints = currentFacingMode === 'environment'
+        ? { facingMode: { exact: 'environment' } }
+        : true;
+      const freshStream = await navigator.mediaDevices.getUserMedia({ video: camConstraints });
+      const newCamTrack = freshStream.getVideoTracks()[0];
+      newCamTrack.enabled = wasCameraEnabledBeforeShare;
+      if (localStream) {
+        localStream.addTrack(newCamTrack);
+      } else {
+        localStream = freshStream;
+      }
+      if (videoSender) {
+        await videoSender.replaceTrack(newCamTrack);
+      } else if (pc) {
+        pc.addTrack(newCamTrack, localStream);
+      }
+      localVideo.srcObject = localStream;
+    } catch (err) {
+      addSystemMessage("Couldn't turn your camera back on: " + (err && err.message ? err.message : err));
+      if (videoSender) { try { pc.removeTrack(videoSender); } catch {} }
+      localVideo.srcObject = null;
+    }
+  } else if (videoSender) {
     const camTrack = localStream && localStream.getVideoTracks()[0];
     if (camTrack) {
       await videoSender.replaceTrack(camTrack);
@@ -2224,6 +2479,8 @@ async function stopScreenShare() {
     screenAudioSender = null;
   }
 
+  if (toggleCamBtn) toggleCamBtn.disabled = false;
+  updateLocalMediaButtons(); // reflects the freshly re-acquired camera track's on/off icon
   updateVideoLayout();
   updateSwitchCameraVisibility(); // camera switch is available again now that the camera is back
 }
@@ -2232,6 +2489,8 @@ function endCall(notifyPeer = true) {
   const wasActive = inCall || sharingScreen;
   if (screenStream) { screenStream.getTracks().forEach((t) => t.stop()); screenStream = null; sharingScreen = false; }
   screenAudioSender = null;
+  cameraStoppedForScreenShare = false;
+  if (toggleCamBtn) toggleCamBtn.disabled = false;
   // Each call gets a fresh local media stream (a new random stream id from
   // getUserMedia), so if a second call starts later in the same session,
   // the *next* incoming stream should be treated as the new "main" one —
@@ -2258,9 +2517,9 @@ function endCall(notifyPeer = true) {
   remoteVideo.srcObject = null;
   if (remoteScreenAudioEl) remoteScreenAudioEl.srcObject = null;
   remoteSharingScreen = false;
-  if (toggleMicBtn) { toggleMicBtn.textContent = '🔈'; toggleMicBtn.title = 'Mute/Unmute'; }
-  if (toggleCamBtn) { toggleCamBtn.textContent = '📷'; toggleCamBtn.title = 'Camera on/off'; }
-  if (audioToggleMicBtn) { audioToggleMicBtn.textContent = '🔈'; audioToggleMicBtn.title = 'Mute/Unmute'; }
+  if (toggleMicBtn) { setIcon(toggleMicBtn, 'mic'); toggleMicBtn.title = 'Mute/Unmute'; }
+  if (toggleCamBtn) { setIcon(toggleCamBtn, 'video'); toggleCamBtn.title = 'Camera on/off'; }
+  if (audioToggleMicBtn) { setIcon(audioToggleMicBtn, 'mic'); audioToggleMicBtn.title = 'Mute/Unmute'; }
   updateVideoLayout();
   updateSwitchCameraVisibility();
   updateTopButtonsDisabled();
@@ -2279,9 +2538,9 @@ function updateLocalMediaButtons() {
   const hasVideo = localStream && localStream.getVideoTracks().length > 0;
   const audioEnabled = hasAudio ? localStream.getAudioTracks().some((t) => t.enabled) : false;
   const videoEnabled = hasVideo ? localStream.getVideoTracks().some((t) => t.enabled) : false;
-  if (toggleMicBtn) { toggleMicBtn.textContent = audioEnabled ? '🔈' : '🔇'; toggleMicBtn.title = audioEnabled ? 'Mute' : 'Unmute'; }
-  if (audioToggleMicBtn) { audioToggleMicBtn.textContent = audioEnabled ? '🔈' : '🔇'; audioToggleMicBtn.title = audioEnabled ? 'Mute' : 'Unmute'; }
-  if (toggleCamBtn) { toggleCamBtn.textContent = videoEnabled ? '📷' : '🚫📷'; toggleCamBtn.title = videoEnabled ? 'Turn camera off' : 'Turn camera on'; }
+  if (toggleMicBtn) { setIcon(toggleMicBtn, audioEnabled ? 'mic' : 'micOff'); toggleMicBtn.title = audioEnabled ? 'Mute' : 'Unmute'; }
+  if (audioToggleMicBtn) { setIcon(audioToggleMicBtn, audioEnabled ? 'mic' : 'micOff'); audioToggleMicBtn.title = audioEnabled ? 'Mute' : 'Unmute'; }
+  if (toggleCamBtn) { setIcon(toggleCamBtn, videoEnabled ? 'video' : 'videoOff'); toggleCamBtn.title = videoEnabled ? 'Turn camera off' : 'Turn camera on'; }
   updateSwitchCameraVisibility();
 }
 

@@ -14,11 +14,11 @@
   <!-- HOME SCREEN: choose to create or join -->
   <div id="home-screen" class="screen centered-screen">
     <div class="card">
-      <h1>🔒 P2P Messenger</h1>
+      <h1><span class="icon icon-inline" data-icon="lock" aria-hidden="true"></span> P2P Messenger</h1>
       <p class="subtitle">Direct, end-to-end encrypted chat &amp; calls. No server ever sees your messages.</p>
 
-      <button id="show-create-btn" class="primary-btn">➕ Create a room</button>
-      <button id="show-join-btn" class="primary-btn secondary-variant">🔑 Join a room</button>
+      <button id="show-create-btn" class="primary-btn"><span class="icon icon-inline" data-icon="plus" aria-hidden="true"></span> Create a room</button>
+      <button id="show-join-btn" class="primary-btn secondary-variant"><span class="icon icon-inline" data-icon="key" aria-hidden="true"></span> Join a room</button>
 
       <p class="hint">Creating a room makes you the host — you choose whether anyone with the link can join, or whether you approve each person. Joining connects you to a room someone already created; you don't need to be online at the same moment they made it.</p>
     </div>
@@ -36,7 +36,7 @@
       <label>Room code</label>
       <div class="room-row">
         <input id="create-room-input" type="text" placeholder="e.g. blue-falcon-42" autocomplete="off" />
-        <button id="create-generate-room-btn" type="button" title="Generate a random room code">🎲</button>
+        <button id="create-generate-room-btn" type="button" title="Generate a random room code"><span class="icon" data-icon="dice" aria-hidden="true"></span></button>
       </div>
 
       <div class="toggle-row">
@@ -75,7 +75,7 @@
   <!-- LOBBY SCREEN: waiting to be joined / waiting for approval / declined / ended -->
   <div id="lobby-screen" class="screen centered-screen hidden">
     <div class="card">
-      <div id="lobby-icon" class="lobby-icon">⏳</div>
+      <div id="lobby-icon" class="lobby-icon"><span class="icon" data-icon="clock" aria-hidden="true"></span></div>
       <h2 id="lobby-title">Waiting…</h2>
       <p id="lobby-message" class="subtitle"></p>
 
@@ -83,9 +83,9 @@
         <label>Room code</label>
         <div class="room-row">
           <input id="lobby-room-code" type="text" readonly />
-          <button id="lobby-copy-code-btn" type="button" title="Copy room code">📋</button>
+          <button id="lobby-copy-code-btn" type="button" title="Copy room code"><span class="icon" data-icon="copy" aria-hidden="true"></span></button>
         </div>
-        <button id="lobby-copy-link-btn" type="button" class="secondary-btn">🔗 Copy invite link</button>
+        <button id="lobby-copy-link-btn" type="button" class="secondary-btn"><span class="icon icon-inline" data-icon="link" aria-hidden="true"></span> Copy invite link</button>
       </div>
 
       <div id="join-requests" class="hidden"></div>
@@ -103,11 +103,11 @@
         <span id="status-text">Waiting for peer…</span>
       </div>
       <div class="call-controls">
-        <button id="audio-call-btn" title="Audio call">🎙️</button>
-        <button id="video-call-btn" title="Video call">🎥</button>
-        <button id="backup-btn" type="button" title="Download chat backup (.zip)">⬇️ <span class="btn-label">Backup</span></button>
-        <button id="leave-room-btn" type="button" title="Leave this room">🚪 <span class="btn-label">Leave</span></button>
-        <button id="end-room-btn" type="button" class="danger hidden" title="Permanently end this room for everyone">⛔ <span class="btn-label">End room</span></button>
+        <button id="audio-call-btn" title="Audio call"><span class="icon" data-icon="phone" aria-hidden="true"></span></button>
+        <button id="video-call-btn" title="Video call"><span class="icon" data-icon="video" aria-hidden="true"></span></button>
+        <button id="backup-btn" type="button" title="Download chat backup (.zip)"><span class="icon icon-inline" data-icon="download" aria-hidden="true"></span> <span class="btn-label">Backup</span></button>
+        <button id="leave-room-btn" type="button" title="Leave this room"><span class="icon icon-inline" data-icon="doorExit" aria-hidden="true"></span> <span class="btn-label">Leave</span></button>
+        <button id="end-room-btn" type="button" class="danger hidden" title="Permanently end this room for everyone"><span class="icon icon-inline" data-icon="power" aria-hidden="true"></span> <span class="btn-label">End room</span></button>
       </div>
     </header>
 
@@ -125,47 +125,46 @@
          your mic or camera turns on until the call is actually accepted. -->
     <div id="call-invite-overlay" class="hidden">
       <div class="invite-card">
-        <div id="invite-icon" class="invite-icon">🎙️</div>
+        <div id="invite-icon" class="invite-icon"><span class="icon" data-icon="phone" aria-hidden="true"></span></div>
         <div id="invite-peer-name" class="invite-peer-name">Peer</div>
         <div id="invite-status-text" class="invite-status-text">Calling…</div>
         <div class="invite-actions">
-          <button id="invite-cancel-btn" class="invite-btn decline hidden" title="Cancel">📴</button>
-          <button id="invite-decline-btn" class="invite-btn decline hidden" title="Decline">📴</button>
-          <button id="invite-accept-btn" class="invite-btn accept hidden" title="Accept">📞</button>
+          <button id="invite-cancel-btn" class="invite-btn decline hidden" title="Cancel"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
+          <button id="invite-decline-btn" class="invite-btn decline hidden" title="Decline"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
+          <button id="invite-accept-btn" class="invite-btn accept hidden" title="Accept"><span class="icon" data-icon="phone" aria-hidden="true"></span></button>
         </div>
       </div>
     </div>
 
     <div id="audio-call-bar" class="hidden">
-      <span class="acb-icon">🎙️</span>
+      <span class="acb-icon icon" data-icon="phone" aria-hidden="true"></span>
       <span class="acb-label">Audio call</span>
       <span id="audio-call-timer" class="call-timer">00:00</span>
-      <button id="audio-toggle-mic-btn" title="Mute/Unmute">🔈</button>
-      <button id="audio-call-end-btn" title="End call">📴</button>
+      <button id="audio-toggle-mic-btn" title="Mute/Unmute"><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
+      <button id="audio-call-end-btn" title="End call"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
     </div>
 
     <div id="video-area" class="hidden">
       <div id="call-panel-header">
         <span class="drag-handle">⠿⠿ Call</span>
         <div class="panel-actions">
-          <button id="toggle-mic-btn" title="Mute/Unmute">🔈</button>
-          <button id="toggle-cam-btn" title="Camera on/off">📷</button>
-          <button id="switch-camera-btn" class="hidden" title="Switch between front and rear camera">🔄</button>
-          <button id="panel-screen-btn" title="Share screen (includes system audio)">🖥️</button>
-          <button id="swap-btn" title="Swap main/small view">⇄</button>
-          <button id="popout-btn" title="Open in a separate window">🗔</button>
-          <button id="fullscreen-btn" title="Fullscreen">⛶</button>
-          <button id="end-call-btn" class="danger" title="End call">📴</button>
+          <button id="toggle-mic-btn" title="Mute/Unmute"><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
+          <button id="toggle-cam-btn" title="Camera on/off"><span class="icon" data-icon="video" aria-hidden="true"></span></button>
+          <button id="switch-camera-btn" class="hidden" title="Switch between front and rear camera"><span class="icon" data-icon="refreshCw" aria-hidden="true"></span></button>
+          <button id="panel-screen-btn" title="Share screen (includes system audio)"><span class="icon" data-icon="screenShare" aria-hidden="true"></span></button>
+          <button id="popout-btn" title="Open in a separate window"><span class="icon" data-icon="pip" aria-hidden="true"></span></button>
+          <button id="fullscreen-btn" title="Fullscreen"><span class="icon" data-icon="maximize" aria-hidden="true"></span></button>
+          <button id="end-call-btn" class="danger" title="End call"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
         </div>
       </div>
-      <button id="bubble-close-btn" class="bubble-close" title="End call">✕</button>
+      <button id="bubble-close-btn" class="bubble-close" title="End call"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
       <span class="bubble-hint">Tap to expand</span>
       <div id="video-stage">
         <div class="video-tile remote is-main">
           <video id="remote-video" autoplay playsinline></video>
           <span class="video-label">Peer</span>
         </div>
-        <div class="video-tile local is-pip">
+        <div class="video-tile local is-pip" title="Tap to swap views">
           <video id="local-video" autoplay playsinline muted></video>
           <span class="video-label">You</span>
         </div>
@@ -182,16 +181,16 @@
           <span id="context-label"></span>
           <span id="context-snippet"></span>
         </div>
-        <button id="context-cancel-btn" type="button" title="Cancel">✕</button>
+        <button id="context-cancel-btn" type="button" title="Cancel"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
       </div>
     </div>
 
     <footer id="composer">
       <input id="file-input" type="file" class="hidden" />
-      <button id="attach-btn" title="Send a file" disabled>📎</button>
-      <button id="voice-btn" title="Record a voice message" disabled>🎤</button>
+      <button id="attach-btn" title="Send a file" disabled><span class="icon" data-icon="paperclip" aria-hidden="true"></span></button>
+      <button id="voice-btn" title="Record a voice message" disabled><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
       <input id="message-input" type="text" placeholder="Type a message…" autocomplete="off" disabled />
-      <button id="send-btn" class="primary-btn" disabled>Send</button>
+      <button id="send-btn" class="primary-btn" disabled title="Send"><span class="icon" data-icon="send" aria-hidden="true"></span></button>
     </footer>
     <div id="recording-banner" class="hidden">
       <span class="rec-dot"></span> Recording voice message… <button id="stop-recording-btn">Stop &amp; send</button>
