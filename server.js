@@ -91,11 +91,6 @@ const HOST_RECONNECT_GRACE_MS = Number(process.env.HOST_RECONNECT_GRACE_MS) || 6
 // }
 const rooms = new Map();
 
-// Room codes that were explicitly ended by their creator. Ended rooms are
-// permanently retired — the same code can't be recreated or rejoined,
-// so a fresh room (new code) is required to keep chatting.
-const endedRooms = new Set();
-
 function send(ws, obj) {
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(obj));
@@ -151,7 +146,6 @@ function handleCreateRoom(ws, msg) {
   const name = (msg.name || 'Host').trim().slice(0, 60);
   if (!room || !id) return;
 
-  if (endedRooms.has(room)) { send(ws, { type: 'room-ended' }); return; }
   if (rooms.has(room)) { send(ws, { type: 'room-exists' }); return; }
 
   const joinMode = msg.joinMode === 'approval' ? 'approval' : 'anyone';
@@ -176,7 +170,6 @@ function handleJoinRoom(ws, msg) {
   const name = (msg.name || 'Guest').trim().slice(0, 60);
   if (!room || !id) return;
 
-  if (endedRooms.has(room)) { send(ws, { type: 'room-ended' }); return; }
   const roomObj = rooms.get(room);
   if (!roomObj) { send(ws, { type: 'room-not-found' }); return; }
 
@@ -273,7 +266,6 @@ function handleRejoin(ws, msg) {
   const name = (msg.name || '').trim().slice(0, 60);
   if (!room || !id) return;
 
-  if (endedRooms.has(room)) { send(ws, { type: 'room-ended' }); return; }
   const roomObj = rooms.get(room);
   if (!roomObj) { send(ws, { type: 'rejoin-failed' }); return; }
 
@@ -309,9 +301,9 @@ function handleEndRoom(ws) {
 }
 
 // Ends a room outright: notifies everyone still connected or waiting on
-// approval, retires the room code permanently, and drops it from memory.
+// approval, then drops it from memory — the code is immediately free for
+// anyone to create a fresh room with (it's not reserved or blocked).
 function endRoomNow(roomId, roomObj) {
-  endedRooms.add(roomId);
   for (const [, p] of roomObj.peers) {
     if (p.disconnectTimer) clearTimeout(p.disconnectTimer);
     send(p.ws, { type: 'room-ended' });

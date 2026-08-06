@@ -720,7 +720,7 @@ function showLobbyDeclined() {
 function showLobbyEnded() {
   lobbyIcon.textContent = '⛔';
   lobbyTitle.textContent = 'This room has ended';
-  lobbyMessage.textContent = 'The host permanently ended this room. Start a new one to keep chatting.';
+  lobbyMessage.textContent = 'The host ended this room. Start a new one to keep chatting.';
   lobbyRoomInfo.classList.add('hidden');
   joinRequestsEl.classList.add('hidden');
   clearLobbyActions();

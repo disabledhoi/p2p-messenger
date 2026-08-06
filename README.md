@@ -10,7 +10,7 @@ A minimal, self-hosted peer-to-peer messenger with:
 - 🔒 Optional host approval: require the host to accept each person before they join, or let anyone with the link in
 - 🔗 One-click "copy invite link" so joining is a single click (name entry only)
 - 🔁 Automatic reconnect: a dropped connection (bad wifi, etc.) tries to rejoin the same room instead of kicking anyone out
-- ⛔ "End room" permanently closes a room for everyone — start a new one to keep chatting
+- ⛔ "End room" closes a room for everyone — the code is immediately free again for anyone to start a new room with
 - ⬇️ One-click chat backup as a downloadable `.zip` (upload it wherever you like — Drive, Dropbox, a USB stick)
 
 ## How it works
@@ -72,11 +72,14 @@ you're guided back to try joining again.
 
 ## Ending a room
 
-Only the host can permanently end a room, and it's their only way to
-leave — there's no separate "Leave" button for the host, just "End
-room" in the chat screen. This notifies everyone still connected, and
-that room code can never be created or joined again — start a fresh
-room to keep chatting.
+Only the host can end a room, and it's their only way to leave —
+there's no separate "Leave" button for the host, just "End room" in
+the chat screen. This notifies everyone still connected and closes
+the room for good — but the room code itself isn't reserved or
+blocked afterward. As soon as it ends, that code is immediately free
+again for anyone (including the same host) to create a brand new room
+with — it just starts a fresh, empty room rather than reopening the
+old conversation.
 
 This also happens automatically if the host disappears without
 clicking anything — closes the tab, loses power, whatever. The server
