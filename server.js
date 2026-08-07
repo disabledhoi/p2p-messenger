@@ -80,19 +80,19 @@ app.get('/api/ice-servers', (req, res) => {
 
 // How long we hold a disconnected peer's seat before giving it up for good.
 // This is what lets someone with a flaky connection drop and come back
-// without losing their spot in the room. Overridable via env for testing
-// or deployment tuning.
-const RECONNECT_GRACE_MS = Number(process.env.RECONNECT_GRACE_MS) || 90 * 1000;
+// without losing their spot in the room. There's an inherent tradeoff here:
+// the server can't tell a page reload (or a brief network drop) apart from
+// someone closing the tab for good — both just look like the socket
+// dropping. A short window keeps genuine closes from feeling laggy to the
+// other person, while still comfortably covering a reload or a real
+// reconnect, both of which land back in a couple of seconds in practice.
+// Overridable via env for testing or deployment tuning.
+const RECONNECT_GRACE_MS = Number(process.env.RECONNECT_GRACE_MS) || 10 * 1000;
 
-// The host gets a shorter grace period. There's no separate "leave" option
-// for the host anymore — closing the tab and losing the connection look
-// identical to the server either way, so this single timer covers both:
-// a host with slow/flaky internet (browser still open) gets a full minute
-// to reconnect and the room carries on as normal, but if they never come
-// back — whether because their tab is gone or their connection truly died
-// — the room automatically and permanently ends after that minute, since
-// nobody else can approve joiners or end it on the host's behalf.
-const HOST_RECONNECT_GRACE_MS = Number(process.env.HOST_RECONNECT_GRACE_MS) || 60 * 1000;
+// The host used to get a shorter grace period than a regular peer; both are
+// now the same 10s window (see above) since that's already short enough
+// that a separate, even-shorter host timer isn't needed.
+const HOST_RECONNECT_GRACE_MS = Number(process.env.HOST_RECONNECT_GRACE_MS) || 10 * 1000;
 
 // roomId -> {
 //   creatorId: string,
@@ -299,7 +299,11 @@ function handleRejoin(ws, msg) {
   const other = otherPeer(roomObj, id);
   if (other) {
     send(ws, { type: 'peer-joined', id: other.id, name: other.name });
-    send(other.ws, { type: 'peer-reconnected', id });
+    // pcAlive (set by the rejoining client) says whether ITS peer connection
+    // survived this blip untouched — forwarded as-is so the other side can
+    // tell a real drop/reload apart from a signaling-only hiccup. We just
+    // relay it; the server has no way to verify it and doesn't need to.
+    send(other.ws, { type: 'peer-reconnected', id, pcAlive: !!msg.pcAlive });
   }
 }
 

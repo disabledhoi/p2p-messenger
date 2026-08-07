@@ -53,6 +53,7 @@ const ICONS = {
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
   zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
   server: '<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/>',
+  home: '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
 };
 
 function svgIcon(name) {
@@ -125,6 +126,10 @@ const messagesEl = $('messages');
 const messageInput = $('message-input');
 const sendBtn = $('send-btn');
 const backupBtn = $('backup-btn');
+const memoryWarningBanner = $('memory-warning-banner');
+const memoryWarningText = $('memory-warning-text');
+const memoryWarningBackupBtn = $('memory-warning-backup-btn');
+const memoryWarningDismissBtn = $('memory-warning-dismiss-btn');
 const leaveRoomBtn = $('leave-room-btn');
 const endRoomBtn = $('end-room-btn');
 const reconnectBanner = $('reconnect-banner');
@@ -151,6 +156,7 @@ const endCallBtn = $('end-call-btn');
 const videoArea = $('video-area');
 const localVideo = $('local-video');
 const remoteVideo = $('remote-video');
+const videoStage = $('video-stage');
 
 const inviteOverlay = $('call-invite-overlay');
 const inviteIcon = $('invite-icon');
@@ -161,6 +167,7 @@ const inviteDeclineBtn = $('invite-decline-btn');
 const inviteAcceptBtn = $('invite-accept-btn');
 
 const audioCallBar = $('audio-call-bar');
+const audioCallLabelEl = audioCallBar ? audioCallBar.querySelector('.acb-label') : null;
 const audioCallTimerEl = $('audio-call-timer');
 const audioCallEndBtn = $('audio-call-end-btn');
 const bubbleCloseBtn = $('bubble-close-btn');
@@ -207,6 +214,15 @@ let dataChannel = null;
 let makingOffer = false;
 let ignoreOffer = false;
 
+// The RTCPeerConnection's own "disconnected" state is often transient —
+// ICE frequently recovers from a brief network blip on its own within a
+// few seconds. Instead of tearing down chat/calls the instant it happens,
+// this timer gives it a grace window to recover before actually treating
+// the connection as gone (matching the 10s reconnect window used
+// server-side for the signaling socket, so the two stay in sync).
+let dataChannelReconnectTimer = null;
+const DATA_CHANNEL_RECONNECT_GRACE_MS = 10000;
+
 let localStream = null;   // camera/mic
 let screenStream = null;  // screen share (video + system audio)
 let screenAudioSender = null; // RTCRtpSender for the system-audio track, if the OS/browser provided one
@@ -234,9 +250,64 @@ let mediaRecorder = null;
 let recordedChunks = [];
 let recordingStream = null;
 
-const incomingTransfers = new Map(); // transferId -> { meta, chunks: [], received }
-const CHUNK_SIZE = 16 * 1024; // raw bytes per chunk, before base64
-const BUFFERED_AMOUNT_LOW_THRESHOLD = 256 * 1024;
+const incomingTransfers = new Map(); // transferId -> { meta, chunks/writer, received, writeChain }
+const pendingOutgoingFiles = new Map(); // transferId -> { file, fileKind, replyTo } — offered but not yet accepted
+const pendingDiskWriters = new Map(); // transferId -> FileSystemWritableFileStream|null, set at accept time
+const cancelledTransfers = new Set(); // transferIds either side has cancelled — checked by in-flight loops
+// Raw bytes per chunk — sent as raw binary (see buildChunkFrame/parseChunkFrame
+// below). Each chunk is read/encrypted/sent independently, so memory use
+// during a transfer stays flat regardless of the file's total size.
+//
+// The safe upper bound for a single dataChannel.send() call isn't a fixed
+// number — it depends on what both browsers actually negotiated for this
+// specific connection, and mixed browser pairings (e.g. Firefox <-> Chromium)
+// can be far more limited than same-family pairings. Rather than guess, we
+// read the real negotiated ceiling off RTCSctpTransport.maxMessageSize once
+// the connection is up (see pickFileChunkSize()) and use as much of it as is
+// sensible — this lets the common case (same browser on both ends, e.g. two
+// Chrome tabs on the same LAN) send much bigger chunks and go faster, while
+// still falling back to this conservative, already-proven-reliable default
+// for any connection where that isn't available or doesn't report more.
+const DEFAULT_CHUNK_SIZE = 64 * 1024;
+const MIN_CHUNK_SIZE = 16 * 1024; // WebRTC-spec-recommended floor, safe across every browser combination
+const MAX_CHUNK_SIZE = 256 * 1024; // cap even on fast connections — keeps progress/backpressure/cancel responsive
+const CHUNK_FRAME_MARGIN = 512; // headroom below the connection's real limit for our frame header + protocol overhead
+
+function pickFileChunkSize() {
+  const reported = pc && pc.sctp && typeof pc.sctp.maxMessageSize === 'number' ? pc.sctp.maxMessageSize : 0;
+  if (!reported || !isFinite(reported) || reported <= 0) return DEFAULT_CHUNK_SIZE;
+  const safe = reported - CHUNK_FRAME_MARGIN;
+  return Math.max(MIN_CHUNK_SIZE, Math.min(MAX_CHUNK_SIZE, safe));
+}
+
+const BUFFERED_AMOUNT_LOW_THRESHOLD = 1024 * 1024;
+// Above this size, ask before sending instead of pushing it straight
+// through — mirrors LocalSend's "incoming transfer" prompt, so nobody's
+// connection gets tied up by a multi-GB file they didn't agree to receive.
+const LARGE_FILE_THRESHOLD = 25 * 1024 * 1024;
+// Only desktop Chrome/Edge/Opera support showSaveFilePicker (writing
+// straight to disk as chunks arrive). Everywhere else — every phone, plus
+// desktop Firefox/Safari — has to hold the whole file in RAM while
+// receiving, so we cap how big a file those devices will accept rather
+// than risk the tab crashing partway through a multi-hundred-MB transfer.
+const NO_DISK_WRITE_RECEIVE_CAP = 500 * 1024 * 1024;
+
+// ---------------------------------------------------------------
+// Memory budget for RAM-held media. There's no server-side history —
+// everything (images, voice notes, files that weren't written straight to
+// disk) lives in this tab's memory for as long as the chat is open. That's
+// fine normally, but a long conversation with several attachments can add
+// up enough to strain the browser. We track total bytes for finalized
+// transfers that ended up in RAM (i.e. NOT saved via showSaveFilePicker),
+// warn well before it's a problem, and — if the user doesn't back up —
+// automatically drop the oldest attachments to keep memory bounded rather
+// than letting the tab crash.
+// ---------------------------------------------------------------
+const MEMORY_WARNING_BYTES = 400 * 1024 * 1024;
+const MEMORY_LIMIT_BYTES = 500 * 1024 * 1024;
+const MEMORY_KEEP_BYTES = 100 * 1024 * 1024; // floor left after auto-cleanup
+let sessionMediaBytes = 0;
+let memoryWarningDismissed = false;
 
 // Every message (text, file, voice, system) is keyed by a shared id so
 // reply/edit/delete can reference it consistently on both sides.
@@ -351,7 +422,12 @@ function formatBytes(bytes) {
   if (!bytes && bytes !== 0) return '';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function genTransferId() {
+  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }
 
 function bufToBase64(buf) {
@@ -359,6 +435,47 @@ function bufToBase64(buf) {
 }
 function base64ToBuf(b64) {
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
+}
+
+// ---------------------------------------------------------------
+// Binary wire format for file-chunk messages. Text/JSON control messages
+// (file-meta, file-offer, etc.) stay as JSON — they're tiny and infrequent.
+// The actual file bytes used to be base64-encoded and wrapped in JSON too,
+// which added ~33% size bloat plus real CPU cost to encode/decode on every
+// single chunk — for a 120MB file that's the dominant cost, not the
+// network. Sending raw bytes directly removes both.
+//
+// Frame layout (one ArrayBuffer per chunk, sent via dataChannel.send()):
+//   [1 byte]  transferId length (N)
+//   [N bytes] transferId, UTF-8
+//   [4 bytes] chunk index, uint32 little-endian
+//   [12 bytes] AES-GCM IV for this chunk
+//   [...]     ciphertext (includes the GCM auth tag)
+// ---------------------------------------------------------------
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+function buildChunkFrame(transferId, index, iv, cipherBuf) {
+  const idBytes = textEncoder.encode(transferId);
+  const headerLen = 1 + idBytes.length + 4 + 12;
+  const frame = new Uint8Array(headerLen + cipherBuf.byteLength);
+  frame[0] = idBytes.length;
+  frame.set(idBytes, 1);
+  new DataView(frame.buffer).setUint32(1 + idBytes.length, index, true);
+  frame.set(iv, 1 + idBytes.length + 4);
+  frame.set(new Uint8Array(cipherBuf), headerLen);
+  return frame.buffer;
+}
+
+function parseChunkFrame(buf) {
+  const view = new Uint8Array(buf);
+  const idLen = view[0];
+  const transferId = textDecoder.decode(view.subarray(1, 1 + idLen));
+  const index = new DataView(buf, 1 + idLen, 4).getUint32(0, true);
+  const ivOffset = 1 + idLen + 4;
+  const iv = view.subarray(ivOffset, ivOffset + 12);
+  const cipher = view.subarray(ivOffset + 12);
+  return { transferId, index, iv, cipher };
 }
 
 // ---------------------------------------------------------------
@@ -372,6 +489,7 @@ function saveSession() {
 function clearSession() {
   session = null;
   try { sessionStorage.removeItem('p2p-session'); } catch {}
+  clearChatLog();
 }
 function loadSession() {
   try {
@@ -380,6 +498,82 @@ function loadSession() {
   } catch {
     return null;
   }
+}
+
+// ---------------------------------------------------------------
+// Chat log persistence (text/metadata only). Keeps the visible
+// conversation across a page reload — a dropped connection or accidental
+// refresh no longer wipes it. Attachment bytes (images/files/voice) live
+// only as in-page blob URLs, which are invalidated the instant the page
+// unloads, so there's no way to bring those back after a reload; restored
+// attachments show an "expired" placeholder asking for a resend instead.
+// Cleared whenever clearSession() runs so it never leaks into a new room.
+// ---------------------------------------------------------------
+function saveChatLog() {
+  if (!session) return;
+  try {
+    const serializable = chatLog.map((entry) => {
+      if (!entry.fileMeta) return entry;
+      const fm = { ...entry.fileMeta, url: null };
+      if (['done', 'sending', 'receiving', 'offered', 'incoming-offer'].includes(fm.status)) {
+        fm.status = 'expired';
+      }
+      return { ...entry, fileMeta: fm };
+    });
+    sessionStorage.setItem('p2p-chatlog', JSON.stringify(serializable));
+  } catch {}
+}
+
+// renderMessageEntry() runs on every single message add/edit/status change,
+// so calling saveChatLog() straight from there — a full JSON.stringify of
+// the whole log plus a sessionStorage write — every time would mean O(n)
+// work per message and O(n²) for a whole restore (see restoreChatLog()
+// below, which re-renders the entire saved log in one go on rejoin).
+// Debouncing collapses a burst of renders into a single write.
+let chatLogSaveTimer = null;
+let restoringChatLog = false; // true while re-populating from storage — no need to save what we just read
+function scheduleChatLogSave() {
+  if (restoringChatLog) return;
+  if (chatLogSaveTimer) return;
+  chatLogSaveTimer = setTimeout(() => {
+    chatLogSaveTimer = null;
+    saveChatLog();
+  }, 250);
+}
+// Make sure the very last message before a reload/close isn't lost to the
+// debounce window above.
+window.addEventListener('pagehide', () => {
+  if (chatLogSaveTimer) { clearTimeout(chatLogSaveTimer); chatLogSaveTimer = null; }
+  saveChatLog();
+});
+
+function clearChatLog() {
+  if (chatLogSaveTimer) { clearTimeout(chatLogSaveTimer); chatLogSaveTimer = null; }
+  try { sessionStorage.removeItem('p2p-chatlog'); } catch {}
+}
+function loadChatLog() {
+  try {
+    const raw = sessionStorage.getItem('p2p-chatlog');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+// Repopulates the chat from a previous session, before we attempt to
+// rejoin — so the conversation is already showing by the time the room
+// reconnects instead of starting from a blank screen. Saving is suppressed
+// while this runs since we're just re-rendering what's already in storage.
+function restoreChatLog() {
+  const saved = loadChatLog();
+  if (!saved || !saved.length) return;
+  restoringChatLog = true;
+  for (const entry of saved) {
+    messagesById.set(entry.id, entry);
+    chatLog.push(entry);
+    renderMessageEntry(entry);
+  }
+  restoringChatLog = false;
+  scrollChatToBottom();
 }
 
 // ---------------------------------------------------------------
@@ -434,6 +628,10 @@ function resetChatState() {
   setOnlineStatus(false);
   setReconnecting(false);
   pendingRequests.clear();
+  sessionMediaBytes = 0;
+  memoryWarningDismissed = false;
+  hideMemoryWarning();
+  clearChatLog();
 }
 
 // ---------------------------------------------------------------
@@ -514,7 +712,18 @@ function openSocket(onOpen) {
 
   socket.onclose = () => {
     if (ws !== socket) return;
-    setOnlineStatus(false);
+    // This socket is only used for room coordination (rejoin, SDP/ICE
+    // exchange) — once the peer connection itself is up, chat/calls/files
+    // flow directly between the two browsers and don't depend on it at all.
+    // A brief WiFi blip is often enough to drop this (TCP) connection to
+    // the server while leaving the actual (UDP-based) peer connection
+    // completely unaffected — so only treat this as "gone offline" (which
+    // also ends any active call) if the peer connection is ALSO down.
+    // Otherwise we'd be dropping perfectly healthy calls over a signaling
+    // hiccup the other person would never have even noticed.
+    if (!pc || pc.connectionState !== 'connected') {
+      setOnlineStatus(false);
+    }
     updateRoomControlsEnabled();
     if (!manualDisconnect && session) scheduleReconnect();
   };
@@ -553,7 +762,14 @@ function scheduleReconnect() {
 function doRejoin() {
   if (manualDisconnect || !session) return;
   openSocket(() => {
-    ws.send(JSON.stringify({ type: 'rejoin', room: session.room, id: session.id, name: session.name }));
+    // pcAlive tells the other side whether OUR peer connection is still up
+    // — a brief blip that only knocked out the *signaling* socket (this
+    // one) doesn't mean the actual direct link to them broke too. The other
+    // side uses this to decide whether it actually needs to rebuild the
+    // connection (a real reload/drop) or can just leave a perfectly healthy
+    // call/chat alone (see onPeerJoined/onPeerReconnected).
+    const pcAlive = !!(pc && pc.connectionState === 'connected');
+    ws.send(JSON.stringify({ type: 'rejoin', room: session.room, id: session.id, name: session.name, pcAlive }));
   });
 }
 
@@ -569,6 +785,19 @@ function setReconnecting(on, attempt) {
   statusDot.classList.toggle('reconnecting', !!on);
 }
 
+// Shows a "Reconnecting…" state directly inside an active call, instead of
+// the call just abruptly ending the moment the connection blips — mirrors
+// what other call apps do for a brief network drop. Only actually relevant
+// while a call is live; harmless no-op otherwise.
+function setCallReconnecting(on) {
+  if (videoStage) videoStage.classList.toggle('reconnecting', !!on && inCall && !isAudioOnlyCall);
+  if (audioCallBar) {
+    const showOnAudioBar = !!on && inCall && isAudioOnlyCall;
+    audioCallBar.classList.toggle('reconnecting', showOnAudioBar);
+    if (audioCallLabelEl) audioCallLabelEl.textContent = showOnAudioBar ? 'Reconnecting…' : 'Audio call';
+  }
+}
+
 // ---------------------------------------------------------------
 // Server message dispatch
 // ---------------------------------------------------------------
@@ -578,7 +807,7 @@ function handleServerMessage(data) {
     case 'peer-joined': return onPeerJoined(data);
     case 'peer-left': return onPeerLeft(data);
     case 'peer-reconnecting': return onPeerReconnecting();
-    case 'peer-reconnected': return onPeerReconnected();
+    case 'peer-reconnected': return onPeerReconnected(data);
     case 'rejoin-failed': return onRejoinFailed();
     case 'room-exists': return onRoomExists();
     case 'room-not-found': return onRoomNotFound();
@@ -632,11 +861,16 @@ function onPeerJoined(data) {
   peerId = data.id;
   peerName = data.name || 'Peer';
   showMainScreen();
-  // Defensive: always start from a clean slate. In every normal flow `pc`
-  // is already null here, but tearing down first (a harmless no-op when
-  // there's nothing to tear down) guarantees we never build a second,
-  // parallel RTCPeerConnection on top of a stale one that's still wired up
-  // to send signals under someone else's peer id.
+  // If our own peer connection is still up and healthy, this was just a
+  // brief blip on the *signaling* socket (this is the rejoin path) — the
+  // direct link to the other person never actually broke, so leave it
+  // alone rather than tearing down and renegotiating an active call/chat
+  // from scratch over a hiccup they might not have even noticed.
+  if (pc && pc.connectionState === 'connected') return;
+  // Otherwise, always start from a clean slate. Tearing down first (a
+  // harmless no-op when there's nothing to tear down) guarantees we never
+  // build a second, parallel RTCPeerConnection on top of a stale one
+  // that's still wired up to send signals under someone else's peer id.
   teardownPeerConnection();
   setupPeerConnection();
 }
@@ -652,7 +886,15 @@ function onPeerReconnecting() {
   addSystemMessage(`${peerName}'s connection dropped — waiting for them to reconnect…`);
 }
 
-function onPeerReconnected() {
+function onPeerReconnected(data) {
+  // pcAlive means THEIR peer connection survived their blip untouched. If
+  // ours is also still healthy, nothing actually broke on either end — the
+  // signaling socket hiccuped, not the direct link — so there's nothing to
+  // restore and an active call/chat shouldn't be disrupted over it.
+  if (data && data.pcAlive && pc && pc.connectionState === 'connected') {
+    addSystemMessage(`${peerName} is back.`);
+    return;
+  }
   addSystemMessage(`${peerName} is back — restoring the secure connection…`);
   teardownPeerConnection();
   setupPeerConnection();
@@ -947,7 +1189,28 @@ function setupPeerConnection() {
       // data channel open event is the real signal for "online"
       clearP2pOnlyTimeout();
       hideP2pFailureNotice();
-    } else if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) {
+      if (dataChannelReconnectTimer) { clearTimeout(dataChannelReconnectTimer); dataChannelReconnectTimer = null; }
+      setReconnecting(false);
+      setCallReconnecting(false);
+    } else if (pc.connectionState === 'disconnected') {
+      // Don't panic yet — show a reconnecting state and give ICE a chance
+      // to recover on its own before actually ending the call/chat.
+      setReconnecting(true);
+      setCallReconnecting(true);
+      if (!dataChannelReconnectTimer) {
+        dataChannelReconnectTimer = setTimeout(() => {
+          dataChannelReconnectTimer = null;
+          if (pc && pc.connectionState !== 'connected') {
+            setReconnecting(false);
+            setCallReconnecting(false);
+            setOnlineStatus(false);
+          }
+        }, DATA_CHANNEL_RECONNECT_GRACE_MS);
+      }
+    } else if (['failed', 'closed'].includes(pc.connectionState)) {
+      if (dataChannelReconnectTimer) { clearTimeout(dataChannelReconnectTimer); dataChannelReconnectTimer = null; }
+      setReconnecting(false);
+      setCallReconnecting(false);
       setOnlineStatus(false);
     }
   };
@@ -1037,10 +1300,31 @@ function teardownPeerConnection() {
   setConnectionMethod(null);
   clearP2pOnlyTimeout();
   hideP2pFailureNotice();
+  if (dataChannelReconnectTimer) { clearTimeout(dataChannelReconnectTimer); dataChannelReconnectTimer = null; }
+  setCallReconnecting(false);
   peerKeySent = false;
   remoteMainStreamId = null;
   if (remoteScreenAudioEl) { try { remoteScreenAudioEl.srcObject = null; } catch {} }
   stopLocalMedia();
+
+  // Any file transfer that was mid-flight or awaiting a decision has no way
+  // to recover once the underlying connection is gone — surface that
+  // clearly instead of leaving a progress bar or an accept/decline prompt
+  // frozen forever with no explanation.
+  incomingTransfers.forEach((transfer) => {
+    if (transfer.writer) transfer.writer.abort().catch(() => {});
+  });
+  incomingTransfers.clear();
+  pendingOutgoingFiles.clear();
+  pendingDiskWriters.clear();
+  cancelledTransfers.clear();
+  messagesById.forEach((entry) => {
+    if (entry.fileMeta && ['sending', 'receiving', 'offered', 'incoming-offer'].includes(entry.fileMeta.status)) {
+      entry.fileMeta.status = 'failed';
+      entry.fileMeta.error = 'Connection was lost before this finished.';
+      renderMessageEntry(entry);
+    }
+  });
 
   // Any in-progress call is inherently over once the underlying connection
   // is gone (peer left, a reconnect is rebuilding it, room ended, etc).
@@ -1073,6 +1357,7 @@ function teardownPeerConnection() {
 // ---------------------------------------------------------------
 function attachDataChannel(channel) {
   dataChannel = channel;
+  dataChannel.binaryType = 'arraybuffer'; // file chunks arrive as raw binary, not Blob/text
 
   dataChannel.onopen = async () => {
     await ensureKeyPair();
@@ -1084,6 +1369,11 @@ function attachDataChannel(channel) {
   dataChannel.onclose = () => setOnlineStatus(false);
 
   dataChannel.onmessage = async (event) => {
+    if (event.data instanceof ArrayBuffer) {
+      await handleChunkFrame(event.data);
+      return;
+    }
+
     let payload;
     try { payload = JSON.parse(event.data); } catch { return; }
 
@@ -1122,44 +1412,88 @@ function attachDataChannel(channel) {
       return;
     }
 
+    if (payload.kind === 'file-offer') {
+      // Without showSaveFilePicker we'd have to hold the whole file in RAM
+      // to receive it — past a certain size that's not safe on this
+      // device, so decline automatically rather than let the user accept
+      // something that's likely to fail partway through.
+      const canWriteToDisk = typeof window.showSaveFilePicker === 'function';
+      if (!canWriteToDisk && payload.size > NO_DISK_WRITE_RECEIVE_CAP) {
+        addTransferMessage({
+          id: payload.transferId, kind: payload.fileKind, name: payload.name, size: payload.size,
+          outgoing: false, replyTo: payload.replyTo || null, status: 'blocked-cap',
+        });
+        if (dataChannel && dataChannel.readyState === 'open') {
+          dataChannel.send(JSON.stringify({ kind: 'file-offer-response', transferId: payload.transferId, accepted: false, reason: 'device-cap' }));
+        }
+        return;
+      }
+      // Large file (see LARGE_FILE_THRESHOLD) — don't start receiving
+      // anything yet, just show an accept/decline prompt like LocalSend.
+      addTransferMessage({
+        id: payload.transferId, kind: payload.fileKind, name: payload.name, size: payload.size,
+        outgoing: false, replyTo: payload.replyTo || null, status: 'incoming-offer',
+      });
+      return;
+    }
+
+    if (payload.kind === 'file-offer-response') {
+      const pending = pendingOutgoingFiles.get(payload.transferId);
+      if (!pending) return;
+      pendingOutgoingFiles.delete(payload.transferId);
+      if (payload.accepted) {
+        sendFileOverDataChannel(payload.transferId, pending.file, pending.fileKind, pending.replyTo);
+      } else {
+        setTransferStatus(payload.transferId, payload.reason === 'device-cap' ? 'declined-cap' : 'declined');
+      }
+      return;
+    }
+
     if (payload.kind === 'file-meta') {
-      addTransferMessage({ id: payload.transferId, kind: payload.fileKind, name: payload.name, size: payload.size, outgoing: false, replyTo: payload.replyTo || null });
+      // Might already have a bubble from an offer we just accepted — reuse
+      // it instead of creating a duplicate.
+      if (!messagesById.has(payload.transferId)) {
+        addTransferMessage({ id: payload.transferId, kind: payload.fileKind, name: payload.name, size: payload.size, outgoing: false, replyTo: payload.replyTo || null });
+      } else {
+        setTransferStatus(payload.transferId, 'receiving');
+      }
+      const writer = pendingDiskWriters.get(payload.transferId) || null;
+      pendingDiskWriters.delete(payload.transferId);
       incomingTransfers.set(payload.transferId, {
         meta: payload,
-        chunks: new Array(payload.totalChunks),
+        chunks: writer ? null : new Array(payload.totalChunks), // no array needed when writing straight to disk
+        writer,
+        writeChain: Promise.resolve(),
         received: 0,
       });
       return;
     }
 
-    if (payload.kind === 'file-chunk') {
-      const transfer = incomingTransfers.get(payload.transferId);
-      if (!transfer) return;
-      transfer.chunks[payload.index] = base64ToBuf(payload.data);
-      transfer.received += 1;
-      updateTransferProgress(payload.transferId, Math.round((transfer.received / transfer.meta.totalChunks) * 100));
+    if (payload.kind === 'file-cancel') {
+      cancelTransfer(payload.transferId, false);
       return;
     }
 
     if (payload.kind === 'file-end') {
       const transfer = incomingTransfers.get(payload.transferId);
-      if (!transfer || !sharedKey) return;
+      if (!transfer) return;
       incomingTransfers.delete(payload.transferId);
       try {
-        const totalLen = transfer.chunks.reduce((sum, c) => sum + c.byteLength, 0);
-        const combined = new Uint8Array(totalLen);
-        let offset = 0;
-        for (const chunk of transfer.chunks) {
-          combined.set(new Uint8Array(chunk), offset);
-          offset += chunk.byteLength;
+        await transfer.writeChain; // make sure every queued disk write has actually landed
+        if (transfer.writer) {
+          await transfer.writer.close();
+          finalizeTransfer(transfer.meta.transferId, null, transfer.meta.mime, { savedToDisk: true });
+        } else {
+          // Blob accepts an array of separate buffers directly — no need to
+          // copy them into one contiguous allocation first, which is
+          // exactly the step that made large files fail before.
+          const blob = new Blob(transfer.chunks, { type: transfer.meta.mime });
+          const url = URL.createObjectURL(blob);
+          finalizeTransfer(transfer.meta.transferId, url, transfer.meta.mime);
         }
-        const iv = base64ToBuf(transfer.meta.iv);
-        const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(iv) }, sharedKey, combined);
-        const blob = new Blob([plainBuf], { type: transfer.meta.mime });
-        const url = URL.createObjectURL(blob);
-        finalizeTransfer(transfer.meta.transferId, url, transfer.meta.mime);
       } catch (err) {
-        console.error('file decrypt failed', err);
+        console.error('file finalize failed', err);
+        setTransferFailed(transfer.meta.transferId, "Couldn't finish receiving this file.");
       }
       return;
     }
@@ -1169,6 +1503,39 @@ function attachDataChannel(channel) {
       return;
     }
   };
+}
+
+// Handles one raw binary file-chunk frame (see buildChunkFrame above).
+// Decrypts it immediately and either drops it straight to disk (in strict
+// order — see the writeChain comment below) or keeps it as its own small
+// buffer for later Blob assembly, depending on how this transfer was
+// accepted.
+async function handleChunkFrame(buf) {
+  const { transferId, index, iv, cipher } = parseChunkFrame(buf);
+  const transfer = incomingTransfers.get(transferId);
+  if (!transfer || !sharedKey) return;
+  if (cancelledTransfers.has(transferId)) return; // we or the sender already cancelled this one
+
+  try {
+    const plainChunk = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, sharedKey, cipher);
+    if (transfer.writer) {
+      // FileSystemWritableFileStream.write() calls are queued in the order
+      // they're issued, but decrypt() calls for different chunks can
+      // resolve out of order if they overlap — chaining through
+      // writeChain guarantees each write only starts after the previous
+      // one has actually landed, in the correct chunk order.
+      transfer.writeChain = transfer.writeChain.then(() => transfer.writer.write(plainChunk));
+      await transfer.writeChain;
+    } else {
+      transfer.chunks[index] = plainChunk;
+    }
+    transfer.received += 1;
+    updateTransferProgress(transferId, Math.round((transfer.received / transfer.meta.totalChunks) * 100));
+  } catch (err) {
+    console.error('chunk decrypt/write failed', err);
+    incomingTransfers.delete(transferId);
+    setTransferFailed(transferId, "Couldn't receive this file.");
+  }
 }
 
 async function ensureKeyPair() {
@@ -1251,7 +1618,7 @@ function setConnectionMethod(mode) {
   if (!connectionMethodEl) return;
   if (!mode) {
     connectionMethodEl.classList.add('hidden');
-    connectionMethodEl.classList.remove('via-direct', 'via-relay');
+    connectionMethodEl.classList.remove('via-direct', 'via-relay', 'via-lan');
     connectionMethodEl.title = '';
     closeConnectionMethodExplainer();
     return;
@@ -1259,16 +1626,22 @@ function setConnectionMethod(mode) {
   connectionMethodEl.classList.remove('hidden');
   if (mode === 'relay') {
     connectionMethodEl.classList.add('via-relay');
-    connectionMethodEl.classList.remove('via-direct');
+    connectionMethodEl.classList.remove('via-direct', 'via-lan');
     setIcon(connectionMethodIconEl, 'server');
     connectionMethodLabelEl.textContent = 'Backup relay';
     connectionMethodEl.title = "Connected via the backup relay server — a direct connection couldn't be established (usually a strict network/NAT on one side), so traffic is being relayed instead. Still fully end-to-end encrypted.";
+  } else if (mode === 'lan') {
+    connectionMethodEl.classList.add('via-lan');
+    connectionMethodEl.classList.remove('via-direct', 'via-relay');
+    setIcon(connectionMethodIconEl, 'home');
+    connectionMethodLabelEl.textContent = 'Local network';
+    connectionMethodEl.title = "Connected directly over your local network — you and the other person are on the same Wi-Fi/LAN, so no internet connection is used for chat, calls, or files.";
   } else {
     connectionMethodEl.classList.add('via-direct');
-    connectionMethodEl.classList.remove('via-relay');
+    connectionMethodEl.classList.remove('via-relay', 'via-lan');
     setIcon(connectionMethodIconEl, 'zap');
     connectionMethodLabelEl.textContent = 'Direct';
-    connectionMethodEl.title = 'Connected directly, peer-to-peer — no relay server involved.';
+    connectionMethodEl.title = 'Connected directly, peer-to-peer over the internet — no relay server involved.';
   }
 }
 
@@ -1293,7 +1666,20 @@ async function updateConnectionMethod() {
     const local = stats.get(pair.localCandidateId);
     const remote = stats.get(pair.remoteCandidateId);
     const isRelay = (local && local.candidateType === 'relay') || (remote && remote.candidateType === 'relay');
-    setConnectionMethod(isRelay ? 'relay' : 'direct');
+    if (isRelay) { setConnectionMethod('relay'); return; }
+    // Verified against a real device test (laptop tethered to a phone
+    // hotspot): the winning pair does NOT reliably come back as "host" on
+    // both ends. The phone's real address is only revealed to the other
+    // side's ICE agent during the connectivity check itself (a side effect
+    // of mDNS/privacy obfuscation), so it shows up as "prflx" (peer
+    // reflexive) instead of "host" even on a genuinely local connection.
+    // The signal that actually holds up: "srflx" only appears when a STUN
+    // server had to reveal a NAT-translated public address, which a truly
+    // local connection never needs. So "no srflx anywhere in the winning
+    // pair" (and no relay, already excluded above) reliably means LAN,
+    // regardless of whether the specific type reported is "host" or "prflx".
+    const isLan = local && remote && local.candidateType !== 'srflx' && remote.candidateType !== 'srflx';
+    setConnectionMethod(isLan ? 'lan' : 'direct');
   } catch {
     // getStats() failing isn't worth surfacing — this indicator is a nice-to-have.
   }
@@ -1579,6 +1965,7 @@ function renderMessageEntry(entry) {
     div.className = 'msg system';
     div.textContent = entry.text;
     if (isNew) { maybeInsertDateDivider(entry); messagesEl.appendChild(div); }
+    scheduleChatLogSave();
     return;
   }
 
@@ -1594,7 +1981,9 @@ function renderMessageEntry(entry) {
   if (entry.replyTo && !entry.deleted) html += replyQuoteHtml(entry.replyTo);
 
   if (entry.deleted) {
-    html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="ban"></span> ${entry.from === 'me' ? 'You deleted this message' : 'This message was deleted'}</span>`;
+    html += entry.autoDeleted
+      ? `<span class="deleted-text"><span class="icon icon-inline" data-icon="alertTriangle"></span> Removed automatically to save memory — ask ${entry.from === 'me' ? 'to resend' : escapeHtml(peerName) + ' to resend'} if you need it</span>`
+      : `<span class="deleted-text"><span class="icon icon-inline" data-icon="ban"></span> ${entry.from === 'me' ? 'You deleted this message' : 'This message was deleted'}</span>`;
     html += metaLineHtml(entry, timeLabel);
   } else if (entry.kind === 'text') {
     html += escapeHtml(entry.text);
@@ -1602,7 +1991,56 @@ function renderMessageEntry(entry) {
     html += renderMsgActions(entry);
   } else if (isFileKind) {
     const fm = entry.fileMeta;
-    if (fm.status !== 'done') {
+    if (fm.status === 'offered') {
+      html += `
+        <div class="file-row">
+          <span class="file-icon">${svgIcon(entry.kind === 'voice' ? 'mic' : 'paperclip')}</span>
+          <div class="file-info">
+            <span class="file-name">${escapeHtml(fm.name)}</span>
+            <span class="file-size">${formatBytes(fm.size)} · large file</span>
+          </div>
+        </div>
+        <div class="file-offer-status">Waiting for ${escapeHtml(peerName)} to accept…</div>
+        <div class="file-offer-actions">
+          <button type="button" class="secondary-btn file-cancel-btn" data-transfer-id="${entry.id}">Cancel</button>
+        </div>
+      `;
+    } else if (fm.status === 'incoming-offer') {
+      html += `
+        <div class="file-row">
+          <span class="file-icon">${svgIcon(entry.kind === 'voice' ? 'mic' : 'paperclip')}</span>
+          <div class="file-info">
+            <span class="file-name">${escapeHtml(fm.name)}</span>
+            <span class="file-size">${formatBytes(fm.size)} · large file</span>
+          </div>
+        </div>
+        <div class="file-offer-actions">
+          <button type="button" class="secondary-btn file-decline-btn" data-transfer-id="${entry.id}">Decline</button>
+          <button type="button" class="primary-btn file-accept-btn" data-transfer-id="${entry.id}">Accept</button>
+        </div>
+      `;
+    } else if (fm.status === 'declined') {
+      html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="ban"></span> ${entry.from === 'me' ? `${escapeHtml(peerName)} declined this file.` : 'You declined this file.'}</span>`;
+    } else if (fm.status === 'declined-cap') {
+      html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="alertTriangle"></span> ${escapeHtml(peerName)}'s device can't receive this file — ask them to receive it from a desktop Chrome or Edge browser instead.</span>`;
+    } else if (fm.status === 'blocked-cap') {
+      html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="alertTriangle"></span> This file is too large for this device to receive (over ${formatBytes(NO_DISK_WRITE_RECEIVE_CAP)}). Open this chat in desktop Chrome or Edge to receive it there instead.</span>`;
+    } else if (fm.status === 'expired') {
+      html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="alertTriangle"></span> ${entry.from === 'me' ? "No longer available after reload — you'll need to resend it." : `No longer available after reload — ask ${escapeHtml(peerName)} to resend it.`}</span>`;
+    } else if (fm.status === 'cancelled') {
+      html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="ban"></span> ${fm.cancelledByMe ? 'You cancelled this file.' : `${escapeHtml(peerName)} cancelled this file.`}</span>`;
+    } else if (fm.status === 'failed') {
+      html += `
+        <div class="file-row">
+          <span class="file-icon">${svgIcon(entry.kind === 'voice' ? 'mic' : 'paperclip')}</span>
+          <div class="file-info">
+            <span class="file-name">${escapeHtml(fm.name)}</span>
+            <span class="file-size">${formatBytes(fm.size)}</span>
+          </div>
+        </div>
+        <span class="file-error">${svgIcon('alertTriangle')} ${escapeHtml(fm.error || 'Transfer failed.')}</span>
+      `;
+    } else if (fm.status !== 'done') {
       html += `
         <div class="file-row">
           <span class="file-icon">${svgIcon(entry.kind === 'voice' ? 'mic' : 'paperclip')}</span>
@@ -1612,11 +2050,24 @@ function renderMessageEntry(entry) {
           </div>
         </div>
         <div class="progress-track"><div class="progress-fill" style="width:${fm.pct || 0}%"></div></div>
+        <div class="file-offer-actions">
+          <button type="button" class="secondary-btn file-cancel-btn" data-transfer-id="${entry.id}">Cancel</button>
+        </div>
       `;
     } else if (entry.kind === 'voice') {
       html += `
         <audio controls src="${fm.url}"></audio>
         <span class="file-error hidden">${svgIcon('alertTriangle')} Couldn't play this voice message in your browser.</span>
+      `;
+    } else if (fm.savedToDisk) {
+      html += `
+        <div class="file-row">
+          <span class="file-icon">${svgIcon('paperclip')}</span>
+          <div class="file-info">
+            <span class="file-name">${escapeHtml(fm.name)}</span>
+            <span class="file-size">${formatBytes(fm.size)} · saved to your device</span>
+          </div>
+        </div>
       `;
     } else {
       const isImage = fm.mime && fm.mime.startsWith('image/');
@@ -1637,6 +2088,7 @@ function renderMessageEntry(entry) {
   }
 
   div.innerHTML = html;
+  scheduleChatLogSave();
 
   if (entry.kind === 'voice' && !entry.deleted && entry.fileMeta.status === 'done') {
     const audioEl = div.querySelector('audio');
@@ -1727,9 +2179,51 @@ async function sendChatMessage() {
 // Desktop: hover a bubble, click the small chevron that appears. Touch
 // devices have no hover, so a long-press on the bubble opens the same
 // menu instead (the chevron itself is also still tappable either way).
-messagesEl.addEventListener('click', (e) => {
+messagesEl.addEventListener('click', async (e) => {
   const quote = e.target.closest('.reply-quote');
   if (quote) { jumpToMessage(quote.dataset.jump); return; }
+
+  const acceptBtn = e.target.closest('.file-accept-btn');
+  if (acceptBtn) {
+    const id = acceptBtn.dataset.transferId;
+    if (dataChannel && dataChannel.readyState === 'open') {
+      // Try to get a direct-to-disk writable handle right now, while we
+      // still have the user gesture from this click. Desktop Chrome/Edge
+      // only (see explanation given to the user) — every other browser,
+      // or if they dismiss the picker, just falls back to the existing
+      // in-memory approach with no extra prompt.
+      let writer = null;
+      if (window.showSaveFilePicker) {
+        try {
+          const entry = messagesById.get(id);
+          const handle = await window.showSaveFilePicker({ suggestedName: entry.fileMeta.name });
+          writer = await handle.createWritable();
+        } catch {
+          writer = null;
+        }
+      }
+      pendingDiskWriters.set(id, writer);
+      dataChannel.send(JSON.stringify({ kind: 'file-offer-response', transferId: id, accepted: true }));
+      setTransferStatus(id, 'receiving');
+    }
+    return;
+  }
+
+  const declineBtn = e.target.closest('.file-decline-btn');
+  if (declineBtn) {
+    const id = declineBtn.dataset.transferId;
+    if (dataChannel && dataChannel.readyState === 'open') {
+      dataChannel.send(JSON.stringify({ kind: 'file-offer-response', transferId: id, accepted: false }));
+    }
+    setTransferStatus(id, 'declined');
+    return;
+  }
+
+  const cancelBtn = e.target.closest('.file-cancel-btn');
+  if (cancelBtn) {
+    cancelTransfer(cancelBtn.dataset.transferId, true);
+    return;
+  }
 
   const menuBtn = e.target.closest('.msg-menu-btn');
   if (!menuBtn) return;
@@ -1906,7 +2400,7 @@ fileInput.onchange = async () => {
   const file = fileInput.files[0];
   fileInput.value = '';
   if (!file) return;
-  await sendFileOverDataChannel(file, 'file');
+  await beginFileTransfer(file, 'file');
 };
 
 voiceBtn.onclick = async () => {
@@ -1939,7 +2433,7 @@ voiceBtn.onclick = async () => {
     const ext = actualMime.includes('ogg') ? 'ogg' : actualMime.includes('mp4') ? 'm4a' : 'webm';
     const blob = new Blob(recordedChunks, { type: actualMime });
     const file = new File([blob], `voice-message-${Date.now()}.${ext}`, { type: actualMime });
-    await sendFileOverDataChannel(file, 'voice');
+    await beginFileTransfer(file, 'voice');
   };
   mediaRecorder.start();
   voiceBtn.classList.add('recording');
@@ -1964,14 +2458,14 @@ function cancelRecording() {
   }
 }
 
-function addTransferMessage({ id, kind, name, size, outgoing, replyTo }) {
+function addTransferMessage({ id, kind, name, size, outgoing, replyTo, status }) {
   const entry = {
     id, kind, from: outgoing ? 'me' : 'them', name: outgoing ? myName : peerName,
     time: new Date().toISOString(),
     replyTo: replyTo || null,
     edited: false,
     deleted: false,
-    fileMeta: { name, size, mime: null, url: null, status: outgoing ? 'sending' : 'receiving', pct: 0 },
+    fileMeta: { name, size, mime: null, url: null, status: status || (outgoing ? 'sending' : 'receiving'), pct: 0, error: null },
   };
   messagesById.set(id, entry);
   chatLog.push(entry);
@@ -1980,71 +2474,228 @@ function addTransferMessage({ id, kind, name, size, outgoing, replyTo }) {
   return entry;
 }
 
+function setTransferStatus(id, status) {
+  const entry = messagesById.get(id);
+  if (!entry || !entry.fileMeta) return;
+  entry.fileMeta.status = status;
+  renderMessageEntry(entry);
+}
+
+function setTransferFailed(id, message) {
+  const entry = messagesById.get(id);
+  if (!entry || !entry.fileMeta) return;
+  entry.fileMeta.status = 'failed';
+  entry.fileMeta.error = message;
+  renderMessageEntry(entry);
+}
+
 function updateTransferProgress(id, pct) {
   const entry = messagesById.get(id);
-  if (entry && entry.fileMeta) entry.fileMeta.pct = pct;
+  if (entry && entry.fileMeta) {
+    if (entry.fileMeta.pct === pct) return; // skip redundant DOM writes — a
+    // 2GB file at 16KB/chunk is ~131k chunks, but the percentage only has
+    // 101 possible values, so this cuts DOM updates by ~1000x.
+    entry.fileMeta.pct = pct;
+  }
   const div = document.getElementById('msg-' + id);
   if (!div) return;
   const fill = div.querySelector('.progress-fill');
   if (fill) fill.style.width = pct + '%';
 }
 
-function finalizeTransfer(id, url, mime) {
+function finalizeTransfer(id, url, mime, opts) {
   const entry = messagesById.get(id);
   if (!entry) return;
   entry.fileMeta.url = url;
   entry.fileMeta.mime = mime;
   entry.fileMeta.status = 'done';
+  entry.fileMeta.savedToDisk = !!(opts && opts.savedToDisk);
   renderMessageEntry(entry);
   scrollChatToBottom();
+
+  if (!entry.fileMeta.savedToDisk) {
+    sessionMediaBytes += entry.fileMeta.size || 0;
+    checkMemoryBudget();
+  }
 }
 
-async function sendFileOverDataChannel(file, fileKind) {
+function checkMemoryBudget() {
+  if (sessionMediaBytes >= MEMORY_LIMIT_BYTES) autoTrimOldMedia();
+
+  if (sessionMediaBytes >= MEMORY_WARNING_BYTES) {
+    showMemoryWarning();
+  } else {
+    memoryWarningDismissed = false;
+    hideMemoryWarning();
+  }
+}
+
+function showMemoryWarning() {
+  if (!memoryWarningBanner || memoryWarningDismissed) return;
+  if (memoryWarningText) {
+    memoryWarningText.textContent = `Images, files, and voice notes in this chat are using about ${formatBytes(sessionMediaBytes)} of memory. Back up now, or the oldest ones will be removed automatically once this reaches ${formatBytes(MEMORY_LIMIT_BYTES)}.`;
+  }
+  memoryWarningBanner.classList.remove('hidden');
+}
+
+function hideMemoryWarning() {
+  if (memoryWarningBanner) memoryWarningBanner.classList.add('hidden');
+}
+
+// Drops the oldest RAM-held attachments (oldest first) until we're back
+// down to the keep-floor. Runs automatically once the 500MB cap is hit;
+// each side manages its own memory independently, so this is local-only —
+// nothing is sent to the peer.
+function autoTrimOldMedia() {
+  let freedBytes = 0;
+  let freedCount = 0;
+  for (const entry of chatLog) {
+    if (sessionMediaBytes <= MEMORY_KEEP_BYTES) break;
+    if (entry.deleted) continue;
+    if (entry.kind !== 'file' && entry.kind !== 'voice') continue;
+    const fm = entry.fileMeta;
+    if (!fm || fm.status !== 'done' || fm.savedToDisk) continue;
+
+    const freed = fm.size || 0;
+    if (fm.url) { try { URL.revokeObjectURL(fm.url); } catch {} }
+    fm.url = null;
+    entry.deleted = true;
+    entry.autoDeleted = true;
+    sessionMediaBytes = Math.max(0, sessionMediaBytes - freed);
+    freedBytes += freed;
+    freedCount += 1;
+    renderMessageEntry(entry);
+  }
+  if (freedCount > 0) {
+    addSystemMessage(`Freed up ${formatBytes(freedBytes)} of memory by removing ${freedCount} older attachment${freedCount === 1 ? '' : 's'} you hadn't backed up.`);
+  }
+}
+
+// Stops a transfer that's offered/sending/receiving, from either end.
+// `initiatedByMe` controls both the message shown ("You cancelled" vs
+// "{peer} cancelled") and whether we notify the other side — set to false
+// when this is being called *because* a file-cancel arrived from them, so
+// we don't echo it back.
+function cancelTransfer(transferId, initiatedByMe) {
+  cancelledTransfers.add(transferId);
+
+  const incoming = incomingTransfers.get(transferId);
+  if (incoming && incoming.writer) {
+    incoming.writer.abort().catch(() => {});
+  }
+  incomingTransfers.delete(transferId);
+  pendingOutgoingFiles.delete(transferId);
+  pendingDiskWriters.delete(transferId);
+
+  if (initiatedByMe && dataChannel && dataChannel.readyState === 'open') {
+    dataChannel.send(JSON.stringify({ kind: 'file-cancel', transferId }));
+  }
+
+  const entry = messagesById.get(transferId);
+  if (entry && entry.fileMeta) {
+    entry.fileMeta.status = 'cancelled';
+    entry.fileMeta.cancelledByMe = initiatedByMe;
+    renderMessageEntry(entry);
+  }
+}
+
+// Entry point for both the paperclip attach button and voice notes. Small
+// files go straight through as before; anything over LARGE_FILE_THRESHOLD
+// gets offered first and only actually sent once the other person accepts
+// — see the file-offer/file-offer-response handling in attachDataChannel().
+async function beginFileTransfer(file, fileKind) {
   if (!dataChannel || dataChannel.readyState !== 'open' || !sharedKey) {
     addSystemMessage('Cannot send — not connected.');
     return;
   }
 
-  const transferId = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  const transferId = genTransferId();
   const replyTo = replyContext ? { id: replyContext.id, name: replyContext.name, snippet: replyContext.snippet } : null;
-  const arrayBuffer = await file.arrayBuffer();
-
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, sharedKey, arrayBuffer);
-  const cipherBytes = new Uint8Array(ciphertext);
-  const totalChunks = Math.max(1, Math.ceil(cipherBytes.length / CHUNK_SIZE));
-
-  dataChannel.send(JSON.stringify({
-    kind: 'file-meta',
-    transferId,
-    fileKind,
-    name: file.name,
-    mime: file.type || (fileKind === 'voice' ? 'audio/webm' : 'application/octet-stream'),
-    size: file.size,
-    iv: bufToBase64(iv),
-    totalChunks,
-    replyTo,
-  }));
-
-  addTransferMessage({ id: transferId, kind: fileKind, name: file.name, size: file.size, outgoing: true, replyTo });
   setComposerContext(null);
 
-  dataChannel.bufferedAmountLowThreshold = BUFFERED_AMOUNT_LOW_THRESHOLD;
-
-  for (let i = 0; i < totalChunks; i++) {
-    const chunk = cipherBytes.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-    if (dataChannel.bufferedAmount > BUFFERED_AMOUNT_LOW_THRESHOLD) {
-      await new Promise((resolve) => dataChannel.addEventListener('bufferedamountlow', resolve, { once: true }));
-    }
-    dataChannel.send(JSON.stringify({ kind: 'file-chunk', transferId, index: i, data: bufToBase64(chunk) }));
-    updateTransferProgress(transferId, Math.round(((i + 1) / totalChunks) * 100));
+  if (file.size > LARGE_FILE_THRESHOLD) {
+    pendingOutgoingFiles.set(transferId, { file, fileKind, replyTo });
+    addTransferMessage({ id: transferId, kind: fileKind, name: file.name, size: file.size, outgoing: true, replyTo, status: 'offered' });
+    dataChannel.send(JSON.stringify({
+      kind: 'file-offer', transferId, fileKind, name: file.name,
+      mime: file.type || (fileKind === 'voice' ? 'audio/webm' : 'application/octet-stream'),
+      size: file.size, replyTo,
+    }));
+    return;
   }
 
-  dataChannel.send(JSON.stringify({ kind: 'file-end', transferId }));
+  await sendFileOverDataChannel(transferId, file, fileKind, replyTo);
+}
 
-  const localBlob = new Blob([arrayBuffer], { type: file.type });
-  const localUrl = URL.createObjectURL(localBlob);
-  finalizeTransfer(transferId, localUrl, file.type);
+// Reads, encrypts, and sends the file one chunk at a time — nothing about
+// the file's total size is ever held in memory at once. Each chunk gets its
+// own random IV and is encrypted independently, so a 2GB file needs roughly
+// the same memory as a 2MB one, just more chunks. Chunk size is picked once
+// per transfer (see pickFileChunkSize()) based on what this specific
+// connection can actually handle.
+async function sendFileOverDataChannel(transferId, file, fileKind, replyTo) {
+  if (!messagesById.has(transferId)) {
+    addTransferMessage({ id: transferId, kind: fileKind, name: file.name, size: file.size, outgoing: true, replyTo });
+  } else {
+    setTransferStatus(transferId, 'sending');
+  }
+
+  try {
+    if (!dataChannel || dataChannel.readyState !== 'open' || !sharedKey) {
+      throw new Error('not connected');
+    }
+
+    const chunkSize = pickFileChunkSize();
+    const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
+    dataChannel.send(JSON.stringify({
+      kind: 'file-meta',
+      transferId,
+      fileKind,
+      name: file.name,
+      mime: file.type || (fileKind === 'voice' ? 'audio/webm' : 'application/octet-stream'),
+      size: file.size,
+      totalChunks,
+      replyTo,
+    }));
+
+    // Keep the outgoing buffer able to hold a handful of chunks at once —
+    // scaling this with the chosen chunk size means bigger chunks (fast,
+    // same-browser connections) don't end up waiting on backpressure after
+    // literally every single one.
+    dataChannel.bufferedAmountLowThreshold = Math.max(BUFFERED_AMOUNT_LOW_THRESHOLD, chunkSize * 4);
+
+    for (let i = 0; i < totalChunks; i++) {
+      if (cancelledTransfers.has(transferId)) {
+        // cancelTransfer() already set the UI/state for this — just stop.
+        cancelledTransfers.delete(transferId);
+        return;
+      }
+
+      const start = i * chunkSize;
+      const plainChunk = await file.slice(start, start + chunkSize).arrayBuffer();
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const cipherChunk = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, sharedKey, plainChunk);
+
+      if (dataChannel.bufferedAmount > dataChannel.bufferedAmountLowThreshold) {
+        await new Promise((resolve) => dataChannel.addEventListener('bufferedamountlow', resolve, { once: true }));
+      }
+      if (!dataChannel || dataChannel.readyState !== 'open') throw new Error('connection lost mid-transfer');
+
+      dataChannel.send(buildChunkFrame(transferId, i, iv, cipherChunk));
+      updateTransferProgress(transferId, Math.round(((i + 1) / totalChunks) * 100));
+    }
+
+    if (cancelledTransfers.has(transferId)) { cancelledTransfers.delete(transferId); return; }
+
+    dataChannel.send(JSON.stringify({ kind: 'file-end', transferId }));
+
+    // The File object is itself already a Blob — no need to ever hold a
+    // full in-memory copy just to show the sender their own preview/link.
+    finalizeTransfer(transferId, URL.createObjectURL(file), file.type);
+  } catch (err) {
+    console.error('file send failed', err);
+    setTransferFailed(transferId, `Couldn't send this file${err && err.message ? ' — ' + err.message : '.'}`);
+  }
 }
 
 // ---------------------------------------------------------------
@@ -2973,7 +3624,16 @@ async function switchCamera() {
 // ---------------------------------------------------------------
 // Chat backup: downloads a .zip you can manually upload anywhere
 // ---------------------------------------------------------------
-backupBtn.onclick = async () => {
+backupBtn.onclick = runBackup;
+if (memoryWarningBackupBtn) memoryWarningBackupBtn.onclick = runBackup;
+if (memoryWarningDismissBtn) {
+  memoryWarningDismissBtn.onclick = () => {
+    memoryWarningDismissed = true;
+    hideMemoryWarning();
+  };
+}
+
+async function runBackup() {
   try {
     if (typeof JSZip === 'undefined') {
       addSystemMessage("Backup failed: the zip library didn't load (check your internet connection and try again).");
@@ -3021,7 +3681,7 @@ backupBtn.onclick = async () => {
     console.error('Backup failed', err);
     addSystemMessage('Backup failed: ' + (err && err.message ? err.message : err));
   }
-};
+}
 
 window.addEventListener('beforeunload', () => {
   stopLocalMedia();
@@ -3046,6 +3706,7 @@ function bootstrap() {
     pendingRoom = saved.room;
     pendingAction = isInitiator ? 'create' : 'join';
     manualDisconnect = false;
+    restoreChatLog();
     showLobbyConnecting();
     lobbyTitle.textContent = 'Reconnecting…';
     lobbyMessage.textContent = 'Picking up where you left off.';

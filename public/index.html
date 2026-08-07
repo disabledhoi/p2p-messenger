@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>P2P Messenger</title>
-<link rel="stylesheet" href="style.css?v=20260807b" />
+<link rel="stylesheet" href="style.css?v=20260807m" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
@@ -147,6 +147,23 @@
       </div>
     </div>
 
+    <!-- Shown once this session's images/files/voice notes add up to a lot
+         of memory — gives a clear warning and a chance to back up before
+         the oldest ones start getting removed automatically. -->
+    <div id="memory-warning-banner" class="hidden">
+      <div class="p2p-fallback-main">
+        <span class="icon" data-icon="alertTriangle" aria-hidden="true"></span>
+        <div class="p2p-fallback-text">
+          <strong>This conversation is using a lot of memory</strong>
+          <span id="memory-warning-text"></span>
+        </div>
+      </div>
+      <div class="p2p-fallback-actions">
+        <button id="memory-warning-backup-btn" type="button" class="primary-btn">Back up now</button>
+        <button id="memory-warning-dismiss-btn" type="button" class="secondary-btn">Dismiss</button>
+      </div>
+    </div>
+
     <!-- Requests to join, shown here too (not just the lobby) since the
          host may already be mid-chat with someone else who left. -->
     <div id="main-join-requests" class="hidden"></div>
@@ -198,6 +215,9 @@
           <video id="local-video" autoplay playsinline muted></video>
           <span class="video-label">You</span>
         </div>
+        <div id="call-reconnecting-overlay">
+          <span class="rec-dot"></span> Reconnecting…
+        </div>
       </div>
     </div>
 
@@ -231,6 +251,6 @@
 
 </div>
 
-<script src="client.js?v=20260807b"></script>
+<script src="client.js?v=20260807m"></script>
 </body>
 </html>
