@@ -199,7 +199,16 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   padding: 10px 12px;
   font-size: 14px;
 }
-.request-card .request-name { font-weight: 600; }
+.request-card > span:first-child { min-width: 0; overflow: hidden; }
+.request-card .request-name {
+  font-weight: 600;
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
 .request-card .request-sub { display: block; font-size: 11.5px; color: var(--muted); font-weight: 400; }
 .request-actions { display: flex; gap: 6px; flex: none; }
 .request-actions button {
@@ -231,10 +240,29 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   background: var(--panel);
   border-bottom: 1px solid #262c36;
   gap: 10px;
-  flex-wrap: wrap;
+  /* Wrapping to a second line (call buttons dropping below the name) reads
+     as a layout bug, not a graceful response to a long name — the actual
+     fix is making the name the one thing that shrinks (see .peer-status/
+     #status-text below), so the row never needs to wrap in the first
+     place. .dot/.connection-method/.call-controls are all flex: none so
+     none of them can be squeezed either — every last bit of size pressure
+     lands on the name text, which is exactly where it's safe to trim. */
+  flex-wrap: nowrap;
 }
 
-.peer-status { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.peer-status { display: flex; align-items: center; gap: 8px; font-size: 14px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
+/* Long display names shouldn't be able to push the connection badge/call
+   buttons around or wrap the topbar — truncate with an ellipsis instead.
+   min-width: 0 is required here because flex items refuse to shrink below
+   their content's natural width by default, which would otherwise make
+   text-overflow: ellipsis a no-op inside a flex container. */
+#status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1 1 auto;
+}
 
 /* Shows whether the current connection is direct P2P or relayed through
    the backup TURN server — informational only, updates live. */
@@ -251,6 +279,7 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   color: var(--muted);
   white-space: nowrap;
   cursor: pointer;
+  flex: none;
 }
 .connection-method:hover { filter: brightness(1.25); }
 .connection-method.via-direct { color: var(--accent-2); border-color: rgba(46, 204, 113, 0.35); }
@@ -312,7 +341,7 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 #p2p-fallback-detail p { margin: 0 0 8px; }
 #p2p-fallback-detail ul { margin: 0 0 8px; padding-left: 18px; }
 #p2p-fallback-detail li { margin-bottom: 4px; }
-.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
 .dot.online { background: var(--accent-2); box-shadow: 0 0 8px var(--accent-2); }
 .dot.offline { background: #555; }
 .dot.reconnecting { background: var(--warn); box-shadow: 0 0 8px var(--warn); animation: pulse 1s infinite; }
@@ -330,7 +359,7 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   #memory-warning-banner { margin: 8px 10px 0; padding: 10px 12px; }
 }
 
-.call-controls { display: flex; gap: 8px; flex-wrap: wrap; }
+.call-controls { display: flex; gap: 8px; flex-wrap: nowrap; flex: none; }
 .call-controls button {
   background: var(--panel-2);
   border: 1px solid #2a323e;
@@ -594,12 +623,10 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
     gap: 8px;
   }
   .peer-status { font-size: 13px; min-width: 0; }
-  #status-text {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 38vw;
-  }
+  /* No max-width here on purpose — flex sizing (see base rules) already
+     shrinks #status-text to exactly whatever space is left after the dot,
+     badge, and call buttons take theirs, which is more accurate than any
+     fixed guess and adapts correctly to any screen width or button count. */
   .call-controls { gap: 6px; }
   .call-controls button {
     padding: 8px 10px;
@@ -836,7 +863,14 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   overflow: hidden;
 }
 .reply-quote:hover { background: rgba(0,0,0,0.3); }
-.reply-quote .rq-name { display: block; font-weight: 700; opacity: 0.9; }
+.reply-quote .rq-name {
+  display: block;
+  font-weight: 700;
+  opacity: 0.9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .reply-quote .rq-text {
   display: block;
   opacity: 0.75;

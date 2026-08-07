@@ -15,6 +15,21 @@ const path = require('path');
 const crypto = require('crypto');
 
 const app = express();
+
+// A few standard, low-risk hardening headers — no new dependency needed for
+// just this. Room codes act as the access control for this app (anyone
+// with the link/code can join), so the two things worth guarding against
+// from the server side are: this page being framed by another site
+// (clickjacking someone into joining/approving a room they didn't mean to)
+// and the room code leaking via the Referer header if a link is ever
+// followed from inside the app.
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
+
 // index.html itself must never be cached (by the browser or by Cloudflare) —
 // it's the one file that references client.js/style.css by name, so if it
 // goes stale everyone keeps loading old assets no matter how the ?v= query
@@ -29,7 +44,13 @@ app.use(express.static(path.join(__dirname, 'public'), {
 }));
 
 const server = http.createServer(app);
-const wss = new WebSocket.Server({ server });
+// This socket only ever carries small JSON control messages — room codes,
+// names, SDP offers/answers, ICE candidates. Actual chat/file/call content
+// never touches it (that's the whole point of the P2P design). Capping the
+// payload size here means a hostile or malfunctioning client can't send an
+// oversized frame to burn server memory/bandwidth; legitimate SDP/ICE
+// traffic is comfortably under this even in complex multi-candidate cases.
+const wss = new WebSocket.Server({ server, maxPayload: 128 * 1024 });
 
 // --- Optional self-hosted TURN (coturn) support ----------------------------
 // STUN alone can only establish a direct P2P connection when at least one
@@ -79,20 +100,24 @@ app.get('/api/ice-servers', (req, res) => {
 });
 
 // How long we hold a disconnected peer's seat before giving it up for good.
-// This is what lets someone with a flaky connection drop and come back
+// This is what lets someone with a flaky connection — or a backgrounded/
+// minimized tab, which looks identical to the server — drop and come back
 // without losing their spot in the room. There's an inherent tradeoff here:
-// the server can't tell a page reload (or a brief network drop) apart from
-// someone closing the tab for good — both just look like the socket
-// dropping. A short window keeps genuine closes from feeling laggy to the
-// other person, while still comfortably covering a reload or a real
-// reconnect, both of which land back in a couple of seconds in practice.
-// Overridable via env for testing or deployment tuning.
-const RECONNECT_GRACE_MS = Number(process.env.RECONNECT_GRACE_MS) || 10 * 1000;
+// the server can't tell a page reload, a backgrounded tab, or a real
+// network drop apart from someone closing the tab for good — all of them
+// just look like the socket going quiet. Too short and normal mobile
+// background throttling (switching apps, the screen locking) gets
+// misread as "they left"; too long and a genuine close takes that much
+// longer to show up as "left" for the other person. 30s is chosen to
+// comfortably survive brief backgrounding while still resolving a real
+// close in a reasonable time. Overridable via env for testing or
+// deployment tuning.
+const RECONNECT_GRACE_MS = Number(process.env.RECONNECT_GRACE_MS) || 30 * 1000;
 
 // The host used to get a shorter grace period than a regular peer; both are
-// now the same 10s window (see above) since that's already short enough
-// that a separate, even-shorter host timer isn't needed.
-const HOST_RECONNECT_GRACE_MS = Number(process.env.HOST_RECONNECT_GRACE_MS) || 10 * 1000;
+// now the same window (see above) since a separate, shorter host timer
+// isn't needed.
+const HOST_RECONNECT_GRACE_MS = Number(process.env.HOST_RECONNECT_GRACE_MS) || 30 * 1000;
 
 // roomId -> {
 //   creatorId: string,
@@ -108,6 +133,18 @@ function send(ws, obj) {
   }
 }
 
+// Coerces an incoming JSON field into a safe, length-capped string. Every
+// field from a client message is attacker-controlled — a malformed or
+// hostile client can send any JSON value it wants (an object, a number, a
+// huge string...) for a field we expect to be a short string. Without this,
+// something like `.trim()` on a non-string value throws, and an uncaught
+// exception inside a WebSocket 'message' handler crashes the entire
+// process — taking down every other room and call currently in progress,
+// not just the offending connection.
+function safeString(val, maxLen) {
+  return typeof val === 'string' ? val.trim().slice(0, maxLen) : '';
+}
+
 function otherPeer(roomObj, exceptId) {
   for (const [pid, p] of roomObj.peers) {
     if (pid !== exceptId) return { id: pid, ...p };
@@ -121,10 +158,31 @@ function cleanupRoomIfEmpty(roomId, roomObj) {
   }
 }
 
+// Keeps long-lived connections genuinely alive rather than just quiet.
+// Without traffic, some routers/NATs/proxies along the path will silently
+// drop an "idle" connection well before either endpoint notices — which
+// compounds the exact problem a backgrounded/minimized tab already has.
+// Periodic pings also let the server notice a truly dead socket (phone
+// lost signal, wifi died outright) faster and more reliably than waiting
+// on the OS-level TCP timeout, which can otherwise take a very long time.
+// The browser's WebSocket implementation answers pings automatically —
+// nothing extra is needed on the client side.
+const HEARTBEAT_INTERVAL_MS = 25 * 1000;
+const heartbeatInterval = setInterval(() => {
+  wss.clients.forEach((ws) => {
+    if (ws.isAlive === false) { ws.terminate(); return; }
+    ws.isAlive = false;
+    try { ws.ping(); } catch {}
+  });
+}, HEARTBEAT_INTERVAL_MS);
+wss.on('close', () => clearInterval(heartbeatInterval));
+
 wss.on('connection', (ws) => {
   ws.roomId = null;
   ws.peerId = null;
   ws.pendingJoin = false;
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
 
   ws.on('message', (raw) => {
     let msg;
@@ -135,16 +193,25 @@ wss.on('connection', (ws) => {
     }
     if (!msg || typeof msg.type !== 'string') return;
 
-    switch (msg.type) {
-      case 'create-room': return handleCreateRoom(ws, msg);
-      case 'join-room': return handleJoinRoom(ws, msg);
-      case 'rejoin': return handleRejoin(ws, msg);
-      case 'approve-join': return handleApproveJoin(ws, msg);
-      case 'decline-join': return handleDeclineJoin(ws, msg);
-      case 'end-room': return handleEndRoom(ws);
-      case 'leave': return handleLeave(ws);
-      case 'signal': return handleSignalMsg(ws, msg);
-      default: return;
+    // One malformed/hostile message should only ever affect the connection
+    // that sent it — never the process. Every handler already validates its
+    // own inputs, but this is the backstop: an unexpected exception here
+    // gets logged and the offending message dropped, instead of taking down
+    // every other room and call currently in progress.
+    try {
+      switch (msg.type) {
+        case 'create-room': return handleCreateRoom(ws, msg);
+        case 'join-room': return handleJoinRoom(ws, msg);
+        case 'rejoin': return handleRejoin(ws, msg);
+        case 'approve-join': return handleApproveJoin(ws, msg);
+        case 'decline-join': return handleDeclineJoin(ws, msg);
+        case 'end-room': return handleEndRoom(ws);
+        case 'leave': return handleLeave(ws);
+        case 'signal': return handleSignalMsg(ws, msg);
+        default: return;
+      }
+    } catch (err) {
+      console.error(`Error handling '${msg.type}' message:`, err);
     }
   });
 
@@ -152,9 +219,9 @@ wss.on('connection', (ws) => {
 });
 
 function handleCreateRoom(ws, msg) {
-  const room = (msg.room || '').trim();
-  const id = msg.id;
-  const name = (msg.name || 'Host').trim().slice(0, 60);
+  const room = safeString(msg.room, 60);
+  const id = safeString(msg.id, 100);
+  const name = safeString(msg.name, 10) || 'Host';
   if (!room || !id) return;
 
   if (rooms.has(room)) { send(ws, { type: 'room-exists' }); return; }
@@ -176,9 +243,9 @@ function handleCreateRoom(ws, msg) {
 }
 
 function handleJoinRoom(ws, msg) {
-  const room = (msg.room || '').trim();
-  const id = msg.id;
-  const name = (msg.name || 'Guest').trim().slice(0, 60);
+  const room = safeString(msg.room, 60);
+  const id = safeString(msg.id, 100);
+  const name = safeString(msg.name, 10) || 'Guest';
   if (!room || !id) return;
 
   const roomObj = rooms.get(room);
@@ -272,9 +339,9 @@ function handleDeclineJoin(ws, msg) {
 }
 
 function handleRejoin(ws, msg) {
-  const room = (msg.room || '').trim();
-  const id = msg.id;
-  const name = (msg.name || '').trim().slice(0, 60);
+  const room = safeString(msg.room, 60);
+  const id = safeString(msg.id, 100);
+  const name = safeString(msg.name, 10);
   if (!room || !id) return;
 
   const roomObj = rooms.get(room);
@@ -412,4 +479,17 @@ function handleSocketClose(ws) {
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Signaling server running on http://localhost:${PORT}`);
+});
+
+// Final backstop, outside the per-message try/catch above (e.g. for a bug
+// in a setTimeout callback like the reconnect-grace timer). Every room's
+// state lives only in memory, so the only sane response to something truly
+// unexpected is to log it loudly and keep serving everyone else — crashing
+// the whole process over one edge case would end every other person's call
+// and chat too.
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught exception (server staying up):', err);
+});
+process.on('unhandledRejection', (err) => {
+  console.error('Unhandled rejection (server staying up):', err);
 });

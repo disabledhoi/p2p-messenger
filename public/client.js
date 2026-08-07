@@ -215,13 +215,14 @@ let makingOffer = false;
 let ignoreOffer = false;
 
 // The RTCPeerConnection's own "disconnected" state is often transient —
-// ICE frequently recovers from a brief network blip on its own within a
-// few seconds. Instead of tearing down chat/calls the instant it happens,
-// this timer gives it a grace window to recover before actually treating
-// the connection as gone (matching the 10s reconnect window used
-// server-side for the signaling socket, so the two stay in sync).
+// ICE frequently recovers from a brief network blip — or a backgrounded/
+// minimized tab being throttled — on its own within a while. Instead of
+// tearing down chat/calls the instant it happens, this timer gives it a
+// grace window to recover before actually treating the connection as gone
+// (matching the 30s reconnect window used server-side for the signaling
+// socket, so the two stay in sync).
 let dataChannelReconnectTimer = null;
-const DATA_CHANNEL_RECONNECT_GRACE_MS = 10000;
+const DATA_CHANNEL_RECONNECT_GRACE_MS = 30000;
 
 let localStream = null;   // camera/mic
 let screenStream = null;  // screen share (video + system audio)
@@ -245,6 +246,18 @@ let callTimerInterval = null;
 let myKeyPair = null;     // ECDH keypair
 let sharedKey = null;     // derived AES-GCM CryptoKey
 let peerKeySent = false;
+let peerIsFirefox = false; // learned from the peer during the key handshake — see pickFileChunkSize()
+
+// Narrow, defensive browser check used only for one specific known
+// cross-browser WebRTC interop issue (see pickFileChunkSize()) — not for
+// general feature-gating, which should always prefer feature detection.
+// Excludes Firefox for iOS, which is required by Apple to use the same
+// WebKit engine as Safari under the hood, so it doesn't share Firefox's
+// native (Gecko) data channel implementation or its quirks.
+function isFirefoxBased() {
+  const ua = navigator.userAgent || '';
+  return /Firefox\//.test(ua) && !/FxiOS/.test(ua);
+}
 
 let mediaRecorder = null;
 let recordedChunks = [];
@@ -274,6 +287,17 @@ const MAX_CHUNK_SIZE = 256 * 1024; // cap even on fast connections — keeps pro
 const CHUNK_FRAME_MARGIN = 512; // headroom below the connection's real limit for our frame header + protocol overhead
 
 function pickFileChunkSize() {
+  // Real-world interop testing has found data channel messages above ~64KB
+  // aren't reliably safe once different browser engines are involved, and
+  // Firefox sending to a Chromium-based peer on an ordered/reliable channel
+  // (what we use) drops to a 16KB ceiling even below that — regardless of
+  // what either side's own maxMessageSize reports. So: if we're the one
+  // sending from Firefox, stay at the universally-safe floor; if we're
+  // sending TO a Firefox peer, cap at the tested-safe default instead of
+  // reaching for the bigger same-engine optimization below.
+  if (isFirefoxBased()) return MIN_CHUNK_SIZE;
+  if (peerIsFirefox) return DEFAULT_CHUNK_SIZE;
+
   const reported = pc && pc.sctp && typeof pc.sctp.maxMessageSize === 'number' ? pc.sctp.maxMessageSize : 0;
   if (!reported || !isFinite(reported) || reported <= 0) return DEFAULT_CHUNK_SIZE;
   const safe = reported - CHUNK_FRAME_MARGIN;
@@ -639,7 +663,7 @@ function resetChatState() {
 // ---------------------------------------------------------------
 createSubmitBtn.onclick = () => {
   const room = createRoomInput.value.trim();
-  const name = createNameInput.value.trim();
+  const name = createNameInput.value.trim().slice(0, 10);
   if (!room) { createStatus.textContent = 'Please enter or generate a room code.'; return; }
   myName = name || 'Host';
   myId = genPeerId();
@@ -659,7 +683,7 @@ createSubmitBtn.onclick = () => {
 // ---------------------------------------------------------------
 joinSubmitBtn.onclick = () => {
   const room = joinRoomInput.value.trim();
-  const name = joinNameInput.value.trim();
+  const name = joinNameInput.value.trim().slice(0, 10);
   if (!room) { joinStatus.textContent = 'Please enter a room code.'; return; }
   myName = name || 'Guest';
   myId = genPeerId();
@@ -1166,6 +1190,8 @@ function setupPeerConnection() {
   else if (FORCE_RELAY_TEST) console.warn('[forcerelay] ignored — no TURN server is configured, so relay-only would just hang.');
   pc = new RTCPeerConnection(config);
   remoteMainStreamId = null;
+  debugConnLogged = false;
+  rttHistoryMs = [];
   startP2pOnlyTimeout();
 
   pc.onicecandidate = ({ candidate }) => {
@@ -1303,6 +1329,7 @@ function teardownPeerConnection() {
   if (dataChannelReconnectTimer) { clearTimeout(dataChannelReconnectTimer); dataChannelReconnectTimer = null; }
   setCallReconnecting(false);
   peerKeySent = false;
+  peerIsFirefox = false;
   remoteMainStreamId = null;
   if (remoteScreenAudioEl) { try { remoteScreenAudioEl.srcObject = null; } catch {} }
   stopLocalMedia();
@@ -1362,7 +1389,7 @@ function attachDataChannel(channel) {
   dataChannel.onopen = async () => {
     await ensureKeyPair();
     const rawPub = await crypto.subtle.exportKey('raw', myKeyPair.publicKey);
-    dataChannel.send(JSON.stringify({ kind: 'key', key: bufToBase64(rawPub), name: myName }));
+    dataChannel.send(JSON.stringify({ kind: 'key', key: bufToBase64(rawPub), name: myName, firefox: isFirefoxBased() }));
     peerKeySent = true;
   };
 
@@ -1379,6 +1406,7 @@ function attachDataChannel(channel) {
 
     if (payload.kind === 'key') {
       peerName = payload.name || 'Peer';
+      peerIsFirefox = !!payload.firefox;
       await deriveSharedKey(payload.key);
       setOnlineStatus(true);
       addSystemMessage(`Connected to ${peerName}. Messages are end-to-end encrypted.`);
@@ -1667,19 +1695,61 @@ async function updateConnectionMethod() {
     const remote = stats.get(pair.remoteCandidateId);
     const isRelay = (local && local.candidateType === 'relay') || (remote && remote.candidateType === 'relay');
     if (isRelay) { setConnectionMethod('relay'); return; }
-    // Verified against a real device test (laptop tethered to a phone
-    // hotspot): the winning pair does NOT reliably come back as "host" on
-    // both ends. The phone's real address is only revealed to the other
-    // side's ICE agent during the connectivity check itself (a side effect
-    // of mDNS/privacy obfuscation), so it shows up as "prflx" (peer
-    // reflexive) instead of "host" even on a genuinely local connection.
-    // The signal that actually holds up: "srflx" only appears when a STUN
-    // server had to reveal a NAT-translated public address, which a truly
-    // local connection never needs. So "no srflx anywhere in the winning
-    // pair" (and no relay, already excluded above) reliably means LAN,
-    // regardless of whether the specific type reported is "host" or "prflx".
-    const isLan = local && remote && local.candidateType !== 'srflx' && remote.candidateType !== 'srflx';
-    setConnectionMethod(isLan ? 'lan' : 'direct');
+
+    // candidateType alone isn't a reliable LAN signal — verified wrong twice
+    // now. It was first assumed "host on both ends" (wrong: mDNS/privacy
+    // obfuscation makes a genuinely local peer show as "prflx", not "host").
+    // Then assumed "no srflx anywhere" (wrong too: confirmed via real Safari
+    // + Firefox same-WiFi data — "srflx" specifically means "a STUN server
+    // told us this address", which is true for IPv4 NAT traversal, but IPv6
+    // very often doesn't use NAT at all, so a STUN-learned IPv6 address can
+    // be the exact same address a "host" candidate would have reported —
+    // Safari's stats showed exactly this: an IPv6 "srflx" remote candidate
+    // on a connection that was, in fact, fully local).
+    //
+    // What actually reflects "local" regardless of address family or how
+    // any given browser classifies the candidate: round-trip time. A
+    // same-room WiFi hop is on the order of 1-5ms; anything actually
+    // routed over the internet — even a direct, unrelayed P2P path — is
+    // reliably much higher. This doesn't depend on interpreting
+    // browser-specific ICE metadata at all.
+    const rttSeconds = typeof pair.currentRoundTripTime === 'number' ? pair.currentRoundTripTime : null;
+    const LAN_RTT_THRESHOLD_MS = 20; // comfortably above real LAN, comfortably below real internet hops
+    let decided;
+    let bestRttMs = null;
+    if (rttSeconds !== null) {
+      // A single RTT sample is noisy in the real world — a phone's WiFi
+      // radio cycling into a power-saving state for a moment is enough to
+      // spike one reading well above the threshold on an otherwise
+      // perfectly local connection (confirmed live: LAN correctly for the
+      // first ~8s, then one high sample flipped it to "direct"). Genuine
+      // internet routing keeps RTT consistently elevated across every
+      // sample; a transient spike doesn't. Tracking the rolling *minimum*
+      // over the last few polls filters out the spikes while still
+      // reacting correctly to an actual path change once enough samples
+      // (covering ~24s) confirm it.
+      rttHistoryMs.push(rttSeconds * 1000);
+      if (rttHistoryMs.length > RTT_HISTORY_SIZE) rttHistoryMs.shift();
+      bestRttMs = Math.min(...rttHistoryMs);
+      decided = bestRttMs <= LAN_RTT_THRESHOLD_MS ? 'lan' : 'direct';
+    } else {
+      // RTT isn't populated yet (can take a beat after connecting) — fall
+      // back to the old heuristic for this one poll rather than showing
+      // nothing; the next 8s poll will very likely have a real RTT.
+      decided = (local && remote && local.candidateType !== 'srflx' && remote.candidateType !== 'srflx') ? 'lan' : 'direct';
+    }
+    setConnectionMethod(decided);
+
+    if (DEBUG_CONN_STATS && local && remote) {
+      const describe = (c) => `type=${c.candidateType} proto=${c.protocol || '?'} addr=${c.address || '(hidden)'} port=${c.port ?? '?'}`;
+      const rttMs = rttSeconds !== null ? Math.round(rttSeconds * 1000) + 'ms' : 'n/a';
+      const bestMs = bestRttMs !== null ? Math.round(bestRttMs) + 'ms' : 'n/a';
+      if (!debugConnLogged) {
+        debugConnLogged = true;
+        addSystemMessage(`[debugconn] decided "${decided}" — rtt=${rttMs} best=${bestMs} — local: ${describe(local)} | remote: ${describe(remote)}`);
+      }
+      console.log(`[debugconn] decided "${decided}" rtt=${rttMs} best=${bestMs}`, { pair, local, remote, rttSeconds, rttHistoryMs });
+    }
   } catch {
     // getStats() failing isn't worth surfacing — this indicator is a nice-to-have.
   }
@@ -1761,6 +1831,19 @@ let remoteProceedConsent = false;
 // side's ICE to relay-only candidates and shortens the timeout so the
 // banner shows up almost immediately instead of after the real 4 seconds.
 const FORCE_RELAY_TEST = new URLSearchParams(location.search).has('forcerelay');
+
+// Debug helper: add ?debugconn to the URL on a device where the LAN/Direct/
+// Relay badge looks wrong to post one system message showing exactly what
+// that device's own ICE stats say about the winning candidate pair. The
+// badge logic (see updateConnectionMethod()) has already needed real
+// captured data to get right once before — different browsers' WebRTC
+// stacks don't always report candidate types the same way for what's
+// otherwise the same physical network path — so this exists to get that
+// data again without needing devtools on a phone.
+const DEBUG_CONN_STATS = new URLSearchParams(location.search).has('debugconn');
+let debugConnLogged = false; // reset per connection — see setupPeerConnection()
+let rttHistoryMs = []; // rolling recent RTT samples for the LAN/direct badge — see updateConnectionMethod()
+const RTT_HISTORY_SIZE = 3;
 
 function startP2pOnlyTimeout() {
   clearP2pOnlyTimeout();
@@ -2189,16 +2272,28 @@ messagesEl.addEventListener('click', async (e) => {
     if (dataChannel && dataChannel.readyState === 'open') {
       // Try to get a direct-to-disk writable handle right now, while we
       // still have the user gesture from this click. Desktop Chrome/Edge
-      // only (see explanation given to the user) — every other browser,
-      // or if they dismiss the picker, just falls back to the existing
-      // in-memory approach with no extra prompt.
+      // only (see explanation given to the user) — every other browser
+      // just falls back to the existing in-memory approach with no extra
+      // prompt, since there's nothing to ask.
       let writer = null;
       if (window.showSaveFilePicker) {
         try {
           const entry = messagesById.get(id);
           const handle = await window.showSaveFilePicker({ suggestedName: entry.fileMeta.name });
           writer = await handle.createWritable();
-        } catch {
+        } catch (err) {
+          // Cancelling the picker (AbortError) is a deliberate choice, not
+          // a failure — it used to fall straight through to receiving into
+          // RAM anyway, silently ignoring that choice. Instead, back out
+          // to the accept/decline prompt exactly as it was before this
+          // click, so they can try Accept again (and pick a location that
+          // time) or Decline outright. Any other, genuinely unexpected
+          // error still falls back to the in-memory approach rather than
+          // leaving them with no way to receive the file at all.
+          if (err && err.name === 'AbortError') {
+            addSystemMessage('Save location wasn’t chosen — accept again to pick one, or decline.');
+            return;
+          }
           writer = null;
         }
       }
