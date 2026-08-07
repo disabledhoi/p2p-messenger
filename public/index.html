@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>P2P Messenger</title>
-<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="style.css?v=20260807b" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
@@ -101,6 +101,10 @@
       <div class="peer-status">
         <span id="status-dot" class="dot offline"></span>
         <span id="status-text">Waiting for peer…</span>
+        <span id="connection-method" class="connection-method hidden" title="">
+          <span id="connection-method-icon" class="icon" data-icon="zap" aria-hidden="true"></span>
+          <span id="connection-method-label" class="btn-label"></span>
+        </span>
       </div>
       <div class="call-controls">
         <button id="audio-call-btn" title="Audio call"><span class="icon" data-icon="phone" aria-hidden="true"></span></button>
@@ -115,6 +119,32 @@
       <span class="rec-dot"></span>
       <span id="reconnect-text">Reconnecting…</span>
       <button id="reconnect-retry-btn" type="button">Retry now</button>
+    </div>
+
+    <!-- Shown when a direct P2P route can't be established — asks before
+         silently falling back to the backup relay server, instead of just
+         switching over without saying anything. -->
+    <div id="p2p-fallback-banner" class="hidden">
+      <div class="p2p-fallback-main">
+        <span class="icon" data-icon="alertTriangle" aria-hidden="true"></span>
+        <div class="p2p-fallback-text">
+          <strong>Direct connection failed</strong>
+          <span>A direct route between you two couldn't be established. You can try a different network (e.g. switch off wifi and use mobile data, or vice versa), or continue using the backup relay server instead.</span>
+        </div>
+      </div>
+      <div class="p2p-fallback-actions">
+        <button id="p2p-fallback-why-btn" type="button" class="secondary-btn">Why did this happen? <span class="icon icon-inline" data-icon="chevronDown" aria-hidden="true"></span></button>
+        <button id="p2p-fallback-proceed-btn" type="button" class="primary-btn">Proceed with backup relay</button>
+      </div>
+      <p id="p2p-fallback-peer-ready-hint" class="hidden"></p>
+      <div id="p2p-fallback-detail" class="hidden">
+        <p>A direct connection needs both of you to be reachable over the internet — most home and mobile networks handle this automatically, but it can fail when:</p>
+        <ul>
+          <li>One or both of you are behind a "symmetric" NAT — common on mobile data and some ISPs that have run out of IPv4 addresses (CGNAT).</li>
+          <li>A restrictive network (school, workplace, or public wifi) blocks the kind of connection WebRTC needs.</li>
+        </ul>
+        <p>The backup relay server routes your traffic between you instead — everything stays fully end-to-end encrypted either way, it just adds a small amount of extra delay since traffic takes a longer path.</p>
+      </div>
     </div>
 
     <!-- Requests to join, shown here too (not just the lobby) since the
@@ -201,6 +231,6 @@
 
 </div>
 
-<script src="client.js"></script>
+<script src="client.js?v=20260807b"></script>
 </body>
 </html>

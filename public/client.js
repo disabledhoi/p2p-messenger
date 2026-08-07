@@ -51,6 +51,8 @@ const ICONS = {
   reply: '<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
   doorExit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+  server: '<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/>',
 };
 
 function svgIcon(name) {
@@ -116,6 +118,9 @@ const lobbyActions = $('lobby-actions');
 const mainJoinRequestsEl = $('main-join-requests');
 const statusDot = $('status-dot');
 const statusText = $('status-text');
+const connectionMethodEl = $('connection-method');
+const connectionMethodIconEl = $('connection-method-icon');
+const connectionMethodLabelEl = $('connection-method-label');
 const messagesEl = $('messages');
 const messageInput = $('message-input');
 const sendBtn = $('send-btn');
@@ -125,6 +130,13 @@ const endRoomBtn = $('end-room-btn');
 const reconnectBanner = $('reconnect-banner');
 const reconnectText = $('reconnect-text');
 const reconnectRetryBtn = $('reconnect-retry-btn');
+
+const p2pFallbackBanner = $('p2p-fallback-banner');
+const p2pFallbackWhyBtn = $('p2p-fallback-why-btn');
+const p2pFallbackDetail = $('p2p-fallback-detail');
+const p2pFallbackProceedBtn = $('p2p-fallback-proceed-btn');
+const p2pFallbackPeerReadyHint = $('p2p-fallback-peer-ready-hint');
+const P2P_FALLBACK_PROCEED_LABEL = p2pFallbackProceedBtn ? p2pFallbackProceedBtn.textContent : 'Proceed with backup relay';
 
 const composerContext = $('composer-context');
 const contextLabel = $('context-label');
@@ -254,6 +266,27 @@ async function refreshIceServers() {
   } catch {
     // Offline briefly, or server predates this endpoint — keep STUN-only.
   }
+}
+
+// Out of respect for people's bandwidth/privacy preferences, a fresh
+// connection always tries a genuinely direct peer-to-peer route FIRST —
+// by only offering STUN servers, so the browser can't reach for the relay
+// even if it wanted to. TURN is only added afterward, and only once the
+// person on each end has explicitly agreed to it (see the P2P-fallback
+// banner below). If no TURN server is configured on the backend at all,
+// this list is identical to ICE_SERVERS and the fallback flow never
+// triggers, since it wouldn't offer anything new.
+function stunOnlyIceServers() {
+  return ICE_SERVERS.filter((s) => {
+    const urls = Array.isArray(s.urls) ? s.urls : [s.urls];
+    return urls.every((u) => typeof u === 'string' && u.startsWith('stun:'));
+  });
+}
+function hasTurnConfigured() {
+  return ICE_SERVERS.some((s) => {
+    const urls = Array.isArray(s.urls) ? s.urls : [s.urls];
+    return urls.some((u) => typeof u === 'string' && (u.startsWith('turn:') || u.startsWith('turns:')));
+  });
 }
 // Kick this off immediately at page load; by the time either peer actually
 // creates/joins a room and a connection is set up, this has long since
@@ -878,8 +911,20 @@ function sendSignal(data) {
 // renegotiate cleanly from either side.
 // ---------------------------------------------------------------
 function setupPeerConnection() {
-  pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  // Genuinely direct-only on the first attempt (see stunOnlyIceServers) —
+  // relay is added later, only once both sides consent — see
+  // requestProceedWithRelay()/performRelayUpgrade() below.
+  const config = { iceServers: stunOnlyIceServers() };
+  // Only honor the debug flag if a TURN server is actually configured —
+  // otherwise "relay-only" means zero usable candidates and the connection
+  // hangs forever with no way to explain why (see hasTurnConfigured note
+  // on startP2pOnlyTimeout below). This matters for local dev, which has
+  // no TURN server at all.
+  if (FORCE_RELAY_TEST && hasTurnConfigured()) config.iceTransportPolicy = 'relay';
+  else if (FORCE_RELAY_TEST) console.warn('[forcerelay] ignored — no TURN server is configured, so relay-only would just hang.');
+  pc = new RTCPeerConnection(config);
   remoteMainStreamId = null;
+  startP2pOnlyTimeout();
 
   pc.onicecandidate = ({ candidate }) => {
     if (candidate) sendSignal({ candidate });
@@ -900,6 +945,8 @@ function setupPeerConnection() {
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'connected') {
       // data channel open event is the real signal for "online"
+      clearP2pOnlyTimeout();
+      hideP2pFailureNotice();
     } else if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) {
       setOnlineStatus(false);
     }
@@ -954,6 +1001,11 @@ function setupPeerConnection() {
 async function handleSignal(data) {
   if (!pc) return;
 
+  // Out-of-band markers for the P2P-fallback flow — not SDP/ICE data, just
+  // small signals so both sides' banners and relay-consent stay in sync.
+  if (data.p2pTimeout) { showP2pFailureNotice(); return; }
+  if (data.p2pProceedRequest) { onPeerProceedRequest(); return; }
+
   if (data.description) {
     const offerCollision =
       data.description.type === 'offer' && (makingOffer || pc.signalingState !== 'stable');
@@ -981,6 +1033,10 @@ function teardownPeerConnection() {
   pc = null;
   dataChannel = null;
   sharedKey = null;
+  stopConnectionMethodPolling();
+  setConnectionMethod(null);
+  clearP2pOnlyTimeout();
+  hideP2pFailureNotice();
   peerKeySent = false;
   remoteMainStreamId = null;
   if (remoteScreenAudioEl) { try { remoteScreenAudioEl.srcObject = null; } catch {} }
@@ -1169,9 +1225,262 @@ function setOnlineStatus(online) {
   voiceBtn.disabled = !online;
   isOnline = online;
   updateTopButtonsDisabled();
-  if (!online) {
+  if (online) {
+    updateConnectionMethod();
+    startConnectionMethodPolling();
+  } else {
     endCall();
     if (mediaRecorder && mediaRecorder.state !== 'inactive') cancelRecording();
+    stopConnectionMethodPolling();
+    setConnectionMethod(null);
+  }
+}
+
+// ---------------------------------------------------------------
+// Connection method indicator: shows whether the active connection
+// (chat + calls both ride the same RTCPeerConnection/transport) is a
+// direct peer-to-peer path, or being relayed through the self-hosted
+// backup TURN server because a direct route couldn't be established.
+// Traffic is still end-to-end encrypted either way — this is purely
+// informational. Checked on connect and re-checked periodically since
+// ICE can occasionally renegotiate onto a different path mid-session.
+// ---------------------------------------------------------------
+let connectionMethodInterval = null;
+
+function setConnectionMethod(mode) {
+  if (!connectionMethodEl) return;
+  if (!mode) {
+    connectionMethodEl.classList.add('hidden');
+    connectionMethodEl.classList.remove('via-direct', 'via-relay');
+    connectionMethodEl.title = '';
+    closeConnectionMethodExplainer();
+    return;
+  }
+  connectionMethodEl.classList.remove('hidden');
+  if (mode === 'relay') {
+    connectionMethodEl.classList.add('via-relay');
+    connectionMethodEl.classList.remove('via-direct');
+    setIcon(connectionMethodIconEl, 'server');
+    connectionMethodLabelEl.textContent = 'Backup relay';
+    connectionMethodEl.title = "Connected via the backup relay server — a direct connection couldn't be established (usually a strict network/NAT on one side), so traffic is being relayed instead. Still fully end-to-end encrypted.";
+  } else {
+    connectionMethodEl.classList.add('via-direct');
+    connectionMethodEl.classList.remove('via-relay');
+    setIcon(connectionMethodIconEl, 'zap');
+    connectionMethodLabelEl.textContent = 'Direct';
+    connectionMethodEl.title = 'Connected directly, peer-to-peer — no relay server involved.';
+  }
+}
+
+async function updateConnectionMethod() {
+  if (!pc) { setConnectionMethod(null); return; }
+  try {
+    const stats = await pc.getStats();
+    let pair = null;
+    stats.forEach((report) => {
+      if (report.type === 'transport' && report.selectedCandidatePairId) {
+        pair = stats.get(report.selectedCandidatePairId) || pair;
+      }
+    });
+    if (!pair) {
+      stats.forEach((report) => {
+        if (report.type === 'candidate-pair' && (report.selected || report.state === 'succeeded')) {
+          pair = report;
+        }
+      });
+    }
+    if (!pair) { setConnectionMethod(null); return; }
+    const local = stats.get(pair.localCandidateId);
+    const remote = stats.get(pair.remoteCandidateId);
+    const isRelay = (local && local.candidateType === 'relay') || (remote && remote.candidateType === 'relay');
+    setConnectionMethod(isRelay ? 'relay' : 'direct');
+  } catch {
+    // getStats() failing isn't worth surfacing — this indicator is a nice-to-have.
+  }
+}
+
+// On desktop the "Direct"/"Backup relay" label is always visible next to
+// the icon, so hovering (or just glancing at it) already explains itself.
+// On phones that label is hidden to save space in the topbar (see
+// .btn-label in the mobile breakpoint), leaving just an icon with no
+// obvious way to learn what it means — so make the badge itself tappable
+// everywhere, showing the same explanation as a small popup. This mirrors
+// the long-press-for-more pattern already used for messages elsewhere in
+// the app, rather than introducing a whole separate explainer screen.
+let connectionMethodPopupEl = null;
+let connectionMethodPopupTimer = null;
+
+function closeConnectionMethodExplainer() {
+  if (connectionMethodPopupEl) { connectionMethodPopupEl.remove(); connectionMethodPopupEl = null; }
+  if (connectionMethodPopupTimer) { clearTimeout(connectionMethodPopupTimer); connectionMethodPopupTimer = null; }
+}
+
+function showConnectionMethodExplainer() {
+  closeConnectionMethodExplainer();
+  const text = connectionMethodEl && connectionMethodEl.title;
+  if (!text) return;
+  const popup = document.createElement('div');
+  popup.className = 'connection-method-popup';
+  popup.textContent = text;
+  document.body.appendChild(popup);
+  const rect = connectionMethodEl.getBoundingClientRect();
+  const left = Math.min(rect.left + window.scrollX, window.innerWidth - popup.offsetWidth - 12);
+  popup.style.top = (rect.bottom + window.scrollY + 8) + 'px';
+  popup.style.left = Math.max(8, left) + 'px';
+  connectionMethodPopupEl = popup;
+  connectionMethodPopupTimer = setTimeout(closeConnectionMethodExplainer, 6000);
+}
+
+if (connectionMethodEl) {
+  connectionMethodEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    showConnectionMethodExplainer();
+  });
+}
+document.addEventListener('click', (e) => {
+  if (!connectionMethodPopupEl) return;
+  if (e.target.closest('.connection-method-popup') || e.target.closest('#connection-method')) return;
+  closeConnectionMethodExplainer();
+});
+
+function startConnectionMethodPolling() {
+  stopConnectionMethodPolling();
+  connectionMethodInterval = setInterval(updateConnectionMethod, 8000);
+}
+
+function stopConnectionMethodPolling() {
+  if (connectionMethodInterval) { clearInterval(connectionMethodInterval); connectionMethodInterval = null; }
+}
+
+// ---------------------------------------------------------------
+// P2P-fallback consent flow: a fresh connection is attempted with
+// STUN only (see stunOnlyIceServers/setupPeerConnection above), so it's
+// never silently relayed. If that hasn't connected within a few seconds,
+// both sides are shown a banner explaining why and asking whether to
+// proceed with the backup relay server, rather than switching over
+// without saying anything.
+// ---------------------------------------------------------------
+const P2P_ONLY_TIMEOUT_MS = 4000;
+let p2pOnlyTimeoutTimer = null;
+
+// Mutual consent state for the relay hand-off: neither side actually
+// switches over until BOTH have clicked "Proceed with backup relay" — see
+// requestProceedWithRelay()/handleSignal() below.
+let localProceedConsent = false;
+let remoteProceedConsent = false;
+
+// Debug helper: add ?forcerelay to the URL (on either side — one is
+// enough) to test the relay banner/badge/proceed flow on demand, without
+// needing a genuinely restrictive network to reproduce it. Forces this
+// side's ICE to relay-only candidates and shortens the timeout so the
+// banner shows up almost immediately instead of after the real 4 seconds.
+const FORCE_RELAY_TEST = new URLSearchParams(location.search).has('forcerelay');
+
+function startP2pOnlyTimeout() {
+  clearP2pOnlyTimeout();
+  if (!hasTurnConfigured()) return; // nothing to fall back to — don't bother
+  const timeoutMs = FORCE_RELAY_TEST ? 2000 : P2P_ONLY_TIMEOUT_MS;
+  p2pOnlyTimeoutTimer = setTimeout(() => {
+    p2pOnlyTimeoutTimer = null;
+    if (!pc || pc.connectionState === 'connected') return;
+    showP2pFailureNotice();
+    sendSignal({ p2pTimeout: true });
+  }, timeoutMs);
+}
+
+function clearP2pOnlyTimeout() {
+  if (p2pOnlyTimeoutTimer) { clearTimeout(p2pOnlyTimeoutTimer); p2pOnlyTimeoutTimer = null; }
+}
+
+function showP2pFailureNotice() {
+  if (!p2pFallbackBanner) return;
+  p2pFallbackBanner.classList.remove('hidden');
+}
+
+function hideP2pFailureNotice() {
+  if (!p2pFallbackBanner) return;
+  p2pFallbackBanner.classList.add('hidden');
+  if (p2pFallbackDetail) p2pFallbackDetail.classList.add('hidden');
+  if (p2pFallbackWhyBtn) setIcon(p2pFallbackWhyBtn.querySelector('[data-icon]') || p2pFallbackWhyBtn, 'chevronDown');
+  resetP2pProceedConsent();
+}
+
+// Restores the banner's proceed button/hint to their default state and
+// clears both sides' consent flags — called whenever the banner is hidden
+// (connected, torn down, or a fresh attempt starting) so stale consent from
+// a previous failed attempt never carries over into the next one.
+function resetP2pProceedConsent() {
+  localProceedConsent = false;
+  remoteProceedConsent = false;
+  if (p2pFallbackProceedBtn) {
+    p2pFallbackProceedBtn.disabled = false;
+    p2pFallbackProceedBtn.textContent = P2P_FALLBACK_PROCEED_LABEL;
+  }
+  if (p2pFallbackPeerReadyHint) p2pFallbackPeerReadyHint.classList.add('hidden');
+}
+
+if (p2pFallbackWhyBtn) {
+  p2pFallbackWhyBtn.onclick = () => {
+    const nowHidden = p2pFallbackDetail.classList.toggle('hidden');
+    const icon = p2pFallbackWhyBtn.querySelector('[data-icon]');
+    if (icon) setIcon(icon, nowHidden ? 'chevronDown' : 'chevronUp');
+  };
+}
+
+if (p2pFallbackProceedBtn) {
+  p2pFallbackProceedBtn.onclick = () => requestProceedWithRelay();
+}
+
+// Called when THIS side clicks "Proceed with backup relay". Doesn't switch
+// over by itself — it registers this side's consent, tells the peer, and
+// only actually upgrades once both sides have agreed. That way one person
+// clicking can't silently drag the other onto the relay without them
+// having a chance to say yes too.
+function requestProceedWithRelay() {
+  if (localProceedConsent || !pc) return;
+  localProceedConsent = true;
+  sendSignal({ p2pProceedRequest: true });
+  if (remoteProceedConsent) {
+    // Peer already clicked first and was waiting on us — both have now
+    // agreed, so upgrade immediately instead of waiting on anything else.
+    performRelayUpgrade();
+  } else {
+    if (p2pFallbackProceedBtn) {
+      p2pFallbackProceedBtn.disabled = true;
+      p2pFallbackProceedBtn.textContent = `Waiting for ${peerName || 'them'} to agree…`;
+    }
+    if (p2pFallbackPeerReadyHint) p2pFallbackPeerReadyHint.classList.add('hidden');
+  }
+}
+
+// Called when the PEER's proceed click arrives over the signaling channel.
+function onPeerProceedRequest() {
+  remoteProceedConsent = true;
+  if (localProceedConsent) {
+    // We'd already clicked and were waiting on them — both agreed now.
+    performRelayUpgrade();
+  } else if (p2pFallbackPeerReadyHint) {
+    p2pFallbackPeerReadyHint.textContent = `${peerName || 'They'} already agreed to use the backup relay — click Proceed to confirm.`;
+    p2pFallbackPeerReadyHint.classList.remove('hidden');
+  }
+}
+
+// The actual upgrade: allows the backup relay server and restarts ICE so
+// it gets used. Only ever called once both sides have consented.
+function performRelayUpgrade() {
+  hideP2pFailureNotice();
+  if (!pc) return;
+  try {
+    const config = { iceServers: ICE_SERVERS };
+    // Keep forcing relay-only through the upgrade too, when testing — on
+    // localhost/same-network a direct pair would otherwise still win once
+    // TURN is added back in, defeating the point of the test. Only if TURN
+    // is actually configured, though — see setupPeerConnection note.
+    if (FORCE_RELAY_TEST && hasTurnConfigured()) config.iceTransportPolicy = 'relay';
+    pc.setConfiguration(config);
+    pc.restartIce();
+  } catch (err) {
+    console.error('Could not upgrade to the backup relay server', err);
   }
 }
 

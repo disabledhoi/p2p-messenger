@@ -235,6 +235,82 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 }
 
 .peer-status { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+
+/* Shows whether the current connection is direct P2P or relayed through
+   the backup TURN server — informational only, updates live. */
+.connection-method {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 20px;
+  background: var(--panel-2);
+  border: 1px solid #2a323e;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.connection-method:hover { filter: brightness(1.25); }
+.connection-method.via-direct { color: var(--accent-2); border-color: rgba(46, 204, 113, 0.35); }
+.connection-method.via-relay { color: var(--warn); border-color: rgba(245, 166, 35, 0.35); }
+
+/* Tap/click popup explaining the connection-method badge — needed on
+   phones where the text label is hidden to save topbar space. */
+.connection-method-popup {
+  position: fixed;
+  z-index: 160;
+  max-width: 260px;
+  background: var(--panel-2);
+  border: 1px solid #2a323e;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* P2P-fallback consent banner */
+#p2p-fallback-banner {
+  margin: 10px 16px 0;
+  padding: 12px 14px;
+  background: var(--panel-2);
+  border: 1px solid rgba(245, 166, 35, 0.4);
+  border-radius: 10px;
+}
+.p2p-fallback-main { display: flex; align-items: flex-start; gap: 10px; }
+.p2p-fallback-main > .icon { color: var(--warn); flex: none; margin-top: 1px; font-size: 17px; }
+.p2p-fallback-text { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.p2p-fallback-text strong { font-size: 13.5px; }
+.p2p-fallback-text span { color: var(--muted); line-height: 1.5; }
+.p2p-fallback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  margin-left: 27px;
+}
+.p2p-fallback-actions button { width: auto; margin-top: 0; padding: 8px 14px; font-size: 13px; }
+.p2p-fallback-actions button:disabled { opacity: 0.6; cursor: not-allowed; }
+#p2p-fallback-peer-ready-hint {
+  margin: 8px 0 0 27px;
+  font-size: 12.5px;
+  color: var(--accent-2);
+}
+#p2p-fallback-detail {
+  margin-top: 10px;
+  margin-left: 27px;
+  padding-top: 10px;
+  border-top: 1px solid #2a323e;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+#p2p-fallback-detail p { margin: 0 0 8px; }
+#p2p-fallback-detail ul { margin: 0 0 8px; padding-left: 18px; }
+#p2p-fallback-detail li { margin-bottom: 4px; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .dot.online { background: var(--accent-2); box-shadow: 0 0 8px var(--accent-2); }
 .dot.offline { background: #555; }
@@ -503,6 +579,11 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
     min-height: 40px;
   }
   .btn-label { display: none; }
+
+  /* P2P-fallback banner: drop the icon-aligned indent on narrow screens,
+     it eats too much of the available width. */
+  #p2p-fallback-banner { margin: 8px 10px 0; padding: 10px 12px; }
+  .p2p-fallback-actions, #p2p-fallback-detail { margin-left: 0; }
 
   /* Chat: a little more room for bubbles on a narrow screen */
   .msg { max-width: 82%; }

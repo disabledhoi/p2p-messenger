@@ -15,7 +15,18 @@ const path = require('path');
 const crypto = require('crypto');
 
 const app = express();
-app.use(express.static(path.join(__dirname, 'public')));
+// index.html itself must never be cached (by the browser or by Cloudflare) —
+// it's the one file that references client.js/style.css by name, so if it
+// goes stale everyone keeps loading old assets no matter how the ?v= query
+// string on those assets is bumped. The versioned assets themselves are
+// fine to cache normally since their URL changes on every real update.
+app.use(express.static(path.join(__dirname, 'public'), {
+  setHeaders: (res, filePath) => {
+    if (path.basename(filePath) === 'index.html') {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    }
+  },
+}));
 
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server });
