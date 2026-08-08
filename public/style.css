@@ -132,6 +132,101 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 }
 .secondary-btn:hover { filter: brightness(1.2); }
 
+.lobby-qr-wrap {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.lobby-qr-wrap canvas {
+  background: #fff;
+  padding: 10px;
+  border-radius: 10px;
+  max-width: 100%;
+  height: auto;
+}
+.lobby-qr-hint {
+  font-size: 12px;
+  color: var(--muted, #8a93a3);
+  margin: 0;
+  text-align: center;
+}
+
+#code-pad-panel {
+  position: fixed;
+  right: 24px;
+  bottom: 90px;
+  width: 380px;
+  height: 420px;
+  z-index: 90;
+  background: var(--panel);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.55);
+  border: 1px solid #2a323e;
+  display: flex;
+  flex-direction: column;
+}
+#code-pad-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--panel-2);
+  font-size: 12.5px;
+  color: var(--muted);
+  flex: none;
+}
+#code-pad-textarea {
+  flex: 1;
+  width: 100%;
+  border: none;
+  resize: none;
+  outline: none;
+  background: #0d1117;
+  color: #c9d1d9;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13.5px;
+  line-height: 1.5;
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+.pad-tabs { display: flex; gap: 2px; flex: none; }
+.pad-tab {
+  background: none;
+  border: none;
+  color: var(--muted, #8a93a3);
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  cursor: pointer;
+}
+.pad-tab:hover { color: var(--text); }
+.pad-tab.active { background: var(--accent); color: #fff; }
+
+#whiteboard-canvas {
+  flex: 1;
+  width: 100%;
+  display: block;
+  background: #0d1117;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+@media (max-width: 640px) {
+  #code-pad-panel {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 65vh;
+    border-radius: 14px 14px 0 0;
+  }
+}
+
 .back-btn {
   background: none;
   border: none;
@@ -285,6 +380,10 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 .connection-method.via-direct { color: var(--accent-2); border-color: rgba(46, 204, 113, 0.35); }
 .connection-method.via-relay { color: var(--warn); border-color: rgba(245, 166, 35, 0.35); }
 .connection-method.via-lan { color: var(--accent); border-color: rgba(79, 157, 255, 0.35); }
+/* Shown instead of lan/direct/relay once a 3rd person joins — with more
+   than one connection active, no single badge can honestly describe all
+   of them, so this replaces the mix rather than picking one at random. */
+.connection-method.via-mesh { color: #b073ff; border-color: rgba(176, 115, 255, 0.35); }
 
 /* Tap/click popup explaining the connection-method badge — needed on
    phones where the text label is hidden to save topbar space. */
@@ -500,6 +599,65 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 }
 .video-tile.is-main .video-label { font-size: 12px; bottom: 6px; left: 8px; padding: 2px 8px; }
 
+#annotation-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 5;
+  display: none;
+  pointer-events: none;
+  touch-action: none;
+}
+#annotation-canvas.active { display: block; }
+#annotation-canvas.drawing { pointer-events: auto; cursor: crosshair; }
+
+.roster-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  cursor: pointer;
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: var(--panel-2);
+  font-size: 12px;
+}
+#roster-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 8px;
+  width: 220px;
+  z-index: 50;
+  background: var(--panel);
+  border: 1px solid #2a323e;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+  padding: 10px;
+}
+.peer-status { position: relative; }
+.roster-panel-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted, #8a93a3);
+  margin-bottom: 6px;
+}
+.roster-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 13px;
+}
+.roster-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roster-state { font-size: 11px; color: var(--muted, #8a93a3); flex: none; }
+.roster-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #666; }
+.roster-dot.online { background: #2ecc71; }
+.roster-dot.offline { background: #e74c3c; }
+.roster-empty { font-size: 12px; color: var(--muted, #8a93a3); }
+
 /* Fullscreen: panel fills the screen, header stays as controls bar */
 #video-area:fullscreen {
   width: 100vw;
@@ -698,7 +856,7 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 }
 
 /* Incoming/outgoing call screen — full-screen modal, like a real phone call */
-#call-invite-overlay {
+#call-invite-overlay, #group-call-invite-overlay {
   position: fixed;
   inset: 0;
   z-index: 200;
@@ -748,8 +906,9 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 .invite-btn:hover { filter: brightness(1.1); }
 
 /* Always-visible bar for audio-only calls (no video panel to host
-   an end-call button in) */
-#audio-call-bar {
+   an end-call button in). Shared between the 1:1 bar and the group-call
+   bar (same look; the group one just adds a roster of who's in it). */
+#audio-call-bar, #group-call-bar {
   position: fixed;
   top: 66px;
   left: 50%;
@@ -765,10 +924,10 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   box-shadow: 0 8px 20px rgba(0,0,0,0.4);
   font-size: 13.5px;
 }
-#audio-call-bar .acb-label { font-weight: 600; }
+#audio-call-bar .acb-label, #group-call-bar .acb-label { font-weight: 600; }
 #audio-call-bar.reconnecting .acb-label { color: var(--warn); }
-#audio-call-bar .call-timer { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12.5px; }
-#audio-call-bar button {
+#audio-call-bar .call-timer, #group-call-bar .call-timer { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12.5px; }
+#audio-call-bar button, #group-call-bar button {
   background: var(--danger);
   border: none;
   color: #fff;
@@ -777,6 +936,16 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   cursor: pointer;
   font-size: 14px;
   flex: none;
+}
+#group-call-bar #group-call-mute-btn { background: var(--panel); color: var(--text); }
+#group-call-bar #group-call-mute-btn.active { background: var(--warn); color: #000; }
+.group-call-roster {
+  color: var(--muted);
+  font-size: 12px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Visual indicators for remote mute / camera off */

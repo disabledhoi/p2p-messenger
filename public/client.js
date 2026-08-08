@@ -54,6 +54,12 @@ const ICONS = {
   zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
   server: '<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/>',
   home: '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+  qrCode: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><line x1="14" y1="14" x2="14" y2="14.01"/><line x1="18" y1="14" x2="18" y2="14.01"/><line x1="14" y1="18" x2="14" y2="18.01"/><line x1="18" y1="18" x2="18" y2="18.01"/><line x1="21" y1="14" x2="21" y2="21"/><line x1="14" y1="21" x2="18" y2="21"/>',
+  cursorPointer: '<path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51z"/>',
+  eraser: '<path d="M20 20H8.6a2 2 0 0 1-1.41-.59l-4.6-4.6a2 2 0 0 1 0-2.82l10-10a2 2 0 0 1 2.82 0l5.6 5.6a2 2 0 0 1 0 2.82L13.4 18"/>',
+  code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+  users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  network: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
 };
 
 function svgIcon(name) {
@@ -112,6 +118,9 @@ const lobbyRoomInfo = $('lobby-room-info');
 const lobbyRoomCode = $('lobby-room-code');
 const lobbyCopyCodeBtn = $('lobby-copy-code-btn');
 const lobbyCopyLinkBtn = $('lobby-copy-link-btn');
+const lobbyToggleQrBtn = $('lobby-toggle-qr-btn');
+const lobbyQrWrap = $('lobby-qr-wrap');
+const lobbyQrCanvas = $('lobby-qr-canvas');
 const joinRequestsEl = $('join-requests');
 const lobbyActions = $('lobby-actions');
 
@@ -122,10 +131,23 @@ const statusText = $('status-text');
 const connectionMethodEl = $('connection-method');
 const connectionMethodIconEl = $('connection-method-icon');
 const connectionMethodLabelEl = $('connection-method-label');
+const rosterToggleBtn = $('roster-toggle-btn');
+const rosterCountEl = $('roster-count');
+const rosterPanel = $('roster-panel');
+const rosterListEl = $('roster-list');
 const messagesEl = $('messages');
 const messageInput = $('message-input');
 const sendBtn = $('send-btn');
 const backupBtn = $('backup-btn');
+const padBtn = $('pad-btn');
+const codePadPanel = $('code-pad-panel');
+const codePadTextarea = $('code-pad-textarea');
+const padTabCodeBtn = $('pad-tab-code');
+const padTabDrawBtn = $('pad-tab-draw');
+const whiteboardCanvas = $('whiteboard-canvas');
+const padCopyBtn = $('pad-copy-btn');
+const padClearBtn = $('pad-clear-btn');
+const padCloseBtn = $('pad-close-btn');
 const memoryWarningBanner = $('memory-warning-banner');
 const memoryWarningText = $('memory-warning-text');
 const memoryWarningBackupBtn = $('memory-warning-backup-btn');
@@ -151,6 +173,9 @@ const contextCancelBtn = $('context-cancel-btn');
 const audioCallBtn = $('audio-call-btn');
 const videoCallBtn = $('video-call-btn');
 const panelScreenBtn = $('panel-screen-btn');
+const annotateBtn = $('annotate-btn');
+const annotateClearBtn = $('annotate-clear-btn');
+const annotationCanvas = $('annotation-canvas');
 const fullscreenBtn = $('fullscreen-btn');
 const endCallBtn = $('end-call-btn');
 const videoArea = $('video-area');
@@ -175,6 +200,19 @@ const toggleMicBtn = $('toggle-mic-btn');
 const toggleCamBtn = $('toggle-cam-btn');
 const switchCameraBtn = $('switch-camera-btn');
 const audioToggleMicBtn = $('audio-toggle-mic-btn');
+
+// Group (3+ person) audio calls — a separate, simpler flow from the 1:1
+// call UI above; see the big comment near groupCallState below for why.
+const groupCallInviteOverlay = $('group-call-invite-overlay');
+const groupInvitePeerName = $('group-invite-peer-name');
+const groupInviteDeclineBtn = $('group-invite-decline-btn');
+const groupInviteAcceptBtn = $('group-invite-accept-btn');
+const groupCallBar = $('group-call-bar');
+const groupCallLabelEl = groupCallBar ? groupCallBar.querySelector('.acb-label') : null;
+const groupCallTimerEl = $('group-call-timer');
+const groupCallRosterEl = $('group-call-roster');
+const groupCallMuteBtn = $('group-call-mute-btn');
+const groupCallLeaveBtn = $('group-call-leave-btn');
 
 const attachBtn = $('attach-btn');
 const fileInput = $('file-input');
@@ -204,15 +242,109 @@ const pendingRequests = new Map(); // id -> {id, name} — creator-side join req
 
 let myId = null;
 let myName = 'Me';
+let isInitiator = false; // room-level: am I the one who created it (host UI/permissions only)
+
+// Mirrors server.js's MAX_ROOM_SIZE — used only for user-facing copy here
+// (the server is the actual source of truth/enforcement).
+const MAX_ROOM_SIZE = 5;
+
+// ---------------------------------------------------------------
+// Mesh peer connections. A room can hold more than 2 people (see
+// MAX_ROOM_SIZE-equivalent enforcement server-side) — every participant
+// holds a direct, independently-negotiated, independently-encrypted
+// RTCPeerConnection to every OTHER participant. `peers` is the source of
+// truth for all of that: keyed by peer id, one entry per connection.
+//
+// Calls (audio/video), screen share, and annotation are deliberately kept
+// 1:1-only for now (see updateCallAvailability/callEligiblePeer below) —
+// building a full N-way video grid + group screen-share is a distinct,
+// much bigger follow-up. Because of that restriction, the large block of
+// existing call/screen-share/annotation code below still reads a small set
+// of bare "mirror" variables (peerId, peerName, pc, dataChannel, sharedKey,
+// peerIsFirefox) exactly as it did before mesh support existed — see
+// syncPrimaryMirror(), which keeps those mirrors pointed at the sole other
+// peer whenever calls are actually possible (and clears them otherwise, so
+// calls simply can't start in a 3+ person room). Chat, file transfer, and
+// the shared pad do NOT use the mirror — they operate on every entry in
+// `peers` directly, since those features genuinely need to work with
+// everyone in the room at once.
+const peers = new Map();
+
+// "Perfect negotiation" needs exactly one side of each pair to be the
+// deterministic offerer ("impolite") — in the old 1:1 code this was just
+// "the room creator". With N people, any two peers might both be guests
+// (neither one the room creator), so the tie-break has to work for ANY
+// pair: compare their own ids and let the lexicographically smaller one be
+// the offerer. Both sides compute this the same way independently, so they
+// always agree without needing to ask the server.
+function isOffererFor(otherId) {
+  return myId < otherId;
+}
+
+function makePeerEntry(id, name) {
+  return {
+    id,
+    name: name || 'Peer',
+    pc: null,
+    dataChannel: null,
+    polite: !isOffererFor(id),
+    makingOffer: false,
+    ignoreOffer: false,
+    sharedKey: null,
+    isFirefox: false,
+    // Reconnect grace, relay-fallback consent, and LAN/direct/relay
+    // detection are all genuinely per-connection — a route that needs a
+    // relay between me and Alice says nothing about me and Bob — so each
+    // lives on the entry rather than as a bare global. See the P2P-fallback
+    // and connection-method sections below for how these get used.
+    reconnectTimer: null,
+    p2pOnlyTimer: null,
+    localProceedConsent: false,
+    remoteProceedConsent: false,
+    relayNoticeSent: false,
+    connectionMethod: null,
+    debugConnLogged: false,
+    rttHistory: [],
+    remoteMainStreamId: null,
+  };
+}
+
+function peerList() { return [...peers.values()]; }
+// The one other peer, when (and only when) calls are actually possible.
+function callEligiblePeer() { return peers.size === 1 ? peers.values().next().value : null; }
+function connectedPeers() { return peerList().filter((e) => e.dataChannel && e.dataChannel.readyState === 'open'); }
+
+// Keeps the legacy bare call/screen-share/annotation code (which predates
+// mesh support and only ever needs to know about ONE other person) pointed
+// at the right connection. See the big comment on `peers` above.
+function syncPrimaryMirror() {
+  const entry = callEligiblePeer();
+  if (entry) {
+    peerId = entry.id;
+    peerName = entry.name;
+    pc = entry.pc;
+    dataChannel = entry.dataChannel;
+    sharedKey = entry.sharedKey;
+    peerIsFirefox = entry.isFirefox;
+  } else {
+    // Either nobody else is here, or there are 2+ other people — either
+    // way calls aren't available, so there's no single connection to mirror.
+    peerId = null;
+    peerName = peers.size > 1 ? 'the group' : 'Peer';
+    pc = null;
+    dataChannel = null;
+    sharedKey = null;
+    peerIsFirefox = false;
+  }
+  updateCallAvailability();
+}
+
 let peerId = null;
 let peerName = 'Peer';
-let isInitiator = false;
-let polite = false; // "perfect negotiation" role
-
 let pc = null;
 let dataChannel = null;
-let makingOffer = false;
-let ignoreOffer = false;
+let sharedKey = null;      // mirrors the call-eligible peer's derived AES-GCM key
+let peerIsFirefox = false; // mirrors the call-eligible peer's browser (see pickFileChunkSizeFor())
 
 // The RTCPeerConnection's own "disconnected" state is often transient —
 // ICE frequently recovers from a brief network blip — or a backgrounded/
@@ -221,7 +353,6 @@ let ignoreOffer = false;
 // grace window to recover before actually treating the connection as gone
 // (matching the 30s reconnect window used server-side for the signaling
 // socket, so the two stay in sync).
-let dataChannelReconnectTimer = null;
 const DATA_CHANNEL_RECONNECT_GRACE_MS = 30000;
 
 let localStream = null;   // camera/mic
@@ -232,6 +363,17 @@ let wasCameraEnabledBeforeShare = true;  // remembers on/off so stopping the sha
 let sharingScreen = false;
 let remoteSharingScreen = false; // true when the peer is sharing their screen
 let remoteMainStreamId = null;   // stream id of the peer's camera/mic — lets us tell screen-share audio apart
+
+// ---- Screen-share annotation: a shared drawing layer over whichever tile
+// is currently showing the shared screen (yours if you're sharing, the
+// peer's if they are). Strokes are plain (unencrypted-at-this-layer) JSON
+// over the data channel — same trust model as the other call-signal
+// messages, since the data channel itself already rides on a direct
+// peer-to-peer DTLS connection the server can't read. ----
+let annotationCtx = null;
+let annotateMode = false;   // true while THIS side is actively drawing
+let annotateDrawing = false; // true while a stroke is mid-pointerdown
+let annotateLast = null;    // last normalized {x,y} point, for line segments
 let remoteScreenAudioEl = null;  // hidden <audio> element playing the peer's shared system audio
 let inCall = false;
 let isAudioOnlyCall = false;
@@ -243,13 +385,10 @@ let pendingCallType = null; // 'audio' | 'video' — the type being negotiated/r
 let isOnline = false;
 let callTimerInterval = null;
 
-let myKeyPair = null;     // ECDH keypair
-let sharedKey = null;     // derived AES-GCM CryptoKey
-let peerKeySent = false;
-let peerIsFirefox = false; // learned from the peer during the key handshake — see pickFileChunkSize()
+let myKeyPair = null;     // ECDH keypair — one for me, shared across every pairwise connection
 
 // Narrow, defensive browser check used only for one specific known
-// cross-browser WebRTC interop issue (see pickFileChunkSize()) — not for
+// cross-browser WebRTC interop issue (see pickFileChunkSizeFor()) — not for
 // general feature-gating, which should always prefer feature detection.
 // Excludes Firefox for iOS, which is required by Apple to use the same
 // WebKit engine as Safari under the hood, so it doesn't share Firefox's
@@ -263,10 +402,17 @@ let mediaRecorder = null;
 let recordedChunks = [];
 let recordingStream = null;
 
-const incomingTransfers = new Map(); // transferId -> { meta, chunks/writer, received, writeChain }
-const pendingOutgoingFiles = new Map(); // transferId -> { file, fileKind, replyTo } — offered but not yet accepted
+const incomingTransfers = new Map(); // transferId -> { meta, fromId, chunks/writer, received, writeChain }
+const pendingOutgoingFiles = new Map(); // transferId -> { file, fileKind, replyTo, toId } — offered but not yet accepted
 const pendingDiskWriters = new Map(); // transferId -> FileSystemWritableFileStream|null, set at accept time
 const cancelledTransfers = new Set(); // transferIds either side has cancelled — checked by in-flight loops
+// One shared chat bubble representing a small file sent to everyone at
+// once (see beginFileTransfer) — groupId -> { subs: Map(peerId -> {status, pct}) }.
+// Large files skip this entirely: each recipient gets their own
+// independent offer/bubble, same as the original 1:1 flow, since each
+// person accepting or declining on their own schedule doesn't aggregate
+// cleanly into one shared status.
+const outgoingGroupTransfers = new Map();
 // Raw bytes per chunk — sent as raw binary (see buildChunkFrame/parseChunkFrame
 // below). Each chunk is read/encrypted/sent independently, so memory use
 // during a transfer stays flat regardless of the file's total size.
@@ -276,7 +422,7 @@ const cancelledTransfers = new Set(); // transferIds either side has cancelled �
 // specific connection, and mixed browser pairings (e.g. Firefox <-> Chromium)
 // can be far more limited than same-family pairings. Rather than guess, we
 // read the real negotiated ceiling off RTCSctpTransport.maxMessageSize once
-// the connection is up (see pickFileChunkSize()) and use as much of it as is
+// the connection is up (see pickFileChunkSizeFor()) and use as much of it as is
 // sensible — this lets the common case (same browser on both ends, e.g. two
 // Chrome tabs on the same LAN) send much bigger chunks and go faster, while
 // still falling back to this conservative, already-proven-reliable default
@@ -286,7 +432,11 @@ const MIN_CHUNK_SIZE = 16 * 1024; // WebRTC-spec-recommended floor, safe across 
 const MAX_CHUNK_SIZE = 256 * 1024; // cap even on fast connections — keeps progress/backpressure/cancel responsive
 const CHUNK_FRAME_MARGIN = 512; // headroom below the connection's real limit for our frame header + protocol overhead
 
-function pickFileChunkSize() {
+// Per-peer, since maxMessageSize/browser-family are properties of one
+// specific connection — a fast same-browser link to Alice and a
+// Firefox-limited link to Bob can easily need different chunk sizes at the
+// same time.
+function pickFileChunkSizeFor(entry) {
   // Real-world interop testing has found data channel messages above ~64KB
   // aren't reliably safe once different browser engines are involved, and
   // Firefox sending to a Chromium-based peer on an ordered/reliable channel
@@ -296,9 +446,10 @@ function pickFileChunkSize() {
   // sending TO a Firefox peer, cap at the tested-safe default instead of
   // reaching for the bigger same-engine optimization below.
   if (isFirefoxBased()) return MIN_CHUNK_SIZE;
-  if (peerIsFirefox) return DEFAULT_CHUNK_SIZE;
+  if (entry.isFirefox) return DEFAULT_CHUNK_SIZE;
 
-  const reported = pc && pc.sctp && typeof pc.sctp.maxMessageSize === 'number' ? pc.sctp.maxMessageSize : 0;
+  const conn = entry.pc;
+  const reported = conn && conn.sctp && typeof conn.sctp.maxMessageSize === 'number' ? conn.sctp.maxMessageSize : 0;
   if (!reported || !isFinite(reported) || reported <= 0) return DEFAULT_CHUNK_SIZE;
   const safe = reported - CHUNK_FRAME_MARGIN;
   return Math.max(MIN_CHUNK_SIZE, Math.min(MAX_CHUNK_SIZE, safe));
@@ -625,6 +776,26 @@ function enterJoinScreen(prefillRoom) {
   joinNameInput.focus();
 }
 
+// Names are letters-only (also enforced server-side, since the server
+// never trusts client input) — strip anything else out as it's typed
+// rather than letting it appear and then rejecting on submit, so there's
+// never a moment where an invalid character is visibly sitting in the box.
+function stripToLetters(value) {
+  return value.replace(/[^A-Za-z]/g, '');
+}
+function wireNameInputFilter(input) {
+  input.addEventListener('input', () => {
+    const clean = stripToLetters(input.value);
+    if (clean !== input.value) {
+      const pos = input.selectionStart - (input.value.length - clean.length);
+      input.value = clean;
+      try { input.selectionStart = input.selectionEnd = Math.max(0, pos); } catch {}
+    }
+  });
+}
+wireNameInputFilter(createNameInput);
+wireNameInputFilter(joinNameInput);
+
 showCreateBtn.onclick = () => enterCreateScreen();
 showJoinBtn.onclick = () => enterJoinScreen();
 createBackBtn.onclick = () => showScreen('home-screen');
@@ -635,7 +806,7 @@ function goHome() {
   manualDisconnect = true;
   if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
   if (ws) { try { ws.close(); } catch {} }
-  teardownPeerConnection();
+  teardownAllPeerConnections();
   clearSession();
   resetChatState();
   showScreen('home-screen');
@@ -646,10 +817,10 @@ function resetChatState() {
   messagesById.clear();
   chatLog.length = 0;
   lastRenderedDateKey = null;
-  peerId = null;
-  peerName = 'Peer';
+  syncPrimaryMirror(); // peers should already be empty by the time this runs
+  updateRoster();
   setComposerContext(null);
-  setOnlineStatus(false);
+  updateGlobalOnlineState();
   setReconnecting(false);
   pendingRequests.clear();
   sessionMediaBytes = 0;
@@ -663,7 +834,7 @@ function resetChatState() {
 // ---------------------------------------------------------------
 createSubmitBtn.onclick = () => {
   const room = createRoomInput.value.trim();
-  const name = createNameInput.value.trim().slice(0, 10);
+  const name = stripToLetters(createNameInput.value.trim()).slice(0, 10);
   if (!room) { createStatus.textContent = 'Please enter or generate a room code.'; return; }
   myName = name || 'Host';
   myId = genPeerId();
@@ -683,7 +854,7 @@ createSubmitBtn.onclick = () => {
 // ---------------------------------------------------------------
 joinSubmitBtn.onclick = () => {
   const room = joinRoomInput.value.trim();
-  const name = joinNameInput.value.trim().slice(0, 10);
+  const name = stripToLetters(joinNameInput.value.trim()).slice(0, 10);
   if (!room) { joinStatus.textContent = 'Please enter a room code.'; return; }
   myName = name || 'Guest';
   myId = genPeerId();
@@ -737,17 +908,15 @@ function openSocket(onOpen) {
   socket.onclose = () => {
     if (ws !== socket) return;
     // This socket is only used for room coordination (rejoin, SDP/ICE
-    // exchange) — once the peer connection itself is up, chat/calls/files
+    // exchange) — once a peer connection itself is up, chat/calls/files
     // flow directly between the two browsers and don't depend on it at all.
     // A brief WiFi blip is often enough to drop this (TCP) connection to
-    // the server while leaving the actual (UDP-based) peer connection
-    // completely unaffected — so only treat this as "gone offline" (which
-    // also ends any active call) if the peer connection is ALSO down.
-    // Otherwise we'd be dropping perfectly healthy calls over a signaling
-    // hiccup the other person would never have even noticed.
-    if (!pc || pc.connectionState !== 'connected') {
-      setOnlineStatus(false);
-    }
+    // the server while leaving the actual (UDP-based) peer connections
+    // completely unaffected, so this deliberately does NOT touch online
+    // status itself — each peer connection's own state change (see
+    // handlePeerConnectionStateChange) is what decides that, independently
+    // of this socket, so a signaling-only hiccup never drops a perfectly
+    // healthy chat/call the other person(s) wouldn't have even noticed.
     updateRoomControlsEnabled();
     if (!manualDisconnect && session) scheduleReconnect();
   };
@@ -786,13 +955,16 @@ function scheduleReconnect() {
 function doRejoin() {
   if (manualDisconnect || !session) return;
   openSocket(() => {
-    // pcAlive tells the other side whether OUR peer connection is still up
-    // — a brief blip that only knocked out the *signaling* socket (this
-    // one) doesn't mean the actual direct link to them broke too. The other
-    // side uses this to decide whether it actually needs to rebuild the
-    // connection (a real reload/drop) or can just leave a perfectly healthy
-    // call/chat alone (see onPeerJoined/onPeerReconnected).
-    const pcAlive = !!(pc && pc.connectionState === 'connected');
+    // pcAlive tells the other side whether ALL of OUR peer connections are
+    // still up — a brief blip that only knocked out the *signaling* socket
+    // (this one) doesn't mean the actual direct links broke too. The other
+    // side uses this to decide whether it actually needs to rebuild ITS
+    // connection to us (a real reload/drop) or can just leave a perfectly
+    // healthy call/chat alone (see onPeerJoined/onPeerReconnected). Only
+    // true if we actually have peers AND every single one survived —
+    // nobody being connected, or any one of several being down, both mean
+    // "no, don't assume things are fine."
+    const pcAlive = peers.size > 0 && peerList().every((e) => e.pc && e.pc.connectionState === 'connected');
     ws.send(JSON.stringify({ type: 'rejoin', room: session.room, id: session.id, name: session.name, pcAlive }));
   });
 }
@@ -830,24 +1002,24 @@ function handleServerMessage(data) {
     case 'joined': return onJoined(data);
     case 'peer-joined': return onPeerJoined(data);
     case 'peer-left': return onPeerLeft(data);
-    case 'peer-reconnecting': return onPeerReconnecting();
+    case 'peer-reconnecting': return onPeerReconnecting(data);
     case 'peer-reconnected': return onPeerReconnected(data);
     case 'rejoin-failed': return onRejoinFailed();
     case 'room-exists': return onRoomExists();
     case 'room-not-found': return onRoomNotFound();
     case 'room-full': return onRoomFull();
+    case 'name-taken': return onNameTaken();
     case 'room-ended': return onRoomEnded();
     case 'join-pending': return onJoinPending();
     case 'join-request': return onJoinRequest(data);
     case 'join-declined': return onJoinDeclined();
-    case 'signal': return handleSignal(data.data);
+    case 'signal': return handleSignal(data.from, data.data);
     default: return;
   }
 }
 
 function onJoined(data) {
   isInitiator = data.initiator;
-  polite = !isInitiator;
   session = { room: pendingRoom || (session && session.room), id: myId, name: myName, isInitiator, joinMode: data.joinMode };
   saveSession();
   wsReconnectAttempts = 0;
@@ -856,15 +1028,16 @@ function onJoined(data) {
   updateEndRoomVisibility();
 
   if (data.rejoined) {
-    // Mid-session recovery. If a peer is already connected (we're just
-    // recovering a flaky drop while chatting), leave the screen alone —
-    // a 'peer-joined'/'peer-reconnected' message follows right behind this
-    // one and drives the WebRTC side back to the main screen. But if this
-    // is a full page reload (all in-memory state, including `peerId`, was
-    // wiped) and nobody else happens to be in the room right now, nothing
-    // else will ever arrive to move us off the "Reconnecting…" screen we
-    // showed at startup — so explicitly restore the right waiting screen.
-    if (!peerId) {
+    // Mid-session recovery. If at least one peer connection is already up
+    // (we're just recovering a flaky drop while chatting), leave the screen
+    // alone — a 'peer-joined'/'peer-reconnected' message follows right
+    // behind this one and drives the WebRTC side back to the main screen.
+    // But if this is a full page reload (all in-memory state, including
+    // every entry in `peers`, was wiped) and nobody else happens to be in
+    // the room right now, nothing else will ever arrive to move us off the
+    // "Reconnecting…" screen we showed at startup — so explicitly restore
+    // the right waiting screen.
+    if (peers.size === 0) {
       if (isInitiator) {
         showLobbyWaitingForPeer();
       } else {
@@ -882,46 +1055,67 @@ function onJoined(data) {
 }
 
 function onPeerJoined(data) {
-  peerId = data.id;
-  peerName = data.name || 'Peer';
+  const id = data.id;
+  const name = data.name || 'Peer';
+  const existing = peers.get(id);
   showMainScreen();
-  // If our own peer connection is still up and healthy, this was just a
+  updateRoster();
+  // If this specific connection is still up and healthy, this was just a
   // brief blip on the *signaling* socket (this is the rejoin path) — the
-  // direct link to the other person never actually broke, so leave it
-  // alone rather than tearing down and renegotiating an active call/chat
-  // from scratch over a hiccup they might not have even noticed.
-  if (pc && pc.connectionState === 'connected') return;
+  // direct link to this person never actually broke, so leave it alone
+  // rather than tearing down and renegotiating an active call/chat from
+  // scratch over a hiccup they might not have even noticed.
+  if (existing) {
+    existing.name = name;
+    if (existing.pc && existing.pc.connectionState === 'connected') {
+      updateRoster();
+      return;
+    }
+  }
   // Otherwise, always start from a clean slate. Tearing down first (a
   // harmless no-op when there's nothing to tear down) guarantees we never
   // build a second, parallel RTCPeerConnection on top of a stale one
   // that's still wired up to send signals under someone else's peer id.
-  teardownPeerConnection();
-  setupPeerConnection();
+  teardownPeerConnection(id);
+  setupPeerConnection(id, name);
+  updateRoster();
 }
 
 function onPeerLeft(data) {
-  addSystemMessage(`${peerName} left the room.`);
-  teardownPeerConnection();
-  setOnlineStatus(false);
-  peerId = null;
+  const id = data.id;
+  const entry = peers.get(id);
+  addSystemMessage(`${entry ? entry.name : 'Someone'} left the room.`);
+  teardownPeerConnection(id);
+  peers.delete(id);
+  updateRoster();
+  syncPrimaryMirror();
+  updateGlobalOnlineState();
 }
 
-function onPeerReconnecting() {
-  addSystemMessage(`${peerName}'s connection dropped — waiting for them to reconnect…`);
+function onPeerReconnecting(data) {
+  const entry = data && peers.get(data.id);
+  addSystemMessage(`${entry ? entry.name : 'Someone'}'s connection dropped — waiting for them to reconnect…`);
+  updateRoster();
 }
 
 function onPeerReconnected(data) {
-  // pcAlive means THEIR peer connection survived their blip untouched. If
-  // ours is also still healthy, nothing actually broke on either end — the
-  // signaling socket hiccuped, not the direct link — so there's nothing to
-  // restore and an active call/chat shouldn't be disrupted over it.
-  if (data && data.pcAlive && pc && pc.connectionState === 'connected') {
-    addSystemMessage(`${peerName} is back.`);
+  const id = data && data.id;
+  const entry = id && peers.get(id);
+  if (!entry) return; // shouldn't happen, but nothing to reconnect if we don't know them
+  // pcAlive means THEIR side reported every one of ITS connections survived
+  // untouched. If THIS SPECIFIC connection is also still healthy on our
+  // end, nothing actually broke between us — the signaling socket
+  // hiccuped, not the direct link — so there's nothing to restore and an
+  // active call/chat with them shouldn't be disrupted over it.
+  if (data.pcAlive && entry.pc && entry.pc.connectionState === 'connected') {
+    addSystemMessage(`${entry.name} is back.`);
+    updateRoster();
     return;
   }
-  addSystemMessage(`${peerName} is back — restoring the secure connection…`);
-  teardownPeerConnection();
-  setupPeerConnection();
+  addSystemMessage(`${entry.name} is back — restoring the secure connection…`);
+  teardownPeerConnection(id);
+  setupPeerConnection(id, entry.name);
+  updateRoster();
 }
 
 function onRejoinFailed() {
@@ -944,16 +1138,34 @@ function onRoomNotFound() {
 }
 
 function onRoomFull() {
-  joinStatus.textContent = 'That room already has two people in it.';
+  joinStatus.textContent = `That room already has ${MAX_ROOM_SIZE} people in it — the most this app supports at once.`;
   joinStatus.classList.add('error');
   joinSubmitBtn.disabled = false;
   showScreen('join-screen');
 }
 
+// Two people in the same room can't share a display name. This normally
+// arrives right after clicking "Join Room" (still on the join screen,
+// same treatment as onRoomFull above) — but in an approval-gated room it
+// can also arrive later, after we've already moved on to the "waiting for
+// approval" lobby, if someone else claims the name while we're still
+// waiting on the host.
+function onNameTaken() {
+  if (!joinScreen.classList.contains('hidden')) {
+    joinStatus.textContent = 'Someone in that room already has that name — try a different one.';
+    joinStatus.classList.add('error');
+    joinSubmitBtn.disabled = false;
+    return;
+  }
+  manualDisconnect = true;
+  clearSession();
+  showLobbyNameTaken();
+}
+
 function onRoomEnded() {
   manualDisconnect = true;
   if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
-  teardownPeerConnection();
+  teardownAllPeerConnections();
   clearSession();
   showLobbyEnded();
 }
@@ -1038,6 +1250,7 @@ function showLobbyWaitingForPeer() {
     : "Share the code or link below. They can join any time you're both online — no need to be online at the same moment.";
   lobbyRoomInfo.classList.remove('hidden');
   lobbyRoomCode.value = session.room;
+  if (qrRenderedForRoom !== session.room) hideLobbyQr();
   renderJoinRequests();
   clearLobbyActions();
   addLobbyActionButton('Cancel & go back', cancelCreateAttempt);
@@ -1078,6 +1291,18 @@ function showLobbyDeclined() {
   showScreen('lobby-screen');
 }
 
+function showLobbyNameTaken() {
+  setIcon(lobbyIcon, 'alertTriangle');
+  lobbyTitle.textContent = 'Name already taken';
+  lobbyMessage.textContent = 'Someone else in that room already has that name. Try again with a different one.';
+  lobbyRoomInfo.classList.add('hidden');
+  joinRequestsEl.classList.add('hidden');
+  clearLobbyActions();
+  addLobbyActionButton('Try again', () => enterJoinScreen(pendingRoom), true);
+  addLobbyActionButton('Back to home', goHome);
+  showScreen('lobby-screen');
+}
+
 function showLobbyEnded() {
   setIcon(lobbyIcon, 'power');
   lobbyTitle.textContent = 'This room has ended';
@@ -1114,6 +1339,40 @@ lobbyCopyLinkBtn.onclick = async () => {
   paintIcons(lobbyCopyLinkBtn);
 };
 
+// ---------------------------------------------------------------
+// QR code for the invite link — rendered on demand (not eagerly) since
+// most joins still happen by pasting the link/code; the canvas is only
+// drawn the first time someone opens the panel for a given room.
+// ---------------------------------------------------------------
+let qrRenderedForRoom = null;
+function renderLobbyQr() {
+  if (!session || typeof QRCode === 'undefined') return;
+  if (qrRenderedForRoom === session.room) return;
+  QRCode.toCanvas(lobbyQrCanvas, inviteLinkFor(session.room), {
+    width: 200,
+    margin: 1,
+    color: { dark: '#111111', light: '#ffffff' },
+  }, (err) => {
+    if (!err) qrRenderedForRoom = session.room;
+  });
+}
+function hideLobbyQr() {
+  lobbyQrWrap.classList.add('hidden');
+  lobbyToggleQrBtn.innerHTML = '<span class="icon icon-inline" data-icon="qrCode" aria-hidden="true"></span> Show QR code';
+  paintIcons(lobbyToggleQrBtn);
+}
+lobbyToggleQrBtn.onclick = () => {
+  const showing = !lobbyQrWrap.classList.contains('hidden');
+  if (showing) {
+    hideLobbyQr();
+  } else {
+    renderLobbyQr();
+    lobbyQrWrap.classList.remove('hidden');
+    lobbyToggleQrBtn.innerHTML = '<span class="icon icon-inline" data-icon="chevronUp" aria-hidden="true"></span> Hide QR code';
+    paintIcons(lobbyToggleQrBtn);
+  }
+};
+
 function showMainScreen() {
   showScreen('main-screen');
   statusText.textContent = 'Peer found, connecting…';
@@ -1139,7 +1398,7 @@ endRoomBtn.onclick = () => {
   manualDisconnect = true;
   if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'end-room' }));
-  teardownPeerConnection();
+  teardownAllPeerConnections();
   clearSession();
   showLobbyEnded();
 };
@@ -1160,15 +1419,15 @@ leaveRoomBtn.onclick = () => {
   } else if (socket) {
     try { socket.close(); } catch {}
   }
-  teardownPeerConnection();
+  teardownAllPeerConnections();
   clearSession();
   resetChatState();
   showScreen('home-screen');
 };
 
-function sendSignal(data) {
-  if (ws && ws.readyState === WebSocket.OPEN && peerId) {
-    ws.send(JSON.stringify({ type: 'signal', to: peerId, data }));
+function sendSignal(toId, data) {
+  if (ws && ws.readyState === WebSocket.OPEN && toId) {
+    ws.send(JSON.stringify({ type: 'signal', to: toId, data }));
   }
 }
 
@@ -1176,7 +1435,20 @@ function sendSignal(data) {
 // WebRTC: "perfect negotiation" pattern so calls/screenshare can
 // renegotiate cleanly from either side.
 // ---------------------------------------------------------------
-function setupPeerConnection() {
+function setupPeerConnection(id, name) {
+  let entry = peers.get(id);
+  if (!entry) {
+    entry = makePeerEntry(id, name);
+  } else {
+    entry.name = name || entry.name;
+    entry.polite = !isOffererFor(id);
+  }
+  entry.makingOffer = false;
+  entry.ignoreOffer = false;
+  entry.sharedKey = null;
+  entry.isFirefox = false;
+  peers.set(id, entry);
+
   // Genuinely direct-only on the first attempt (see stunOnlyIceServers) —
   // relay is added later, only once both sides consent — see
   // requestProceedWithRelay()/performRelayUpgrade() below.
@@ -1188,62 +1460,51 @@ function setupPeerConnection() {
   // no TURN server at all.
   if (FORCE_RELAY_TEST && hasTurnConfigured()) config.iceTransportPolicy = 'relay';
   else if (FORCE_RELAY_TEST) console.warn('[forcerelay] ignored — no TURN server is configured, so relay-only would just hang.');
-  pc = new RTCPeerConnection(config);
+  const conn = new RTCPeerConnection(config);
+  entry.pc = conn;
   remoteMainStreamId = null;
   debugConnLogged = false;
   rttHistoryMs = [];
-  startP2pOnlyTimeout();
+  startP2pOnlyTimeout(id);
 
-  pc.onicecandidate = ({ candidate }) => {
-    if (candidate) sendSignal({ candidate });
+  conn.onicecandidate = ({ candidate }) => {
+    if (candidate) sendSignal(id, { candidate });
   };
 
-  pc.onnegotiationneeded = async () => {
+  conn.onnegotiationneeded = async () => {
     try {
-      makingOffer = true;
-      await pc.setLocalDescription();
-      sendSignal({ description: pc.localDescription });
+      entry.makingOffer = true;
+      await conn.setLocalDescription();
+      sendSignal(id, { description: conn.localDescription });
     } catch (err) {
       console.error('negotiation error', err);
     } finally {
-      makingOffer = false;
+      entry.makingOffer = false;
     }
   };
 
-  pc.onconnectionstatechange = () => {
-    if (pc.connectionState === 'connected') {
-      // data channel open event is the real signal for "online"
-      clearP2pOnlyTimeout();
-      hideP2pFailureNotice();
-      if (dataChannelReconnectTimer) { clearTimeout(dataChannelReconnectTimer); dataChannelReconnectTimer = null; }
-      setReconnecting(false);
-      setCallReconnecting(false);
-    } else if (pc.connectionState === 'disconnected') {
-      // Don't panic yet — show a reconnecting state and give ICE a chance
-      // to recover on its own before actually ending the call/chat.
-      setReconnecting(true);
-      setCallReconnecting(true);
-      if (!dataChannelReconnectTimer) {
-        dataChannelReconnectTimer = setTimeout(() => {
-          dataChannelReconnectTimer = null;
-          if (pc && pc.connectionState !== 'connected') {
-            setReconnecting(false);
-            setCallReconnecting(false);
-            setOnlineStatus(false);
-          }
-        }, DATA_CHANNEL_RECONNECT_GRACE_MS);
-      }
-    } else if (['failed', 'closed'].includes(pc.connectionState)) {
-      if (dataChannelReconnectTimer) { clearTimeout(dataChannelReconnectTimer); dataChannelReconnectTimer = null; }
-      setReconnecting(false);
-      setCallReconnecting(false);
-      setOnlineStatus(false);
-    }
-  };
+  conn.onconnectionstatechange = () => handlePeerConnectionStateChange(id);
 
-  pc.ontrack = (event) => {
+  // Media (calls/screen-share) is deliberately restricted to exactly one
+  // other person in the room — see the big comment on `peers` near the top
+  // of the file — so this still reads/writes the same bare call mirrors
+  // (remoteVideo, remoteMainStreamId, remoteScreenAudioEl) it always has,
+  // rather than per-peer state. It simply never fires in a meaningful way
+  // for anyone but the sole call-eligible peer, because nobody's client
+  // ever adds a media track to any other connection.
+  conn.ontrack = (event) => {
     const track = event.track;
     const stream = event.streams[0];
+
+    // Group audio calls route each peer's track to their own hidden
+    // <audio> element instead of the 1:1 mirror below — see
+    // routeGroupCallTrack() in the group-call section. This only ever
+    // fires when peers.size > 1, since video/screen-share stay 1:1-only
+    // and never add a track to any connection in that case.
+    if (peers.size > 1) {
+      routeGroupCallTrack(id, track, stream);
+      return;
+    }
 
     if (track.kind === 'video') {
       remoteVideo.srcObject = stream;
@@ -1277,93 +1538,160 @@ function setupPeerConnection() {
     });
   };
 
-  pc.ondatachannel = (event) => {
-    attachDataChannel(event.channel);
+  conn.ondatachannel = (event) => {
+    attachDataChannel(id, event.channel);
   };
 
-  if (isInitiator) {
-    const dc = pc.createDataChannel('chat');
-    attachDataChannel(dc);
+  if (!entry.polite) {
+    const dc = conn.createDataChannel('chat');
+    attachDataChannel(id, dc);
   }
+
+  syncPrimaryMirror();
 }
 
-async function handleSignal(data) {
-  if (!pc) return;
+function anyPeerReconnecting() {
+  return peerList().some((e) => e.pc && e.pc.connectionState === 'disconnected');
+}
+
+function handlePeerConnectionStateChange(id) {
+  const entry = peers.get(id);
+  if (!entry || !entry.pc) return;
+  const conn = entry.pc;
+  const isCallPeer = !!(callEligiblePeer() && callEligiblePeer().id === id);
+
+  if (conn.connectionState === 'connected') {
+    // data channel open event is the real signal for "online"
+    clearP2pOnlyTimeout(id);
+    hideP2pFailureNotice(id);
+    announceRelayStatusToRoom(id, false); // no-op unless the room was actually told this pair was struggling
+    if (entry.reconnectTimer) { clearTimeout(entry.reconnectTimer); entry.reconnectTimer = null; }
+    setReconnecting(anyPeerReconnecting());
+    if (isCallPeer) setCallReconnecting(false);
+  } else if (conn.connectionState === 'disconnected') {
+    // Don't panic yet — show a reconnecting state and give ICE a chance to
+    // recover on its own before actually treating this connection as gone.
+    setReconnecting(true);
+    if (isCallPeer) setCallReconnecting(true);
+    if (!entry.reconnectTimer) {
+      entry.reconnectTimer = setTimeout(() => {
+        entry.reconnectTimer = null;
+        if (entry.pc && entry.pc.connectionState !== 'connected') {
+          setReconnecting(anyPeerReconnecting());
+          if (callEligiblePeer() && callEligiblePeer().id === id) setCallReconnecting(false);
+          updateGlobalOnlineState();
+        }
+      }, DATA_CHANNEL_RECONNECT_GRACE_MS);
+    }
+  } else if (['failed', 'closed'].includes(conn.connectionState)) {
+    if (entry.reconnectTimer) { clearTimeout(entry.reconnectTimer); entry.reconnectTimer = null; }
+    setReconnecting(anyPeerReconnecting());
+    if (isCallPeer) setCallReconnecting(false);
+    updateGlobalOnlineState();
+  }
+  updateRoster();
+}
+
+async function handleSignal(fromId, data) {
+  const entry = peers.get(fromId);
+  if (!entry || !entry.pc) return;
+  const conn = entry.pc;
 
   // Out-of-band markers for the P2P-fallback flow — not SDP/ICE data, just
   // small signals so both sides' banners and relay-consent stay in sync.
-  if (data.p2pTimeout) { showP2pFailureNotice(); return; }
-  if (data.p2pProceedRequest) { onPeerProceedRequest(); return; }
+  if (data.p2pTimeout) { showP2pFailureNotice(fromId); return; }
+  if (data.p2pProceedRequest) { onPeerProceedRequest(fromId); return; }
 
   if (data.description) {
     const offerCollision =
-      data.description.type === 'offer' && (makingOffer || pc.signalingState !== 'stable');
+      data.description.type === 'offer' && (entry.makingOffer || conn.signalingState !== 'stable');
 
-    ignoreOffer = !polite && offerCollision;
-    if (ignoreOffer) return;
+    entry.ignoreOffer = !entry.polite && offerCollision;
+    if (entry.ignoreOffer) return;
 
-    await pc.setRemoteDescription(data.description);
+    await conn.setRemoteDescription(data.description);
     if (data.description.type === 'offer') {
-      await pc.setLocalDescription();
-      sendSignal({ description: pc.localDescription });
+      await conn.setLocalDescription();
+      sendSignal(fromId, { description: conn.localDescription });
     }
   } else if (data.candidate) {
     try {
-      await pc.addIceCandidate(data.candidate);
+      await conn.addIceCandidate(data.candidate);
     } catch (err) {
-      if (!ignoreOffer) console.error('ICE error', err);
+      if (!entry.ignoreOffer) console.error('ICE error', err);
     }
   }
 }
 
-function teardownPeerConnection() {
-  if (dataChannel) { try { dataChannel.close(); } catch {} }
-  if (pc) { try { pc.close(); } catch {} }
-  pc = null;
-  dataChannel = null;
-  sharedKey = null;
-  stopConnectionMethodPolling();
-  setConnectionMethod(null);
-  clearP2pOnlyTimeout();
-  hideP2pFailureNotice();
-  if (dataChannelReconnectTimer) { clearTimeout(dataChannelReconnectTimer); dataChannelReconnectTimer = null; }
-  setCallReconnecting(false);
-  peerKeySent = false;
-  peerIsFirefox = false;
-  remoteMainStreamId = null;
-  if (remoteScreenAudioEl) { try { remoteScreenAudioEl.srcObject = null; } catch {} }
-  stopLocalMedia();
+function teardownPeerConnection(id) {
+  const entry = peers.get(id);
+  if (!entry) return;
+  if (entry.dataChannel) { try { entry.dataChannel.close(); } catch {} }
+  if (entry.pc) { try { entry.pc.close(); } catch {} }
+  entry.pc = null;
+  entry.dataChannel = null;
+  entry.sharedKey = null;
+  entry.connectionMethod = null;
+  entry.rttHistory = [];
+  entry.debugConnLogged = false;
+  entry.relayNoticeSent = false;
+  if (entry.reconnectTimer) { clearTimeout(entry.reconnectTimer); entry.reconnectTimer = null; }
+  clearP2pOnlyTimeout(id);
+  hideP2pFailureNotice(id);
+  resetP2pProceedConsent(id);
 
-  // Any file transfer that was mid-flight or awaiting a decision has no way
-  // to recover once the underlying connection is gone — surface that
-  // clearly instead of leaving a progress bar or an accept/decline prompt
-  // frozen forever with no explanation.
-  incomingTransfers.forEach((transfer) => {
-    if (transfer.writer) transfer.writer.abort().catch(() => {});
-  });
-  incomingTransfers.clear();
-  pendingOutgoingFiles.clear();
-  pendingDiskWriters.clear();
-  cancelledTransfers.clear();
-  messagesById.forEach((entry) => {
-    if (entry.fileMeta && ['sending', 'receiving', 'offered', 'incoming-offer'].includes(entry.fileMeta.status)) {
-      entry.fileMeta.status = 'failed';
-      entry.fileMeta.error = 'Connection was lost before this finished.';
-      renderMessageEntry(entry);
+  // Any file transfer with/via this specific peer has no way to recover
+  // once THEIR connection is gone — surface that clearly instead of
+  // leaving a progress bar or an accept/decline prompt frozen forever with
+  // no explanation. Transfers with any other still-connected peer are
+  // unaffected.
+  failTransfersForPeer(id, 'Connection was lost before this finished.');
+
+  // If they disconnected mid-stroke on the whiteboard, their in-progress
+  // line would otherwise sit there forever (never finalized, never
+  // cleared) — clean it up locally, which also syncs the removal to
+  // everyone else via the normal pad update pipeline. wbLive only exists
+  // once the whiteboard section below has run, which it always has by the
+  // time any real connection could actually tear down.
+  if (typeof wbLive !== 'undefined' && wbLive.has(id)) {
+    padDoc.transact(() => { wbLive.delete(id); }, 'local');
+  }
+
+  // Whatever they were doing in a group audio call has no way to continue
+  // once their connection is gone — clean up their slot instead of leaving
+  // a stale "ringing"/"in" entry and a dangling audio element behind.
+  if (typeof groupCallState !== 'undefined' && groupCallState !== 'idle' && groupCallParticipants.has(id)) {
+    const wasIn = groupCallParticipants.get(id) === 'in';
+    groupCallParticipants.delete(id);
+    groupCallTracksAdded.delete(id);
+    teardownGroupCallAudioWith(id);
+    if (wasIn) addSystemMessage(`${entry.name} left the call.`);
+    if (groupCallState === 'ringing-in' && id === groupCallInviterId) {
+      hideGroupCallInviteUI();
+      resetGroupCallState();
+    } else {
+      updateGroupCallBarUI();
+      maybeAutoLeaveIfAlone();
     }
-  });
+  }
 
-  // Any in-progress call is inherently over once the underlying connection
+  syncPrimaryMirror();
+  updateGlobalOnlineState();
+
+  // Any in-progress call is inherently over once its underlying connection
   // is gone (peer left, a reconnect is rebuilding it, room ended, etc).
-  // Without this, a call's "active"/"busy" flags could survive a teardown
-  // and linger into the next connection — blocking new calls, or leaving
-  // stale video/audio UI showing — for whoever connects next.
+  // This block only ever does anything meaningful if a call was actually
+  // active — which, since calls are 1:1-only, can only be true if `id` was
+  // the sole other person in the room. Running it unconditionally is a
+  // harmless no-op otherwise, and avoids a whole separate "was this the
+  // call peer" branch.
   if (screenStream) { screenStream.getTracks().forEach((t) => t.stop()); screenStream = null; }
   screenAudioSender = null;
   sharingScreen = false;
   cameraStoppedForScreenShare = false;
   if (toggleCamBtn) toggleCamBtn.disabled = false;
   remoteSharingScreen = false;
+  updateAnnotationAvailability();
   inCall = false;
   isAudioOnlyCall = false;
   callPhase = 'idle';
@@ -1377,27 +1705,48 @@ function teardownPeerConnection() {
   hideVideoArea();
   localVideo.srcObject = null;
   remoteVideo.srcObject = null;
+  stopLocalMedia();
+  if (remoteScreenAudioEl) { try { remoteScreenAudioEl.srcObject = null; } catch {} }
+  updateRoster();
+}
+
+function teardownAllPeerConnections() {
+  for (const id of [...peers.keys()]) {
+    teardownPeerConnection(id);
+    peers.delete(id);
+  }
+  syncPrimaryMirror();
+  updateGlobalOnlineState();
+  updateRoster();
 }
 
 // ---------------------------------------------------------------
 // Data channel: E2E key exchange + encrypted chat
 // ---------------------------------------------------------------
-function attachDataChannel(channel) {
-  dataChannel = channel;
-  dataChannel.binaryType = 'arraybuffer'; // file chunks arrive as raw binary, not Blob/text
+function attachDataChannel(id, channel) {
+  const entry = peers.get(id);
+  if (!entry) return;
+  entry.dataChannel = channel;
+  channel.binaryType = 'arraybuffer'; // file chunks arrive as raw binary, not Blob/text
 
-  dataChannel.onopen = async () => {
+  channel.onopen = async () => {
     await ensureKeyPair();
     const rawPub = await crypto.subtle.exportKey('raw', myKeyPair.publicKey);
-    dataChannel.send(JSON.stringify({ kind: 'key', key: bufToBase64(rawPub), name: myName, firefox: isFirefoxBased() }));
-    peerKeySent = true;
+    channel.send(JSON.stringify({ kind: 'key', key: bufToBase64(rawPub), name: myName, firefox: isFirefoxBased() }));
+    syncPrimaryMirror();
+    updateGlobalOnlineState();
+    updateRoster();
   };
 
-  dataChannel.onclose = () => setOnlineStatus(false);
+  channel.onclose = () => {
+    syncPrimaryMirror();
+    updateGlobalOnlineState();
+    updateRoster();
+  };
 
-  dataChannel.onmessage = async (event) => {
+  channel.onmessage = async (event) => {
     if (event.data instanceof ArrayBuffer) {
-      await handleChunkFrame(event.data);
+      await handleChunkFrame(id, event.data);
       return;
     }
 
@@ -1405,28 +1754,31 @@ function attachDataChannel(channel) {
     try { payload = JSON.parse(event.data); } catch { return; }
 
     if (payload.kind === 'key') {
-      peerName = payload.name || 'Peer';
-      peerIsFirefox = !!payload.firefox;
-      await deriveSharedKey(payload.key);
-      setOnlineStatus(true);
-      addSystemMessage(`Connected to ${peerName}. Messages are end-to-end encrypted.`);
+      entry.name = payload.name || entry.name || 'Peer';
+      entry.isFirefox = !!payload.firefox;
+      entry.sharedKey = await deriveSharedKeyFor(payload.key);
+      syncPrimaryMirror();
+      updateGlobalOnlineState();
+      updateRoster();
+      addSystemMessage(`Connected to ${entry.name}. Messages are end-to-end encrypted.`);
+      sendPadFullSync(id);
       return;
     }
 
-    if (payload.kind === 'msg' && sharedKey) {
+    if (payload.kind === 'msg' && entry.sharedKey) {
       try {
-        const plaintext = await decryptMessage(payload.iv, payload.data);
+        const plaintext = await decryptMessage(payload.iv, payload.data, entry.sharedKey);
         const obj = JSON.parse(plaintext);
-        addMessage({ id: payload.id, from: 'them', name: peerName, text: obj.text, replyTo: obj.replyTo || null });
+        addMessage({ id: payload.id, from: 'them', name: entry.name, text: obj.text, replyTo: obj.replyTo || null });
       } catch (err) {
         console.error('decrypt failed', err);
       }
       return;
     }
 
-    if (payload.kind === 'edit' && sharedKey) {
+    if (payload.kind === 'edit' && entry.sharedKey) {
       try {
-        const plaintext = await decryptMessage(payload.iv, payload.data);
+        const plaintext = await decryptMessage(payload.iv, payload.data, entry.sharedKey);
         const obj = JSON.parse(plaintext);
         applyEdit(payload.id, obj.text);
       } catch (err) {
@@ -1449,10 +1801,10 @@ function attachDataChannel(channel) {
       if (!canWriteToDisk && payload.size > NO_DISK_WRITE_RECEIVE_CAP) {
         addTransferMessage({
           id: payload.transferId, kind: payload.fileKind, name: payload.name, size: payload.size,
-          outgoing: false, replyTo: payload.replyTo || null, status: 'blocked-cap',
+          outgoing: false, fromId: id, fromName: entry.name, replyTo: payload.replyTo || null, status: 'blocked-cap',
         });
-        if (dataChannel && dataChannel.readyState === 'open') {
-          dataChannel.send(JSON.stringify({ kind: 'file-offer-response', transferId: payload.transferId, accepted: false, reason: 'device-cap' }));
+        if (entry.dataChannel && entry.dataChannel.readyState === 'open') {
+          entry.dataChannel.send(JSON.stringify({ kind: 'file-offer-response', transferId: payload.transferId, accepted: false, reason: 'device-cap' }));
         }
         return;
       }
@@ -1460,7 +1812,7 @@ function attachDataChannel(channel) {
       // anything yet, just show an accept/decline prompt like LocalSend.
       addTransferMessage({
         id: payload.transferId, kind: payload.fileKind, name: payload.name, size: payload.size,
-        outgoing: false, replyTo: payload.replyTo || null, status: 'incoming-offer',
+        outgoing: false, fromId: id, fromName: entry.name, replyTo: payload.replyTo || null, status: 'incoming-offer',
       });
       return;
     }
@@ -1470,7 +1822,7 @@ function attachDataChannel(channel) {
       if (!pending) return;
       pendingOutgoingFiles.delete(payload.transferId);
       if (payload.accepted) {
-        sendFileOverDataChannel(payload.transferId, pending.file, pending.fileKind, pending.replyTo);
+        sendFileDirectToPeer(payload.transferId, id, pending.file, pending.fileKind, pending.replyTo);
       } else {
         setTransferStatus(payload.transferId, payload.reason === 'device-cap' ? 'declined-cap' : 'declined');
       }
@@ -1481,7 +1833,7 @@ function attachDataChannel(channel) {
       // Might already have a bubble from an offer we just accepted — reuse
       // it instead of creating a duplicate.
       if (!messagesById.has(payload.transferId)) {
-        addTransferMessage({ id: payload.transferId, kind: payload.fileKind, name: payload.name, size: payload.size, outgoing: false, replyTo: payload.replyTo || null });
+        addTransferMessage({ id: payload.transferId, kind: payload.fileKind, name: payload.name, size: payload.size, outgoing: false, fromId: id, fromName: entry.name, replyTo: payload.replyTo || null });
       } else {
         setTransferStatus(payload.transferId, 'receiving');
       }
@@ -1489,6 +1841,7 @@ function attachDataChannel(channel) {
       pendingDiskWriters.delete(payload.transferId);
       incomingTransfers.set(payload.transferId, {
         meta: payload,
+        fromId: id,
         chunks: writer ? null : new Array(payload.totalChunks), // no array needed when writing straight to disk
         writer,
         writeChain: Promise.resolve(),
@@ -1526,8 +1879,42 @@ function attachDataChannel(channel) {
       return;
     }
 
+    // Calls/screen-share/annotation only ever exist with the sole
+    // call-eligible peer (see the big comment on `peers` up top) —
+    // defensively ignore these from anyone else. Shouldn't happen if both
+    // sides' UIs correctly hide call controls in a 3+ person room, but
+    // cheap insurance against a stale or misbehaving peer.
+    const isCallEligibleSender = !!(callEligiblePeer() && callEligiblePeer().id === id);
+
     if (payload.kind === 'call-signal') {
-      handleRemoteCallSignal(payload.action);
+      if (isCallEligibleSender) handleRemoteCallSignal(payload.action);
+      return;
+    }
+
+    if (payload.kind === 'group-call') {
+      // Unlike call-signal above, this is legitimately N-way — anyone in
+      // the room can invite/accept/decline/leave, not just the sole
+      // call-eligible peer.
+      handleGroupCallSignal(id, payload);
+      return;
+    }
+
+    if (payload.kind === 'annotate') {
+      if (isCallEligibleSender) handleRemoteAnnotation(payload);
+      return;
+    }
+
+    if (payload.kind === 'pad-update') {
+      handleRemotePadUpdate(payload);
+      return;
+    }
+
+    if (payload.kind === 'room-note') {
+      // A heads-up about someone ELSE's connection in the room (e.g. a
+      // relay fallback between two other people) — see
+      // announceRelayStatusToRoom(). Just a plain system message, not
+      // something that needs a reply or consent from us.
+      addSystemMessage(payload.text);
       return;
     }
   };
@@ -1538,14 +1925,15 @@ function attachDataChannel(channel) {
 // order — see the writeChain comment below) or keeps it as its own small
 // buffer for later Blob assembly, depending on how this transfer was
 // accepted.
-async function handleChunkFrame(buf) {
+async function handleChunkFrame(id, buf) {
+  const entry = peers.get(id);
   const { transferId, index, iv, cipher } = parseChunkFrame(buf);
   const transfer = incomingTransfers.get(transferId);
-  if (!transfer || !sharedKey) return;
+  if (!transfer || !entry || !entry.sharedKey) return;
   if (cancelledTransfers.has(transferId)) return; // we or the sender already cancelled this one
 
   try {
-    const plainChunk = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, sharedKey, cipher);
+    const plainChunk = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, entry.sharedKey, cipher);
     if (transfer.writer) {
       // FileSystemWritableFileStream.write() calls are queued in the order
       // they're issued, but decrypt() calls for different chunks can
@@ -1575,7 +1963,7 @@ async function ensureKeyPair() {
   );
 }
 
-async function deriveSharedKey(peerRawKeyBase64) {
+async function deriveSharedKeyFor(peerRawKeyBase64) {
   const peerKeyBytes = base64ToBuf(peerRawKeyBase64);
   const peerPublicKey = await crypto.subtle.importKey(
     'raw',
@@ -1584,7 +1972,7 @@ async function deriveSharedKey(peerRawKeyBase64) {
     false,
     []
   );
-  sharedKey = await crypto.subtle.deriveKey(
+  return crypto.subtle.deriveKey(
     { name: 'ECDH', public: peerPublicKey },
     myKeyPair.privateKey,
     { name: 'AES-GCM', length: 256 },
@@ -1593,43 +1981,115 @@ async function deriveSharedKey(peerRawKeyBase64) {
   );
 }
 
-async function encryptMessage(plaintext) {
+async function encryptMessage(plaintext, key) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encoded = new TextEncoder().encode(plaintext);
-  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, sharedKey, encoded);
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
   return { iv: bufToBase64(iv), data: bufToBase64(ciphertext) };
 }
 
-async function decryptMessage(ivBase64, dataBase64) {
+async function decryptMessage(ivBase64, dataBase64, key) {
   const iv = base64ToBuf(ivBase64);
   const ciphertext = base64ToBuf(dataBase64);
-  const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, sharedKey, ciphertext);
+  const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
   return new TextDecoder().decode(plainBuf);
 }
 
 // ---------------------------------------------------------------
-// Online/offline status
+// Online/offline status — recomputed from `peers` as a whole any time a
+// connection opens, closes, or changes state. In a group, "online" means
+// "at least one person is reachable" (enables the composer); calls have
+// their own, stricter, 1:1-only gate — see updateTopButtonsDisabled().
 // ---------------------------------------------------------------
-function setOnlineStatus(online) {
-  statusDot.classList.toggle('online', online);
-  statusDot.classList.toggle('offline', !online);
-  statusText.textContent = online ? `Online with ${peerName}` : 'Offline — waiting for peer';
-  messageInput.disabled = !online;
-  sendBtn.disabled = !online;
-  attachBtn.disabled = !online;
-  voiceBtn.disabled = !online;
-  isOnline = online;
+function updateGlobalOnlineState() {
+  const anyReady = connectedPeers().length > 0;
+  statusDot.classList.toggle('online', anyReady);
+  statusDot.classList.toggle('offline', !anyReady);
+  messageInput.disabled = !anyReady;
+  sendBtn.disabled = !anyReady;
+  attachBtn.disabled = !anyReady;
+  voiceBtn.disabled = !anyReady;
+  isOnline = anyReady;
+  updateRoster();
   updateTopButtonsDisabled();
-  if (online) {
+  if (anyReady) {
     updateConnectionMethod();
     startConnectionMethodPolling();
   } else {
-    endCall();
     if (mediaRecorder && mediaRecorder.state !== 'inactive') cancelRecording();
     stopConnectionMethodPolling();
     setConnectionMethod(null);
   }
+  // A call can only ever exist with the sole call-eligible peer — if
+  // that specific connection isn't there/open anymore, the call is over.
+  // endCall() is a safe no-op when nothing was active (see its own
+  // wasActive guard around notifying the peer).
+  const entry = callEligiblePeer();
+  const callPeerConnected = !!(entry && entry.dataChannel && entry.dataChannel.readyState === 'open');
+  if (!callPeerConnected) endCall();
 }
+
+// ---------------------------------------------------------------
+// Roster: who else is currently in the room, and their connection state.
+// Kept intentionally simple — a name list with a status dot each — rather
+// than a full presence UI, since the room only ever holds a handful of
+// people (see MAX_ROOM_SIZE).
+// ---------------------------------------------------------------
+function updateRoster() {
+  const all = peerList();
+  const connected = connectedPeers();
+  if (connected.length === 0) {
+    statusText.textContent = 'Offline — waiting for peer';
+  } else if (connected.length === 1) {
+    statusText.textContent = `Online with ${connected[0].name}`;
+  } else {
+    // Count the room, not just "everyone but me" — seeing "2 people" while
+    // sitting in a 3-person room (self + 2 others) reads as a mismatch/bug
+    // even though it was technically counting correctly.
+    statusText.textContent = `Online — ${connected.length + 1} people in this room`;
+  }
+  if (rosterToggleBtn) rosterToggleBtn.classList.toggle('hidden', all.length === 0);
+  // Count the room, not just "everyone but me" — showing "1" next to the
+  // people icon while you're one of two people in the room reads as a
+  // miscount even though it was technically counting correctly.
+  if (rosterCountEl) rosterCountEl.textContent = String(all.length === 0 ? 0 : all.length + 1);
+  renderRosterList(all);
+}
+
+function peerStatusLabel(entry) {
+  if (!entry.pc) return 'connecting…';
+  if (entry.dataChannel && entry.dataChannel.readyState === 'open') return 'connected';
+  if (entry.pc.connectionState === 'disconnected') return 'reconnecting…';
+  if (['failed', 'closed'].includes(entry.pc.connectionState)) return 'disconnected';
+  return 'connecting…';
+}
+
+function renderRosterList(all) {
+  if (!rosterListEl) return;
+  if (all.length === 0) {
+    rosterListEl.innerHTML = '<div class="roster-empty">Nobody else has joined yet.</div>';
+    return;
+  }
+  rosterListEl.innerHTML = all.map((entry) => `
+    <div class="roster-row">
+      <span class="roster-dot ${entry.dataChannel && entry.dataChannel.readyState === 'open' ? 'online' : 'offline'}"></span>
+      <span class="roster-name">${escapeHtml(entry.name)}</span>
+      <span class="roster-state">${escapeHtml(peerStatusLabel(entry))}</span>
+    </div>
+  `).join('');
+}
+
+if (rosterToggleBtn) {
+  rosterToggleBtn.onclick = (e) => {
+    e.stopPropagation();
+    if (rosterPanel) rosterPanel.classList.toggle('hidden');
+  };
+}
+document.addEventListener('click', (e) => {
+  if (!rosterPanel || rosterPanel.classList.contains('hidden')) return;
+  if (e.target.closest('#roster-panel') || e.target.closest('#roster-toggle-btn')) return;
+  rosterPanel.classList.add('hidden');
+});
 
 // ---------------------------------------------------------------
 // Connection method indicator: shows whether the active connection
@@ -1646,55 +2106,108 @@ function setConnectionMethod(mode) {
   if (!connectionMethodEl) return;
   if (!mode) {
     connectionMethodEl.classList.add('hidden');
-    connectionMethodEl.classList.remove('via-direct', 'via-relay', 'via-lan');
+    connectionMethodEl.classList.remove('via-direct', 'via-relay', 'via-lan', 'via-mesh');
     connectionMethodEl.title = '';
     closeConnectionMethodExplainer();
     return;
   }
   connectionMethodEl.classList.remove('hidden');
-  if (mode === 'relay') {
+  if (mode === 'mesh') {
+    connectionMethodEl.classList.add('via-mesh');
+    connectionMethodEl.classList.remove('via-direct', 'via-relay', 'via-lan');
+    setIcon(connectionMethodIconEl, 'network');
+    connectionMethodLabelEl.textContent = 'Mesh P2P';
+    connectionMethodEl.title = "More than one other person is here, so everyone is connected directly to everyone else (mesh) — every individual connection is local or direct peer-to-peer, no relay server involved for anyone.";
+  } else if (mode === 'mesh-relay') {
     connectionMethodEl.classList.add('via-relay');
-    connectionMethodEl.classList.remove('via-direct', 'via-lan');
+    connectionMethodEl.classList.remove('via-direct', 'via-lan', 'via-mesh');
+    setIcon(connectionMethodIconEl, 'server');
+    connectionMethodLabelEl.textContent = 'Backup relay';
+    connectionMethodEl.title = "More than one other person is here (mesh) — at least one of those connections couldn't establish a direct path and is using the backup relay server instead. Still fully end-to-end encrypted either way.";
+  } else if (mode === 'relay') {
+    connectionMethodEl.classList.add('via-relay');
+    connectionMethodEl.classList.remove('via-direct', 'via-lan', 'via-mesh');
     setIcon(connectionMethodIconEl, 'server');
     connectionMethodLabelEl.textContent = 'Backup relay';
     connectionMethodEl.title = "Connected via the backup relay server — a direct connection couldn't be established (usually a strict network/NAT on one side), so traffic is being relayed instead. Still fully end-to-end encrypted.";
   } else if (mode === 'lan') {
     connectionMethodEl.classList.add('via-lan');
-    connectionMethodEl.classList.remove('via-direct', 'via-relay');
+    connectionMethodEl.classList.remove('via-direct', 'via-relay', 'via-mesh');
     setIcon(connectionMethodIconEl, 'home');
     connectionMethodLabelEl.textContent = 'Local network';
     connectionMethodEl.title = "Connected directly over your local network — you and the other person are on the same Wi-Fi/LAN, so no internet connection is used for chat, calls, or files.";
   } else {
     connectionMethodEl.classList.add('via-direct');
-    connectionMethodEl.classList.remove('via-relay', 'via-lan');
+    connectionMethodEl.classList.remove('via-relay', 'via-lan', 'via-mesh');
     setIcon(connectionMethodIconEl, 'zap');
     connectionMethodLabelEl.textContent = 'Direct';
     connectionMethodEl.title = 'Connected directly, peer-to-peer over the internet — no relay server involved.';
   }
 }
 
-async function updateConnectionMethod() {
-  if (!pc) { setConnectionMethod(null); return; }
-  try {
-    const stats = await pc.getStats();
-    let pair = null;
+// Finds whichever candidate pair ICE actually settled on for a connection,
+// and looks up the local/remote candidate reports it points to. Shared by
+// computeConnectionMode() (full LAN/Direct/Relay classification, for the
+// 1:1 mirror) and isConnectionRelayed() (the cheaper relay-only check used
+// across the whole mesh once there's more than one connection) so both
+// agree on what "the connection's path" even means.
+async function getSelectedCandidatePair(conn) {
+  const stats = await conn.getStats();
+  let pair = null;
+  stats.forEach((report) => {
+    if (report.type === 'transport' && report.selectedCandidatePairId) {
+      pair = stats.get(report.selectedCandidatePairId) || pair;
+    }
+  });
+  if (!pair) {
     stats.forEach((report) => {
-      if (report.type === 'transport' && report.selectedCandidatePairId) {
-        pair = stats.get(report.selectedCandidatePairId) || pair;
+      if (report.type === 'candidate-pair' && (report.selected || report.state === 'succeeded')) {
+        pair = report;
       }
     });
-    if (!pair) {
-      stats.forEach((report) => {
-        if (report.type === 'candidate-pair' && (report.selected || report.state === 'succeeded')) {
-          pair = report;
-        }
-      });
-    }
-    if (!pair) { setConnectionMethod(null); return; }
-    const local = stats.get(pair.localCandidateId);
-    const remote = stats.get(pair.remoteCandidateId);
+  }
+  if (!pair) return null;
+  return { pair, local: stats.get(pair.localCandidateId), remote: stats.get(pair.remoteCandidateId) };
+}
+
+// Cheap relay check for one connection — used across the whole mesh (see
+// anyMeshConnectionRelayed()) where we only need a yes/no, not the full
+// LAN-vs-Direct distinction.
+async function isConnectionRelayed(conn) {
+  if (!conn) return false;
+  try {
+    const found = await getSelectedCandidatePair(conn);
+    if (!found) return false;
+    const { local, remote } = found;
+    return !!((local && local.candidateType === 'relay') || (remote && remote.candidateType === 'relay'));
+  } catch {
+    return false;
+  }
+}
+
+// Across every currently-connected peer, is at least one of them falling
+// back to the backup relay server? That's the one thing worth surfacing at
+// a glance for a 3+ person mesh — see updateConnectionMethod() — since it
+// means at least one person's traffic isn't purely peer-to-peer, even if
+// everyone else's is.
+async function anyMeshConnectionRelayed() {
+  const results = await Promise.all(connectedPeers().map((entry) => isConnectionRelayed(entry.pc)));
+  return results.some(Boolean);
+}
+
+// Decision logic behind the LAN/Direct/Relay classification — only ever
+// called for the mirror (the sole other peer, 1:1 rooms); see
+// updateConnectionMethod() for why 3+ person rooms show "Mesh P2P"/"Backup
+// relay" instead of trying to run this per connection. `rttHistory` is the
+// small rolling-window array (`rttHistoryMs`) the caller owns.
+async function computeConnectionMode(conn, rttHistory, debugTag) {
+  if (!conn) return null;
+  try {
+    const found = await getSelectedCandidatePair(conn);
+    if (!found) return null;
+    const { local, remote } = found;
     const isRelay = (local && local.candidateType === 'relay') || (remote && remote.candidateType === 'relay');
-    if (isRelay) { setConnectionMethod('relay'); return; }
+    if (isRelay) return 'relay';
 
     // candidateType alone isn't a reliable LAN signal — verified wrong twice
     // now. It was first assumed "host on both ends" (wrong: mDNS/privacy
@@ -1713,7 +2226,7 @@ async function updateConnectionMethod() {
     // routed over the internet — even a direct, unrelayed P2P path — is
     // reliably much higher. This doesn't depend on interpreting
     // browser-specific ICE metadata at all.
-    const rttSeconds = typeof pair.currentRoundTripTime === 'number' ? pair.currentRoundTripTime : null;
+    const rttSeconds = typeof found.pair.currentRoundTripTime === 'number' ? found.pair.currentRoundTripTime : null;
     const LAN_RTT_THRESHOLD_MS = 20; // comfortably above real LAN, comfortably below real internet hops
     let decided;
     let bestRttMs = null;
@@ -1728,9 +2241,9 @@ async function updateConnectionMethod() {
       // over the last few polls filters out the spikes while still
       // reacting correctly to an actual path change once enough samples
       // (covering ~24s) confirm it.
-      rttHistoryMs.push(rttSeconds * 1000);
-      if (rttHistoryMs.length > RTT_HISTORY_SIZE) rttHistoryMs.shift();
-      bestRttMs = Math.min(...rttHistoryMs);
+      rttHistory.push(rttSeconds * 1000);
+      if (rttHistory.length > RTT_HISTORY_SIZE) rttHistory.shift();
+      bestRttMs = Math.min(...rttHistory);
       decided = bestRttMs <= LAN_RTT_THRESHOLD_MS ? 'lan' : 'direct';
     } else {
       // RTT isn't populated yet (can take a beat after connecting) — fall
@@ -1738,20 +2251,41 @@ async function updateConnectionMethod() {
       // nothing; the next 8s poll will very likely have a real RTT.
       decided = (local && remote && local.candidateType !== 'srflx' && remote.candidateType !== 'srflx') ? 'lan' : 'direct';
     }
-    setConnectionMethod(decided);
 
     if (DEBUG_CONN_STATS && local && remote) {
       const describe = (c) => `type=${c.candidateType} proto=${c.protocol || '?'} addr=${c.address || '(hidden)'} port=${c.port ?? '?'}`;
       const rttMs = rttSeconds !== null ? Math.round(rttSeconds * 1000) + 'ms' : 'n/a';
       const bestMs = bestRttMs !== null ? Math.round(bestRttMs) + 'ms' : 'n/a';
-      if (!debugConnLogged) {
-        debugConnLogged = true;
-        addSystemMessage(`[debugconn] decided "${decided}" — rtt=${rttMs} best=${bestMs} — local: ${describe(local)} | remote: ${describe(remote)}`);
-      }
-      console.log(`[debugconn] decided "${decided}" rtt=${rttMs} best=${bestMs}`, { pair, local, remote, rttSeconds, rttHistoryMs });
+      console.log(`[debugconn]${debugTag ? ' ' + debugTag : ''} decided "${decided}" rtt=${rttMs} best=${bestMs}`, { pair: found.pair, local, remote, rttSeconds, rttHistory });
     }
+    return decided;
   } catch {
     // getStats() failing isn't worth surfacing — this indicator is a nice-to-have.
+    return null;
+  }
+}
+
+// Full LAN/Direct/Relay classification only ever describes ONE connection,
+// so it only makes sense while there's exactly one other person in the
+// room (the mirror). The moment a 3rd person joins there's no single "the"
+// connection left to describe that way — you might be on the same LAN as
+// one person and direct-over-internet with another at the same time — but
+// whether the backup relay is involved ANYWHERE in the mesh is still worth
+// a single yes/no glance: if even one connection needs it, that's the more
+// important thing to surface than "everything else is fine." So: Mesh P2P
+// when every connection is LAN or direct, Backup relay if any single one
+// of them had to fall back. See setConnectionMethod() for how these render.
+async function updateConnectionMethod() {
+  if (peers.size > 1) {
+    const relayed = await anyMeshConnectionRelayed();
+    setConnectionMethod(relayed ? 'mesh-relay' : 'mesh');
+    return;
+  }
+  const mode = await computeConnectionMode(pc, rttHistoryMs, DEBUG_CONN_STATS && !debugConnLogged ? '[topbar]' : null);
+  setConnectionMethod(mode);
+  if (DEBUG_CONN_STATS && mode && !debugConnLogged) {
+    debugConnLogged = true;
+    addSystemMessage(`[debugconn] topbar decided "${mode}"`);
   }
 }
 
@@ -1817,13 +2351,12 @@ function stopConnectionMethodPolling() {
 // without saying anything.
 // ---------------------------------------------------------------
 const P2P_ONLY_TIMEOUT_MS = 4000;
-let p2pOnlyTimeoutTimer = null;
 
 // Mutual consent state for the relay hand-off: neither side actually
-// switches over until BOTH have clicked "Proceed with backup relay" — see
-// requestProceedWithRelay()/handleSignal() below.
-let localProceedConsent = false;
-let remoteProceedConsent = false;
+// switches over until BOTH have clicked "Proceed with backup relay". This
+// lives per-peer on each entry (p2pOnlyTimer/localProceedConsent/
+// remoteProceedConsent — see makePeerEntry()) since it's genuinely a
+// per-connection concern; see requestProceedWithRelay()/handleSignal() below.
 
 // Debug helper: add ?forcerelay to the URL (on either side — one is
 // enough) to test the relay banner/badge/proceed flow on demand, without
@@ -1845,42 +2378,90 @@ let debugConnLogged = false; // reset per connection — see setupPeerConnection
 let rttHistoryMs = []; // rolling recent RTT samples for the LAN/direct badge — see updateConnectionMethod()
 const RTT_HISTORY_SIZE = 3;
 
-function startP2pOnlyTimeout() {
-  clearP2pOnlyTimeout();
+// The timeout/consent state below is genuinely per-peer (a route that
+// needs a relay between me and Alice says nothing about me and Bob — see
+// the fields on makePeerEntry()), but the banner itself is a single shared
+// piece of UI, so only one peer's situation can be displayed at a time.
+// `p2pBannerPeerId` tracks whose situation that currently is; it's cleared
+// whenever the banner is hidden.
+let p2pBannerPeerId = null;
+
+function startP2pOnlyTimeout(id) {
+  clearP2pOnlyTimeout(id);
   if (!hasTurnConfigured()) return; // nothing to fall back to — don't bother
+  const entry = peers.get(id);
+  if (!entry) return;
   const timeoutMs = FORCE_RELAY_TEST ? 2000 : P2P_ONLY_TIMEOUT_MS;
-  p2pOnlyTimeoutTimer = setTimeout(() => {
-    p2pOnlyTimeoutTimer = null;
-    if (!pc || pc.connectionState === 'connected') return;
-    showP2pFailureNotice();
-    sendSignal({ p2pTimeout: true });
+  entry.p2pOnlyTimer = setTimeout(() => {
+    entry.p2pOnlyTimer = null;
+    if (!entry.pc || entry.pc.connectionState === 'connected') return;
+    showP2pFailureNotice(id);
+    sendSignal(id, { p2pTimeout: true });
   }, timeoutMs);
 }
 
-function clearP2pOnlyTimeout() {
-  if (p2pOnlyTimeoutTimer) { clearTimeout(p2pOnlyTimeoutTimer); p2pOnlyTimeoutTimer = null; }
+function clearP2pOnlyTimeout(id) {
+  const entry = peers.get(id);
+  if (entry && entry.p2pOnlyTimer) { clearTimeout(entry.p2pOnlyTimer); entry.p2pOnlyTimer = null; }
 }
 
-function showP2pFailureNotice() {
+function showP2pFailureNotice(id) {
+  announceRelayStatusToRoom(id, true);
   if (!p2pFallbackBanner) return;
+  p2pBannerPeerId = id;
   p2pFallbackBanner.classList.remove('hidden');
 }
 
-function hideP2pFailureNotice() {
+// In a mesh room, only the two people whose direct connection is actually
+// struggling see the real proceed/consent banner and can act on it — a
+// third person clicking "proceed" for a connection that isn't theirs
+// wouldn't do anything. Everyone else in the room still gets a plain
+// heads-up as a system message instead, so nobody's left wondering why
+// things felt slower for a moment. Only fires in 3+ person rooms — the
+// banner itself is plenty of warning in a 1:1 room. Exactly one side of
+// each pair reports (the deterministic offerer — see isOffererFor()) so
+// the rest of the room doesn't get the same note twice.
+function announceRelayStatusToRoom(id, needsRelay) {
+  if (peers.size <= 1) return;
+  if (!isOffererFor(id)) return;
+  const entry = peers.get(id);
+  if (!entry || entry.relayNoticeSent === needsRelay) return; // nothing changed
+  entry.relayNoticeSent = needsRelay;
+  const text = needsRelay
+    ? `${myName} and ${entry.name}'s direct connection is having trouble — they may need to use the backup relay server.`
+    : `${myName} and ${entry.name} are connected now.`;
+  const msg = JSON.stringify({ kind: 'room-note', text });
+  for (const other of connectedPeers()) {
+    if (other.id === id) continue; // they're one of the two affected — they already see the real banner
+    try { other.dataChannel.send(msg); } catch {}
+  }
+}
+
+function hideP2pFailureNotice(id) {
+  // If this call is about a peer that isn't the one the banner is
+  // currently showing, leave the banner alone — e.g. a second peer's
+  // connection recovering shouldn't dismiss a banner that's actually about
+  // a still-struggling first peer.
+  if (id && p2pBannerPeerId && id !== p2pBannerPeerId) return;
   if (!p2pFallbackBanner) return;
   p2pFallbackBanner.classList.add('hidden');
   if (p2pFallbackDetail) p2pFallbackDetail.classList.add('hidden');
   if (p2pFallbackWhyBtn) setIcon(p2pFallbackWhyBtn.querySelector('[data-icon]') || p2pFallbackWhyBtn, 'chevronDown');
-  resetP2pProceedConsent();
+  resetP2pProceedConsent(p2pBannerPeerId);
+  p2pBannerPeerId = null;
 }
 
 // Restores the banner's proceed button/hint to their default state and
-// clears both sides' consent flags — called whenever the banner is hidden
-// (connected, torn down, or a fresh attempt starting) so stale consent from
-// a previous failed attempt never carries over into the next one.
-function resetP2pProceedConsent() {
-  localProceedConsent = false;
-  remoteProceedConsent = false;
+// clears both sides' consent flags for this peer — called whenever the
+// banner is hidden (connected, torn down, or a fresh attempt starting) so
+// stale consent from a previous failed attempt never carries over into the
+// next one.
+function resetP2pProceedConsent(id) {
+  const entry = id && peers.get(id);
+  if (entry) {
+    entry.localProceedConsent = false;
+    entry.remoteProceedConsent = false;
+  }
   if (p2pFallbackProceedBtn) {
     p2pFallbackProceedBtn.disabled = false;
     p2pFallbackProceedBtn.textContent = P2P_FALLBACK_PROCEED_LABEL;
@@ -1900,45 +2481,52 @@ if (p2pFallbackProceedBtn) {
   p2pFallbackProceedBtn.onclick = () => requestProceedWithRelay();
 }
 
-// Called when THIS side clicks "Proceed with backup relay". Doesn't switch
-// over by itself — it registers this side's consent, tells the peer, and
-// only actually upgrades once both sides have agreed. That way one person
+// Called when THIS side clicks "Proceed with backup relay" — always about
+// whichever peer the banner is currently showing. Doesn't switch over by
+// itself — it registers this side's consent, tells that peer, and only
+// actually upgrades once both sides have agreed. That way one person
 // clicking can't silently drag the other onto the relay without them
 // having a chance to say yes too.
 function requestProceedWithRelay() {
-  if (localProceedConsent || !pc) return;
-  localProceedConsent = true;
-  sendSignal({ p2pProceedRequest: true });
-  if (remoteProceedConsent) {
+  const id = p2pBannerPeerId;
+  const entry = id && peers.get(id);
+  if (!entry || entry.localProceedConsent || !entry.pc) return;
+  entry.localProceedConsent = true;
+  sendSignal(id, { p2pProceedRequest: true });
+  if (entry.remoteProceedConsent) {
     // Peer already clicked first and was waiting on us — both have now
     // agreed, so upgrade immediately instead of waiting on anything else.
-    performRelayUpgrade();
+    performRelayUpgrade(id);
   } else {
     if (p2pFallbackProceedBtn) {
       p2pFallbackProceedBtn.disabled = true;
-      p2pFallbackProceedBtn.textContent = `Waiting for ${peerName || 'them'} to agree…`;
+      p2pFallbackProceedBtn.textContent = `Waiting for ${entry.name || 'them'} to agree…`;
     }
     if (p2pFallbackPeerReadyHint) p2pFallbackPeerReadyHint.classList.add('hidden');
   }
 }
 
 // Called when the PEER's proceed click arrives over the signaling channel.
-function onPeerProceedRequest() {
-  remoteProceedConsent = true;
-  if (localProceedConsent) {
+function onPeerProceedRequest(fromId) {
+  const entry = peers.get(fromId);
+  if (!entry) return;
+  entry.remoteProceedConsent = true;
+  if (entry.localProceedConsent) {
     // We'd already clicked and were waiting on them — both agreed now.
-    performRelayUpgrade();
-  } else if (p2pFallbackPeerReadyHint) {
-    p2pFallbackPeerReadyHint.textContent = `${peerName || 'They'} already agreed to use the backup relay — click Proceed to confirm.`;
+    performRelayUpgrade(fromId);
+  } else if (p2pBannerPeerId === fromId && p2pFallbackPeerReadyHint) {
+    p2pFallbackPeerReadyHint.textContent = `${entry.name || 'They'} already agreed to use the backup relay — click Proceed to confirm.`;
     p2pFallbackPeerReadyHint.classList.remove('hidden');
   }
 }
 
 // The actual upgrade: allows the backup relay server and restarts ICE so
-// it gets used. Only ever called once both sides have consented.
-function performRelayUpgrade() {
-  hideP2pFailureNotice();
-  if (!pc) return;
+// it gets used, for one specific peer connection. Only ever called once
+// both sides have consented.
+function performRelayUpgrade(id) {
+  hideP2pFailureNotice(id);
+  const entry = peers.get(id);
+  if (!entry || !entry.pc) return;
   try {
     const config = { iceServers: ICE_SERVERS };
     // Keep forcing relay-only through the upgrade too, when testing — on
@@ -1946,17 +2534,42 @@ function performRelayUpgrade() {
     // TURN is added back in, defeating the point of the test. Only if TURN
     // is actually configured, though — see setupPeerConnection note.
     if (FORCE_RELAY_TEST && hasTurnConfigured()) config.iceTransportPolicy = 'relay';
-    pc.setConfiguration(config);
-    pc.restartIce();
+    entry.pc.setConfiguration(config);
+    entry.pc.restartIce();
   } catch (err) {
     console.error('Could not upgrade to the backup relay server', err);
   }
 }
 
+// Calls/screen-share/annotation are 1:1-only (see the big comment on
+// `peers` near the top of the file) — the buttons stay visible so it's
+// clear the feature exists, but disable with an explanatory tooltip the
+// moment a 3rd person joins, rather than silently doing nothing on click.
 function updateTopButtonsDisabled() {
   const busy = callPhase !== 'idle';
-  audioCallBtn.disabled = !isOnline || busy;
-  videoCallBtn.disabled = !isOnline || busy;
+  const groupBusy = groupCallState !== 'idle';
+  const entry = callEligiblePeer();
+  const oneOnOneCallsAvailable = !!(entry && entry.dataChannel && entry.dataChannel.readyState === 'open');
+  const inMesh = peers.size > 1;
+  const meshAudioAvailable = connectedPeers().length > 0;
+
+  // Video (and screen-share/annotation) stay 1:1-only. Audio now works
+  // across the whole mesh — see the group-call section below — so it only
+  // needs SOME connected peer, not exactly one.
+  videoCallBtn.disabled = !oneOnOneCallsAvailable || busy || groupBusy || inMesh;
+  audioCallBtn.disabled = busy || groupBusy || (inMesh ? !meshAudioAvailable : !oneOnOneCallsAvailable);
+
+  if (inMesh) {
+    videoCallBtn.title = 'Video calls are 1:1 only — not available with more than one other person in the room';
+    audioCallBtn.title = groupBusy ? 'Already in a call' : 'Start an audio call with everyone currently in the room';
+  } else {
+    audioCallBtn.title = groupBusy ? 'Already in a call' : 'Audio call';
+    videoCallBtn.title = busy ? 'Already in a call' : 'Video call';
+  }
+}
+
+function updateCallAvailability() {
+  updateTopButtonsDisabled();
 }
 
 // ---------------------------------------------------------------
@@ -2065,7 +2678,7 @@ function renderMessageEntry(entry) {
 
   if (entry.deleted) {
     html += entry.autoDeleted
-      ? `<span class="deleted-text"><span class="icon icon-inline" data-icon="alertTriangle"></span> Removed automatically to save memory — ask ${entry.from === 'me' ? 'to resend' : escapeHtml(peerName) + ' to resend'} if you need it</span>`
+      ? `<span class="deleted-text"><span class="icon icon-inline" data-icon="alertTriangle"></span> Removed automatically to save memory — ask ${entry.from === 'me' ? 'to resend' : escapeHtml(entry.name) + ' to resend'} if you need it</span>`
       : `<span class="deleted-text"><span class="icon icon-inline" data-icon="ban"></span> ${entry.from === 'me' ? 'You deleted this message' : 'This message was deleted'}</span>`;
     html += metaLineHtml(entry, timeLabel);
   } else if (entry.kind === 'text') {
@@ -2083,7 +2696,7 @@ function renderMessageEntry(entry) {
             <span class="file-size">${formatBytes(fm.size)} · large file</span>
           </div>
         </div>
-        <div class="file-offer-status">Waiting for ${escapeHtml(peerName)} to accept…</div>
+        <div class="file-offer-status">Waiting for ${escapeHtml(entry.toName || 'them')} to accept…</div>
         <div class="file-offer-actions">
           <button type="button" class="secondary-btn file-cancel-btn" data-transfer-id="${entry.id}">Cancel</button>
         </div>
@@ -2103,15 +2716,15 @@ function renderMessageEntry(entry) {
         </div>
       `;
     } else if (fm.status === 'declined') {
-      html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="ban"></span> ${entry.from === 'me' ? `${escapeHtml(peerName)} declined this file.` : 'You declined this file.'}</span>`;
+      html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="ban"></span> ${entry.from === 'me' ? `${escapeHtml(entry.toName || 'They')} declined this file.` : 'You declined this file.'}</span>`;
     } else if (fm.status === 'declined-cap') {
-      html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="alertTriangle"></span> ${escapeHtml(peerName)}'s device can't receive this file — ask them to receive it from a desktop Chrome or Edge browser instead.</span>`;
+      html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="alertTriangle"></span> ${escapeHtml(entry.toName || 'Their')}'s device can't receive this file — ask them to receive it from a desktop Chrome or Edge browser instead.</span>`;
     } else if (fm.status === 'blocked-cap') {
       html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="alertTriangle"></span> This file is too large for this device to receive (over ${formatBytes(NO_DISK_WRITE_RECEIVE_CAP)}). Open this chat in desktop Chrome or Edge to receive it there instead.</span>`;
     } else if (fm.status === 'expired') {
-      html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="alertTriangle"></span> ${entry.from === 'me' ? "No longer available after reload — you'll need to resend it." : `No longer available after reload — ask ${escapeHtml(peerName)} to resend it.`}</span>`;
+      html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="alertTriangle"></span> ${entry.from === 'me' ? "No longer available after reload — you'll need to resend it." : `No longer available after reload — ask ${escapeHtml(entry.name)} to resend it.`}</span>`;
     } else if (fm.status === 'cancelled') {
-      html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="ban"></span> ${fm.cancelledByMe ? 'You cancelled this file.' : `${escapeHtml(peerName)} cancelled this file.`}</span>`;
+      html += `<span class="deleted-text"><span class="icon icon-inline" data-icon="ban"></span> ${fm.cancelledByMe ? 'You cancelled this file.' : `${escapeHtml(entry.from === 'me' ? (entry.toName || 'They') : entry.name)} cancelled this file.`}</span>`;
     } else if (fm.status === 'failed') {
       html += `
         <div class="file-row">
@@ -2233,17 +2846,43 @@ messageInput.addEventListener('keydown', (e) => {
 });
 sendBtn.onclick = sendChatMessage;
 
+// Broadcasts an already-JSON-serializable control message to every
+// currently connected peer's data channel (used for things like message
+// deletion that don't need per-peer encryption beyond the DTLS transport
+// itself — see the note on the annotation/pad messages above).
+function broadcastRaw(obj) {
+  const json = JSON.stringify(obj);
+  for (const entry of connectedPeers()) {
+    try { entry.dataChannel.send(json); } catch {}
+  }
+}
+
+// Encrypts `plaintext` separately for each connected peer — every pairwise
+// connection has its own independently-derived AES-GCM key, so there's no
+// single "the" ciphertext that works for everyone — and sends the given
+// message kind to each of them.
+async function broadcastEncrypted(kind, extra, plaintext) {
+  for (const entry of connectedPeers()) {
+    if (!entry.sharedKey) continue;
+    try {
+      const enc = await encryptMessage(plaintext, entry.sharedKey);
+      entry.dataChannel.send(JSON.stringify({ kind, iv: enc.iv, data: enc.data, ...extra }));
+    } catch (err) {
+      console.error(`failed to send '${kind}' to ${entry.name}`, err);
+    }
+  }
+}
+
 async function sendChatMessage() {
   const text = messageInput.value.trim();
-  if (!text || !dataChannel || dataChannel.readyState !== 'open' || !sharedKey) return;
+  if (!text || connectedPeers().length === 0) return;
 
   if (editContext) {
     const id = editContext.id;
     const entry = messagesById.get(id);
     messageInput.value = '';
     if (!entry || entry.deleted) { setComposerContext(null); return; }
-    const enc = await encryptMessage(JSON.stringify({ text, replyTo: entry.replyTo || null }));
-    dataChannel.send(JSON.stringify({ kind: 'edit', id, iv: enc.iv, data: enc.data }));
+    await broadcastEncrypted('edit', { id }, JSON.stringify({ text, replyTo: entry.replyTo || null }));
     applyEdit(id, text);
     setComposerContext(null);
     return;
@@ -2251,8 +2890,7 @@ async function sendChatMessage() {
 
   const id = genMsgId();
   const replyTo = replyContext ? { id: replyContext.id, name: replyContext.name, snippet: replyContext.snippet } : null;
-  const enc = await encryptMessage(JSON.stringify({ text, replyTo }));
-  dataChannel.send(JSON.stringify({ kind: 'msg', id, iv: enc.iv, data: enc.data }));
+  await broadcastEncrypted('msg', { id }, JSON.stringify({ text, replyTo }));
   addMessage({ id, from: 'me', name: myName, text, replyTo });
   messageInput.value = '';
   setComposerContext(null);
@@ -2269,7 +2907,10 @@ messagesEl.addEventListener('click', async (e) => {
   const acceptBtn = e.target.closest('.file-accept-btn');
   if (acceptBtn) {
     const id = acceptBtn.dataset.transferId;
-    if (dataChannel && dataChannel.readyState === 'open') {
+    const msgEntry = messagesById.get(id);
+    const peerEntry = msgEntry && msgEntry.fromId ? peers.get(msgEntry.fromId) : null;
+    const dc = peerEntry ? peerEntry.dataChannel : null;
+    if (dc && dc.readyState === 'open') {
       // Try to get a direct-to-disk writable handle right now, while we
       // still have the user gesture from this click. Desktop Chrome/Edge
       // only (see explanation given to the user) — every other browser
@@ -2278,8 +2919,7 @@ messagesEl.addEventListener('click', async (e) => {
       let writer = null;
       if (window.showSaveFilePicker) {
         try {
-          const entry = messagesById.get(id);
-          const handle = await window.showSaveFilePicker({ suggestedName: entry.fileMeta.name });
+          const handle = await window.showSaveFilePicker({ suggestedName: msgEntry.fileMeta.name });
           writer = await handle.createWritable();
         } catch (err) {
           // Cancelling the picker (AbortError) is a deliberate choice, not
@@ -2298,7 +2938,7 @@ messagesEl.addEventListener('click', async (e) => {
         }
       }
       pendingDiskWriters.set(id, writer);
-      dataChannel.send(JSON.stringify({ kind: 'file-offer-response', transferId: id, accepted: true }));
+      dc.send(JSON.stringify({ kind: 'file-offer-response', transferId: id, accepted: true }));
       setTransferStatus(id, 'receiving');
     }
     return;
@@ -2307,8 +2947,11 @@ messagesEl.addEventListener('click', async (e) => {
   const declineBtn = e.target.closest('.file-decline-btn');
   if (declineBtn) {
     const id = declineBtn.dataset.transferId;
-    if (dataChannel && dataChannel.readyState === 'open') {
-      dataChannel.send(JSON.stringify({ kind: 'file-offer-response', transferId: id, accepted: false }));
+    const msgEntry = messagesById.get(id);
+    const peerEntry = msgEntry && msgEntry.fromId ? peers.get(msgEntry.fromId) : null;
+    const dc = peerEntry ? peerEntry.dataChannel : null;
+    if (dc && dc.readyState === 'open') {
+      dc.send(JSON.stringify({ kind: 'file-offer-response', transferId: id, accepted: false }));
     }
     setTransferStatus(id, 'declined');
     return;
@@ -2462,8 +3105,8 @@ function openMsgMenu(entry, anchorEl, { withBackdrop = false } = {}) {
 function deleteMessage(id, forEveryone) {
   const entry = messagesById.get(id);
   if (!entry) return;
-  if (forEveryone && entry.from === 'me' && dataChannel && dataChannel.readyState === 'open') {
-    dataChannel.send(JSON.stringify({ kind: 'delete', id }));
+  if (forEveryone && entry.from === 'me') {
+    broadcastRaw({ kind: 'delete', id });
   }
   applyDelete(id);
 }
@@ -2553,9 +3196,13 @@ function cancelRecording() {
   }
 }
 
-function addTransferMessage({ id, kind, name, size, outgoing, replyTo, status }) {
+function addTransferMessage({ id, kind, name, size, outgoing, fromId, fromName, toId, toName, replyTo, status }) {
   const entry = {
-    id, kind, from: outgoing ? 'me' : 'them', name: outgoing ? myName : peerName,
+    id, kind, from: outgoing ? 'me' : 'them',
+    name: outgoing ? myName : (fromName || 'Peer'),
+    fromId: outgoing ? null : (fromId || null),
+    toId: outgoing ? (toId || null) : null,     // set only for a single-recipient outgoing transfer (large-file offers)
+    toName: outgoing ? (toName || null) : null, // set only for a single-recipient outgoing transfer (large-file offers)
     time: new Date().toISOString(),
     replyTo: replyTo || null,
     edited: false,
@@ -2670,7 +3317,9 @@ function autoTrimOldMedia() {
 // `initiatedByMe` controls both the message shown ("You cancelled" vs
 // "{peer} cancelled") and whether we notify the other side — set to false
 // when this is being called *because* a file-cancel arrived from them, so
-// we don't echo it back.
+// we don't echo it back. `transferId` here is always the WIRE id — for a
+// group send's sub-transfer that's `${groupId}:${peerId}`, not the shared
+// bubble's own id (see sendFileToOnePeerAggregate).
 function cancelTransfer(transferId, initiatedByMe) {
   cancelledTransfers.add(transferId);
 
@@ -2679,11 +3328,20 @@ function cancelTransfer(transferId, initiatedByMe) {
     incoming.writer.abort().catch(() => {});
   }
   incomingTransfers.delete(transferId);
+  const pending = pendingOutgoingFiles.get(transferId);
   pendingOutgoingFiles.delete(transferId);
   pendingDiskWriters.delete(transferId);
 
-  if (initiatedByMe && dataChannel && dataChannel.readyState === 'open') {
-    dataChannel.send(JSON.stringify({ kind: 'file-cancel', transferId }));
+  if (initiatedByMe) {
+    // Who do we even tell? Either the specific peer who sent us this
+    // (incoming), or the specific peer we offered it to (outgoing
+    // large-file) — a group (small-file) send doesn't offer per-peer
+    // cancellation once it's started.
+    const toId = incoming ? incoming.fromId : (pending ? pending.toId : null);
+    const target = toId && peers.get(toId);
+    if (target && target.dataChannel && target.dataChannel.readyState === 'open') {
+      target.dataChannel.send(JSON.stringify({ kind: 'file-cancel', transferId }));
+    }
   }
 
   const entry = messagesById.get(transferId);
@@ -2695,56 +3353,79 @@ function cancelTransfer(transferId, initiatedByMe) {
 }
 
 // Entry point for both the paperclip attach button and voice notes. Small
-// files go straight through as before; anything over LARGE_FILE_THRESHOLD
-// gets offered first and only actually sent once the other person accepts
-// — see the file-offer/file-offer-response handling in attachDataChannel().
+// files go straight to everyone currently connected, one shared bubble;
+// anything over LARGE_FILE_THRESHOLD is offered to each recipient
+// independently and only actually sent to whoever accepts — see the
+// file-offer/file-offer-response handling in attachDataChannel().
 async function beginFileTransfer(file, fileKind) {
-  if (!dataChannel || dataChannel.readyState !== 'open' || !sharedKey) {
+  const targets = connectedPeers();
+  if (targets.length === 0) {
     addSystemMessage('Cannot send — not connected.');
     return;
   }
 
-  const transferId = genTransferId();
   const replyTo = replyContext ? { id: replyContext.id, name: replyContext.name, snippet: replyContext.snippet } : null;
   setComposerContext(null);
 
   if (file.size > LARGE_FILE_THRESHOLD) {
-    pendingOutgoingFiles.set(transferId, { file, fileKind, replyTo });
-    addTransferMessage({ id: transferId, kind: fileKind, name: file.name, size: file.size, outgoing: true, replyTo, status: 'offered' });
-    dataChannel.send(JSON.stringify({
-      kind: 'file-offer', transferId, fileKind, name: file.name,
-      mime: file.type || (fileKind === 'voice' ? 'audio/webm' : 'application/octet-stream'),
-      size: file.size, replyTo,
-    }));
+    for (const target of targets) {
+      const transferId = `${genTransferId()}-${target.id}`;
+      pendingOutgoingFiles.set(transferId, { file, fileKind, replyTo, toId: target.id });
+      addTransferMessage({
+        id: transferId, kind: fileKind, name: file.name, size: file.size,
+        outgoing: true, toId: target.id, toName: target.name, replyTo, status: 'offered',
+      });
+      target.dataChannel.send(JSON.stringify({
+        kind: 'file-offer', transferId, fileKind, name: file.name,
+        mime: file.type || (fileKind === 'voice' ? 'audio/webm' : 'application/octet-stream'),
+        size: file.size, replyTo,
+      }));
+    }
     return;
   }
 
-  await sendFileOverDataChannel(transferId, file, fileKind, replyTo);
+  const groupId = genTransferId();
+  addTransferMessage({ id: groupId, kind: fileKind, name: file.name, size: file.size, outgoing: true, replyTo });
+  const subs = new Map();
+  targets.forEach((t) => subs.set(t.id, { status: 'sending', pct: 0 }));
+  outgoingGroupTransfers.set(groupId, { subs });
+
+  await Promise.all(targets.map((target) => sendFileToOnePeerAggregate(groupId, target.id, file, fileKind, replyTo)));
+
+  const group = outgoingGroupTransfers.get(groupId);
+  outgoingGroupTransfers.delete(groupId);
+  const anySucceeded = group && [...group.subs.values()].some((s) => s.status === 'done');
+  if (anySucceeded) {
+    // The File object is itself already a Blob — no need to ever hold a
+    // full in-memory copy just to show the sender their own preview/link.
+    finalizeTransfer(groupId, URL.createObjectURL(file), file.type);
+  } else {
+    setTransferFailed(groupId, targets.length > 1 ? "Couldn't send this file to anyone." : "Couldn't send this file.");
+  }
 }
 
-// Reads, encrypts, and sends the file one chunk at a time — nothing about
-// the file's total size is ever held in memory at once. Each chunk gets its
-// own random IV and is encrypted independently, so a 2GB file needs roughly
-// the same memory as a 2MB one, just more chunks. Chunk size is picked once
-// per transfer (see pickFileChunkSize()) based on what this specific
-// connection can actually handle.
-async function sendFileOverDataChannel(transferId, file, fileKind, replyTo) {
-  if (!messagesById.has(transferId)) {
-    addTransferMessage({ id: transferId, kind: fileKind, name: file.name, size: file.size, outgoing: true, replyTo });
-  } else {
-    setTransferStatus(transferId, 'sending');
-  }
-
+// Reads, encrypts, and sends one file to ONE specific peer, one chunk at a
+// time — nothing about the file's total size is ever held in memory at
+// once. Each chunk gets its own random IV and is encrypted independently
+// with THIS peer's own derived key, so a 2GB file needs roughly the same
+// memory as a 2MB one, just more chunks. Chunk size is picked once per
+// transfer (see pickFileChunkSizeFor()) based on what this specific
+// connection can actually handle — a different, unrelated peer might get a
+// different chunk size for the very same file.
+async function transmitFileToPeer(toId, wireId, file, fileKind, replyTo, { onProgress, onDone, onError }) {
   try {
-    if (!dataChannel || dataChannel.readyState !== 'open' || !sharedKey) {
+    const entry = peers.get(toId);
+    if (!entry || !entry.dataChannel || entry.dataChannel.readyState !== 'open' || !entry.sharedKey) {
       throw new Error('not connected');
     }
+    const dc = entry.dataChannel;
+    const key = entry.sharedKey;
 
-    const chunkSize = pickFileChunkSize();
+    const chunkSize = pickFileChunkSizeFor(entry);
     const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
-    dataChannel.send(JSON.stringify({
+    dc.send(JSON.stringify({
       kind: 'file-meta',
-      transferId,
+      transferId: wireId,
       fileKind,
       name: file.name,
       mime: file.type || (fileKind === 'voice' ? 'audio/webm' : 'application/octet-stream'),
@@ -2757,39 +3438,108 @@ async function sendFileOverDataChannel(transferId, file, fileKind, replyTo) {
     // scaling this with the chosen chunk size means bigger chunks (fast,
     // same-browser connections) don't end up waiting on backpressure after
     // literally every single one.
-    dataChannel.bufferedAmountLowThreshold = Math.max(BUFFERED_AMOUNT_LOW_THRESHOLD, chunkSize * 4);
+    dc.bufferedAmountLowThreshold = Math.max(BUFFERED_AMOUNT_LOW_THRESHOLD, chunkSize * 4);
 
     for (let i = 0; i < totalChunks; i++) {
-      if (cancelledTransfers.has(transferId)) {
+      if (cancelledTransfers.has(wireId)) {
         // cancelTransfer() already set the UI/state for this — just stop.
-        cancelledTransfers.delete(transferId);
+        cancelledTransfers.delete(wireId);
         return;
       }
 
       const start = i * chunkSize;
       const plainChunk = await file.slice(start, start + chunkSize).arrayBuffer();
       const iv = crypto.getRandomValues(new Uint8Array(12));
-      const cipherChunk = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, sharedKey, plainChunk);
+      const cipherChunk = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plainChunk);
 
-      if (dataChannel.bufferedAmount > dataChannel.bufferedAmountLowThreshold) {
-        await new Promise((resolve) => dataChannel.addEventListener('bufferedamountlow', resolve, { once: true }));
+      if (dc.bufferedAmount > dc.bufferedAmountLowThreshold) {
+        await new Promise((resolve) => dc.addEventListener('bufferedamountlow', resolve, { once: true }));
       }
-      if (!dataChannel || dataChannel.readyState !== 'open') throw new Error('connection lost mid-transfer');
+      if (dc.readyState !== 'open') throw new Error('connection lost mid-transfer');
 
-      dataChannel.send(buildChunkFrame(transferId, i, iv, cipherChunk));
-      updateTransferProgress(transferId, Math.round(((i + 1) / totalChunks) * 100));
+      dc.send(buildChunkFrame(wireId, i, iv, cipherChunk));
+      onProgress(Math.round(((i + 1) / totalChunks) * 100));
     }
 
-    if (cancelledTransfers.has(transferId)) { cancelledTransfers.delete(transferId); return; }
+    if (cancelledTransfers.has(wireId)) { cancelledTransfers.delete(wireId); return; }
 
-    dataChannel.send(JSON.stringify({ kind: 'file-end', transferId }));
-
-    // The File object is itself already a Blob — no need to ever hold a
-    // full in-memory copy just to show the sender their own preview/link.
-    finalizeTransfer(transferId, URL.createObjectURL(file), file.type);
+    dc.send(JSON.stringify({ kind: 'file-end', transferId: wireId }));
+    onDone();
   } catch (err) {
     console.error('file send failed', err);
-    setTransferFailed(transferId, `Couldn't send this file${err && err.message ? ' — ' + err.message : '.'}`);
+    onError(err);
+  }
+}
+
+// Post-accept large-file send to exactly one peer — the wire id IS the
+// bubble id here (each recipient already got their own independent bubble
+// back in beginFileTransfer, since large sends need per-recipient
+// accept/decline anyway).
+async function sendFileDirectToPeer(transferId, toId, file, fileKind, replyTo) {
+  setTransferStatus(transferId, 'sending');
+  await transmitFileToPeer(toId, transferId, file, fileKind, replyTo, {
+    onProgress: (pct) => updateTransferProgress(transferId, pct),
+    onDone: () => finalizeTransfer(transferId, URL.createObjectURL(file), file.type),
+    onError: (err) => setTransferFailed(transferId, `Couldn't send this file${err && err.message ? ' — ' + err.message : '.'}`),
+  });
+}
+
+// Small-file (no consent needed) send as part of a group broadcast — all
+// recipients share ONE chat bubble (`groupId`) showing the average
+// progress across everyone who's still in flight. The wire id is
+// `${groupId}:${toId}` so cancel/chunk frames for this peer's copy never
+// collide with anyone else's.
+async function sendFileToOnePeerAggregate(groupId, toId, file, fileKind, replyTo) {
+  const wireId = `${groupId}:${toId}`;
+  await transmitFileToPeer(toId, wireId, file, fileKind, replyTo, {
+    onProgress: (pct) => updateGroupSubProgress(groupId, toId, 'sending', pct),
+    onDone: () => updateGroupSubProgress(groupId, toId, 'done', 100),
+    onError: () => updateGroupSubProgress(groupId, toId, 'failed', 0),
+  });
+}
+
+// Recomputes and re-renders a group bubble's aggregate progress: the
+// average of every still-active recipient's percent complete (done counts
+// as 100, failed recipients are excluded from the average once they've
+// failed so one bad connection doesn't drag down everyone else's number).
+function updateGroupSubProgress(groupId, peerId, status, pct) {
+  const group = outgoingGroupTransfers.get(groupId);
+  if (!group) return;
+  const sub = group.subs.get(peerId);
+  if (!sub) return;
+  sub.status = status;
+  sub.pct = pct;
+
+  const active = [...group.subs.values()].filter((s) => s.status !== 'failed');
+  const avg = active.length ? Math.round(active.reduce((sum, s) => sum + (s.status === 'done' ? 100 : s.pct), 0) / active.length) : 0;
+  updateTransferProgress(groupId, avg);
+}
+
+// Called when a peer connection is torn down (deliberate leave, drop, or
+// end-of-room) — marks anything mid-flight involving that peer as failed
+// so the UI doesn't sit there forever showing a spinner for a connection
+// that no longer exists.
+function failTransfersForPeer(id, message) {
+  // Incoming transfers we were receiving from this peer.
+  for (const [transferId, incoming] of incomingTransfers) {
+    if (incoming.fromId !== id) continue;
+    if (incoming.writer) incoming.writer.abort().catch(() => {});
+    incomingTransfers.delete(transferId);
+    setTransferFailed(transferId, message);
+  }
+
+  // Outgoing large-file offers/sends we had pending to this peer.
+  for (const [transferId, pending] of pendingOutgoingFiles) {
+    if (pending.toId !== id) continue;
+    pendingOutgoingFiles.delete(transferId);
+    setTransferFailed(transferId, message);
+  }
+
+  // This peer's slice of any in-flight group (small-file) sends.
+  for (const [groupId, group] of outgoingGroupTransfers) {
+    const sub = group.subs.get(id);
+    if (!sub || sub.status === 'done' || sub.status === 'failed') continue;
+    updateGroupSubProgress(groupId, id, 'failed', 0);
   }
 }
 
@@ -2797,7 +3547,10 @@ async function sendFileOverDataChannel(transferId, file, fileKind, replyTo) {
 // Calls: ring → accept/decline, like a real phone call. Nothing
 // touches the mic or camera until the callee actually accepts.
 // ---------------------------------------------------------------
-audioCallBtn.onclick = () => sendCallInvite('audio');
+// Audio call routes to the group-call flow once there's more than one
+// other person in the room; video stays 1:1-only either way (already
+// enforced by updateTopButtonsDisabled() disabling it whenever peers.size > 1).
+audioCallBtn.onclick = () => { if (peers.size > 1) sendGroupCallInvite(); else sendCallInvite('audio'); };
 videoCallBtn.onclick = () => sendCallInvite('video');
 
 function sendCallInvite(type) {
@@ -2947,6 +3700,7 @@ document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && screen.orientation && screen.orientation.unlock) {
     try { screen.orientation.unlock(); } catch {}
   }
+  if (annotationTargetTile()) setTimeout(resizeAnnotationCanvas, 50);
 });
 
 function showVideoArea(opts = {}) {
@@ -3599,6 +4353,285 @@ function updateLocalMediaButtons() {
   updateSwitchCameraVisibility();
 }
 
+// ---------------------------------------------------------------
+// Group (3+ person) audio calls. The 1:1 call system above is deliberately
+// tied to a single "mirror" connection and a video-capable UI, so rather
+// than contort that into something that also handles a room full of
+// people, this is a separate, self-contained flow: its own state, its own
+// signaling ('group-call' data-channel messages broadcast to everyone
+// instead of aimed at one target), its own mic capture, and its own
+// lightweight UI. No video here, per the room's audio-only decision.
+//
+// Model: there's no "host" everyone routes through. Whoever starts the
+// call is immediately "in" it — their mic goes live right away, they don't
+// ring themselves — and everyone else independently accepts or declines.
+// As each acceptance is broadcast to the room, every PAIR of people who are
+// both "in" adds their mic track directly to their own connection with
+// each other — full mesh audio, same spirit as the mesh data connections
+// everywhere else in this app. Whoever isn't in the call yet just doesn't
+// have tracks flowing to/from them until they join.
+// ---------------------------------------------------------------
+let groupCallState = 'idle'; // 'idle' | 'ringing-in' | 'active'
+let groupCallId = null;
+let groupCallInviterId = null; // set only while ringing-in — who invited me
+const groupCallParticipants = new Map(); // peerId -> 'ringing' | 'in' | 'declined'
+let groupCallLocalStream = null; // mic-only capture — independent of the 1:1 call's `localStream`
+const groupCallAudioEls = new Map(); // peerId -> hidden <audio> element playing their voice
+const groupCallTracksAdded = new Set(); // peerIds we've already added our mic track to, this call
+let groupCallMuted = false;
+let groupCallStartTime = null;
+let groupCallTimerInterval = null;
+
+function broadcastGroupCallSignal(action) {
+  broadcastRaw({ kind: 'group-call', action, callId: groupCallId });
+}
+
+function sendGroupCallSignalTo(id, action, callId) {
+  const entry = peers.get(id);
+  if (entry && entry.dataChannel && entry.dataChannel.readyState === 'open') {
+    entry.dataChannel.send(JSON.stringify({ kind: 'group-call', action, callId }));
+  }
+}
+
+// Routes one peer's incoming media track to their own hidden <audio>
+// element — called from setupPeerConnection()'s ontrack handler whenever
+// peers.size > 1, since video/screen-share tracks never occur in that case.
+function routeGroupCallTrack(id, track, stream) {
+  if (track.kind !== 'audio') return; // shouldn't happen — video/screen-share are 1:1-only
+  let el = groupCallAudioEls.get(id);
+  if (!el) {
+    el = document.createElement('audio');
+    el.autoplay = true;
+    el.style.display = 'none';
+    document.body.appendChild(el);
+    groupCallAudioEls.set(id, el);
+  }
+  el.srcObject = stream;
+  el.play().catch(() => {});
+}
+
+function teardownGroupCallAudioWith(id) {
+  const el = groupCallAudioEls.get(id);
+  if (!el) return;
+  try { el.pause(); el.srcObject = null; el.remove(); } catch {}
+  groupCallAudioEls.delete(id);
+}
+
+// Adds our mic track to one specific peer's connection, once both of us
+// are actually "in" the call — safe to call speculatively any time we
+// learn either fact changed; it no-ops if we're not ready or already done.
+function maybeConnectGroupCallAudioTo(id) {
+  if (groupCallState !== 'active' || !groupCallLocalStream) return;
+  if (groupCallTracksAdded.has(id)) return;
+  const entry = peers.get(id);
+  if (!entry || !entry.pc) return;
+  groupCallLocalStream.getAudioTracks().forEach((track) => entry.pc.addTrack(track, groupCallLocalStream));
+  groupCallTracksAdded.add(id);
+}
+
+function removeGroupCallSendersFrom(id) {
+  const entry = peers.get(id);
+  if (!entry || !entry.pc || !groupCallLocalStream) return;
+  const myTracks = groupCallLocalStream.getTracks();
+  entry.pc.getSenders().forEach((s) => {
+    if (s.track && myTracks.includes(s.track)) { try { entry.pc.removeTrack(s); } catch {} }
+  });
+}
+
+function resetGroupCallState() {
+  groupCallState = 'idle';
+  groupCallId = null;
+  groupCallInviterId = null;
+  groupCallParticipants.clear();
+  groupCallMuted = false;
+  if (groupCallMuteBtn) { setIcon(groupCallMuteBtn, 'mic'); groupCallMuteBtn.classList.remove('active'); groupCallMuteBtn.title = 'Mute'; }
+}
+
+function startGroupCallTimer() {
+  groupCallStartTime = Date.now();
+  updateGroupCallTimer();
+  groupCallTimerInterval = setInterval(updateGroupCallTimer, 1000);
+}
+function stopGroupCallTimer() {
+  if (groupCallTimerInterval) clearInterval(groupCallTimerInterval);
+  groupCallTimerInterval = null;
+  groupCallStartTime = null;
+}
+function updateGroupCallTimer() {
+  if (!groupCallStartTime || !groupCallTimerEl) return;
+  const secs = Math.floor((Date.now() - groupCallStartTime) / 1000);
+  const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+  const ss = String(secs % 60).padStart(2, '0');
+  groupCallTimerEl.textContent = `${mm}:${ss}`;
+}
+
+function showGroupCallInviteUI(fromName) {
+  if (!groupCallInviteOverlay) return;
+  groupInvitePeerName.textContent = fromName;
+  groupCallInviteOverlay.classList.remove('hidden');
+}
+function hideGroupCallInviteUI() {
+  if (groupCallInviteOverlay) groupCallInviteOverlay.classList.add('hidden');
+}
+function showGroupCallUI() {
+  if (groupCallBar) groupCallBar.classList.remove('hidden');
+  startGroupCallTimer();
+  updateGroupCallBarUI();
+}
+function hideGroupCallUI() {
+  if (groupCallBar) groupCallBar.classList.add('hidden');
+  stopGroupCallTimer();
+}
+function updateGroupCallBarUI() {
+  if (!groupCallBar) return;
+  const names = [...groupCallParticipants.entries()]
+    .filter(([, status]) => status === 'in')
+    .map(([pid]) => (peers.get(pid) ? peers.get(pid).name : 'Someone'));
+  if (groupCallRosterEl) groupCallRosterEl.textContent = names.length ? names.join(', ') : 'Waiting for others…';
+  if (groupCallLabelEl) groupCallLabelEl.textContent = `Audio call (${names.length + 1})`;
+}
+
+// Whoever's left once everyone else has declined or hung up has no one to
+// talk to — end it for them too instead of leaving a solo "call" running.
+function maybeAutoLeaveIfAlone() {
+  if (groupCallState !== 'active') return;
+  const stillIn = [...groupCallParticipants.values()].some((s) => s === 'in');
+  if (!stillIn) {
+    addSystemMessage('Everyone else left the call.');
+    leaveGroupCall(false); // they already know we're gone the moment our senders/connections drop
+  }
+}
+
+function leaveGroupCall(notifyOthers = true) {
+  if (groupCallState === 'idle') return;
+  if (notifyOthers) broadcastGroupCallSignal('leave');
+  for (const id of groupCallTracksAdded) removeGroupCallSendersFrom(id);
+  for (const id of [...groupCallAudioEls.keys()]) teardownGroupCallAudioWith(id);
+  groupCallTracksAdded.clear();
+  if (groupCallLocalStream) { groupCallLocalStream.getTracks().forEach((t) => t.stop()); groupCallLocalStream = null; }
+  hideGroupCallUI();
+  resetGroupCallState();
+  updateTopButtonsDisabled();
+}
+
+function declineGroupCall() {
+  if (groupCallState !== 'ringing-in') return;
+  broadcastGroupCallSignal('decline'); // reaches the inviter and anyone else already in/ringing
+  hideGroupCallInviteUI();
+  resetGroupCallState();
+}
+
+async function acceptGroupCall() {
+  if (groupCallState !== 'ringing-in') return;
+  hideGroupCallInviteUI();
+  try {
+    groupCallLocalStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    addSystemMessage('Could not access microphone: ' + err.message);
+    broadcastGroupCallSignal('decline');
+    resetGroupCallState();
+    return;
+  }
+  groupCallState = 'active';
+  // The inviter is "in" by construction — they never send themselves an
+  // accept — and anyone else who accepted while we were still deciding is
+  // already marked 'in' in our map from those broadcasts arriving earlier.
+  groupCallParticipants.set(groupCallInviterId, 'in');
+  broadcastGroupCallSignal('accept');
+  for (const [pid, status] of groupCallParticipants) {
+    if (status === 'in') maybeConnectGroupCallAudioTo(pid);
+  }
+  showGroupCallUI();
+  updateTopButtonsDisabled();
+}
+
+async function sendGroupCallInvite() {
+  if (groupCallState !== 'idle' || callPhase !== 'idle') return;
+  const targets = connectedPeers();
+  if (targets.length === 0) return;
+  try {
+    groupCallLocalStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    addSystemMessage('Could not access microphone: ' + err.message);
+    return;
+  }
+  groupCallId = genTransferId();
+  groupCallState = 'active';
+  groupCallParticipants.clear();
+  targets.forEach((t) => groupCallParticipants.set(t.id, 'ringing'));
+  broadcastGroupCallSignal('invite');
+  showGroupCallUI();
+  updateTopButtonsDisabled();
+  addSystemMessage('Audio call started.');
+}
+
+function toggleGroupCallMute() {
+  if (!groupCallLocalStream || !groupCallMuteBtn) return;
+  groupCallMuted = !groupCallMuted;
+  groupCallLocalStream.getAudioTracks().forEach((t) => { t.enabled = !groupCallMuted; });
+  setIcon(groupCallMuteBtn, groupCallMuted ? 'micOff' : 'mic');
+  groupCallMuteBtn.classList.toggle('active', groupCallMuted);
+  groupCallMuteBtn.title = groupCallMuted ? 'Unmute' : 'Mute';
+}
+
+function handleGroupCallSignal(fromId, payload) {
+  const { action, callId } = payload;
+  const fromEntry = peers.get(fromId);
+  if (!fromEntry) return;
+
+  if (action === 'invite') {
+    if (groupCallState !== 'idle' || callPhase !== 'idle') {
+      // Already on a call (group or 1:1) — same "busy" treatment a real
+      // phone would give a second incoming call.
+      sendGroupCallSignalTo(fromId, 'decline', callId);
+      return;
+    }
+    groupCallId = callId;
+    groupCallInviterId = fromId;
+    groupCallState = 'ringing-in';
+    groupCallParticipants.clear();
+    showGroupCallInviteUI(fromEntry.name);
+    return;
+  }
+
+  // Everything else only matters for the call we're currently tracking —
+  // a stray message about some other/already-ended call attempt is just
+  // background noise at this point.
+  if (callId !== groupCallId) return;
+
+  if (action === 'accept') {
+    groupCallParticipants.set(fromId, 'in');
+    if (groupCallState === 'active') maybeConnectGroupCallAudioTo(fromId);
+    updateGroupCallBarUI();
+    return;
+  }
+  if (action === 'decline') {
+    groupCallParticipants.set(fromId, 'declined');
+    updateGroupCallBarUI();
+    return;
+  }
+  if (action === 'leave') {
+    groupCallParticipants.delete(fromId);
+    removeGroupCallSendersFrom(fromId); // no-op if we'd never added one
+    teardownGroupCallAudioWith(fromId);
+    groupCallTracksAdded.delete(fromId);
+    if (groupCallState === 'ringing-in' && fromId === groupCallInviterId) {
+      addSystemMessage(`${fromEntry.name} ended the call.`);
+      hideGroupCallInviteUI();
+      resetGroupCallState();
+      return;
+    }
+    addSystemMessage(`${fromEntry.name} left the call.`);
+    updateGroupCallBarUI();
+    maybeAutoLeaveIfAlone();
+  }
+}
+
+groupInviteAcceptBtn.onclick = () => acceptGroupCall();
+groupInviteDeclineBtn.onclick = () => declineGroupCall();
+groupCallMuteBtn.onclick = () => toggleGroupCallMute();
+groupCallLeaveBtn.onclick = () => leaveGroupCall(true);
+
 // Switching between front/rear camera only makes sense on a phone, with an
 // actual camera track active (not screen sharing, which replaces the
 // outgoing video with the shared screen instead).
@@ -3611,19 +4644,426 @@ function updateSwitchCameraVisibility() {
 
 function updateVideoLayout() {
   const localTile = document.querySelector('.video-tile.local');
+  const remoteTile = document.querySelector('.video-tile.remote');
   if (!localTile) return;
-  if (sharingScreen || remoteSharingScreen) {
+  if (sharingScreen) {
+    // Your own screen preview becomes the main tile — you need somewhere to
+    // actually see it (and any annotations the peer draws on it), since
+    // your camera preview isn't useful here and your real screen is
+    // already visible to you outside the browser.
+    localTile.style.display = '';
+    localTile.classList.add('is-main');
+    localTile.classList.remove('is-pip');
+    if (remoteTile) { remoteTile.classList.remove('is-main'); remoteTile.classList.add('is-pip'); }
+  } else if (remoteSharingScreen) {
     localTile.style.display = 'none';
-    const remoteTile = document.querySelector('.video-tile.remote');
-    if (remoteTile) {
-      remoteTile.classList.add('is-main');
-      remoteTile.classList.remove('is-pip');
-    }
+    if (remoteTile) { remoteTile.classList.add('is-main'); remoteTile.classList.remove('is-pip'); }
   } else {
     localTile.style.display = '';
     applyMainPipRoles();
   }
+  updateAnnotationAvailability();
 }
+
+// ---------------------------------------------------------------
+// Screen-share annotation
+// ---------------------------------------------------------------
+function annotationTargetTile() {
+  // Whichever tile is currently rendering "the shared screen" — your own
+  // if you're the one sharing, the peer's if they are. updateVideoLayout()
+  // above always makes that tile the is-main one, so the canvas can simply
+  // cover the whole stage rather than tracking a specific tile's rect.
+  if (sharingScreen) return 'local';
+  if (remoteSharingScreen) return 'remote';
+  return null;
+}
+
+function updateAnnotationAvailability() {
+  const active = !!annotationTargetTile();
+  annotateBtn.classList.toggle('hidden', !active);
+  annotateClearBtn.classList.toggle('hidden', !active);
+  if (!active) {
+    setAnnotateMode(false);
+    clearAnnotationCanvas(false);
+    annotationCanvas.classList.remove('active');
+  } else {
+    resizeAnnotationCanvas();
+    annotationCanvas.classList.add('active');
+  }
+}
+
+function resizeAnnotationCanvas() {
+  const rect = videoStage.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(rect.width * dpr));
+  const h = Math.max(1, Math.round(rect.height * dpr));
+  if (annotationCanvas.width !== w || annotationCanvas.height !== h) {
+    // Resizing a canvas clears it — snapshot and restore so an in-progress
+    // drawing survives a window resize / orientation change instead of
+    // silently vanishing for one side but not the other.
+    let snapshot = null;
+    if (annotationCanvas.width && annotationCanvas.height) {
+      try { snapshot = annotationCanvas.toDataURL(); } catch {}
+    }
+    annotationCanvas.width = w;
+    annotationCanvas.height = h;
+    annotationCtx = annotationCanvas.getContext('2d');
+    annotationCtx.lineCap = 'round';
+    annotationCtx.lineJoin = 'round';
+    if (snapshot) {
+      const img = new Image();
+      img.onload = () => annotationCtx.drawImage(img, 0, 0, w, h);
+      img.src = snapshot;
+    }
+  }
+}
+window.addEventListener('resize', () => { if (annotationTargetTile()) resizeAnnotationCanvas(); });
+
+function clearAnnotationCanvas(notifyPeer) {
+  if (annotationCtx) annotationCtx.clearRect(0, 0, annotationCanvas.width, annotationCanvas.height);
+  if (notifyPeer) sendAnnotation({ t: 'clear' });
+}
+
+function setAnnotateMode(on) {
+  annotateMode = on && !!annotationTargetTile();
+  annotationCanvas.classList.toggle('drawing', annotateMode);
+  annotateBtn.classList.toggle('active', annotateMode);
+  annotateBtn.title = annotateMode ? 'Stop drawing' : 'Draw on the shared screen';
+}
+
+function sendAnnotation(msg) {
+  if (dataChannel && dataChannel.readyState === 'open') {
+    try { dataChannel.send(JSON.stringify({ kind: 'annotate', ...msg })); } catch {}
+  }
+}
+
+function annotationPointFromEvent(e) {
+  const rect = annotationCanvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left) / rect.width,
+    y: (e.clientY - rect.top) / rect.height,
+  };
+}
+
+function strokeSegment(ctx, from, to) {
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  ctx.strokeStyle = '#ff3b30';
+  ctx.lineWidth = Math.max(2, w * 0.004);
+  ctx.beginPath();
+  ctx.moveTo(from.x * w, from.y * h);
+  ctx.lineTo(to.x * w, to.y * h);
+  ctx.stroke();
+}
+
+function strokeDot(ctx, p) {
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  ctx.fillStyle = '#ff3b30';
+  ctx.beginPath();
+  ctx.arc(p.x * w, p.y * h, Math.max(2, w * 0.004), 0, Math.PI * 2);
+  ctx.fill();
+}
+
+annotationCanvas.addEventListener('pointerdown', (e) => {
+  if (!annotateMode) return;
+  annotateDrawing = true;
+  annotateLast = annotationPointFromEvent(e);
+  strokeDot(annotationCtx, annotateLast);
+  sendAnnotation({ t: 'start', x: annotateLast.x, y: annotateLast.y });
+  try { annotationCanvas.setPointerCapture(e.pointerId); } catch {}
+});
+annotationCanvas.addEventListener('pointermove', (e) => {
+  if (!annotateMode || !annotateDrawing) return;
+  const p = annotationPointFromEvent(e);
+  strokeSegment(annotationCtx, annotateLast, p);
+  sendAnnotation({ t: 'move', x: p.x, y: p.y });
+  annotateLast = p;
+});
+function endLocalStroke() {
+  annotateDrawing = false;
+  annotateLast = null;
+}
+annotationCanvas.addEventListener('pointerup', endLocalStroke);
+annotationCanvas.addEventListener('pointercancel', endLocalStroke);
+annotationCanvas.addEventListener('pointerleave', () => { if (annotateDrawing) endLocalStroke(); });
+
+let remoteAnnotateLast = null;
+function handleRemoteAnnotation(payload) {
+  if (!annotationTargetTile()) return; // share already ended on this side
+  if (payload.t === 'clear') { clearAnnotationCanvas(false); return; }
+  if (!annotationCtx) return;
+  const p = { x: payload.x, y: payload.y };
+  if (payload.t === 'start') {
+    remoteAnnotateLast = p;
+    strokeDot(annotationCtx, p);
+    return;
+  }
+  if (payload.t === 'move') {
+    if (remoteAnnotateLast) strokeSegment(annotationCtx, remoteAnnotateLast, p);
+    remoteAnnotateLast = p;
+    return;
+  }
+  if (payload.t === 'end') {
+    remoteAnnotateLast = null;
+  }
+}
+
+annotateBtn.onclick = () => setAnnotateMode(!annotateMode);
+annotateClearBtn.onclick = () => clearAnnotationCanvas(true);
+
+// ---------------------------------------------------------------
+// Shared code/text pad — CRDT-based (Yjs) live co-editing. Lives for the
+// whole browser session (not just one connection), so the content isn't
+// lost across a data-channel reconnect — only a page reload clears it,
+// same as the rest of the in-memory chat state. Updates ride the same
+// data channel as everything else, plain JSON (like call-signal/annotate):
+// the channel itself is already a direct peer-to-peer DTLS connection the
+// server can't see into.
+// ---------------------------------------------------------------
+const padDoc = new Y.Doc();
+const padYText = padDoc.getText('pad');
+
+function commonPrefixSuffix(a, b) {
+  let start = 0;
+  const maxStart = Math.min(a.length, b.length);
+  while (start < maxStart && a[start] === b[start]) start++;
+  let endA = a.length, endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
+  return { start, endA, endB };
+}
+
+function applyLocalPadDiff(newValue) {
+  const oldValue = padYText.toString();
+  if (oldValue === newValue) return;
+  const { start, endA, endB } = commonPrefixSuffix(oldValue, newValue);
+  padDoc.transact(() => {
+    if (endA > start) padYText.delete(start, endA - start);
+    if (endB > start) padYText.insert(start, newValue.slice(start, endB));
+  }, 'local');
+}
+
+padDoc.on('update', (update, origin) => {
+  if (origin === 'remote') return;
+  // Group-broadcast, not the 1:1 mirror — the pad works with everyone in
+  // the room simultaneously, unlike calls/screen-share/annotation.
+  const msg = JSON.stringify({ kind: 'pad-update', data: bufToBase64(update) });
+  for (const entry of connectedPeers()) {
+    try { entry.dataChannel.send(msg); } catch {}
+  }
+});
+
+padYText.observe(() => {
+  const newText = padYText.toString();
+  if (codePadTextarea.value === newText) return;
+  const pos = codePadTextarea.selectionStart;
+  codePadTextarea.value = newText;
+  try { codePadTextarea.selectionStart = codePadTextarea.selectionEnd = pos; } catch {}
+});
+
+function handleRemotePadUpdate(payload) {
+  if (!payload.data) return;
+  try {
+    Y.applyUpdate(padDoc, new Uint8Array(base64ToBuf(payload.data)), 'remote');
+  } catch (err) {
+    console.error('pad update failed', err);
+  }
+}
+
+// Sends this side's full pad state to ONE specific peer — called right
+// after the ECDH handshake completes with them (see the 'key' message
+// handler), so a peer who just joined or reconnected (or whose pad drifted
+// while the connection was down) reconverges instead of only getting
+// updates from that point forward. Yjs updates/state are idempotent, so
+// both sides doing this redundantly, or several peers all doing it at
+// once, is harmless — everyone converges on the same document either way.
+function sendPadFullSync(id) {
+  const entry = peers.get(id);
+  if (entry && entry.dataChannel && entry.dataChannel.readyState === 'open') {
+    try {
+      const state = Y.encodeStateAsUpdate(padDoc);
+      entry.dataChannel.send(JSON.stringify({ kind: 'pad-update', data: bufToBase64(state) }));
+    } catch {}
+  }
+}
+
+codePadTextarea.addEventListener('input', () => applyLocalPadDiff(codePadTextarea.value));
+
+// ---------------------------------------------------------------
+// Whiteboard tab — same shared Yjs doc as the text pad above, so it rides
+// the exact same CRDT-sync/full-sync wiring (padDoc.on('update') /
+// sendPadFullSync()) for free — no separate broadcast path needed, and a
+// late joiner or reconnecting peer catches up on drawings exactly the same
+// way they catch up on pad text. Two structures:
+//   - wbLive (Y.Map, keyed by peer id): each person's CURRENTLY-in-progress
+//     stroke, replaced wholesale on every point. Only its own owner ever
+//     writes to their own key, so there's nothing to merge or conflict —
+//     it's what makes strokes visible to everyone else *as they're drawn*,
+//     not just once finished.
+//   - wbStrokes (Y.Array): completed strokes, appended once someone lifts
+//     the pen. Append-only, so concurrent finishes from different people
+//     never conflict either.
+// ---------------------------------------------------------------
+const wbLive = padDoc.getMap('wb-live');
+const wbStrokes = padDoc.getArray('wb-strokes');
+const WB_COLOR = '#ff3b30';
+const WB_MIN_POINT_DIST = 0.004; // normalized (0..1) — skip sub-pixel jitter to keep strokes/updates light
+
+let wbCtx = null;
+let wbDrawing = false;
+let wbCurrentPoints = [];
+let wbRenderedStrokeCount = 0;
+
+function drawWbStroke(ctx, stroke) {
+  if (!ctx || !stroke || !stroke.points || stroke.points.length === 0) return;
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  ctx.strokeStyle = stroke.color || WB_COLOR;
+  ctx.fillStyle = stroke.color || WB_COLOR;
+  ctx.lineWidth = Math.max(2, w * 0.004);
+  const pts = stroke.points;
+  if (pts.length === 1) {
+    ctx.beginPath();
+    ctx.arc(pts[0].x * w, pts[0].y * h, ctx.lineWidth / 2, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x * w, pts[0].y * h);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x * w, pts[i].y * h);
+  ctx.stroke();
+}
+
+// Coordinates are stored normalized (0..1), so unlike the screen-share
+// annotation canvas (which snapshots/restores raw pixels across a resize),
+// a resize here can just redraw everyone's strokes fresh at the new size —
+// simpler and lossless, since the source of truth is the stroke data, not
+// the pixels.
+function redrawWhiteboardFull() {
+  if (!wbCtx) return;
+  wbCtx.clearRect(0, 0, whiteboardCanvas.width, whiteboardCanvas.height);
+  wbStrokes.toArray().forEach((stroke) => drawWbStroke(wbCtx, stroke));
+  wbRenderedStrokeCount = wbStrokes.length;
+  wbLive.forEach((stroke) => drawWbStroke(wbCtx, stroke));
+}
+
+function resizeWhiteboardCanvas() {
+  const rect = whiteboardCanvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(rect.width * dpr));
+  const h = Math.max(1, Math.round(rect.height * dpr));
+  if (whiteboardCanvas.width === w && whiteboardCanvas.height === h) return;
+  whiteboardCanvas.width = w;
+  whiteboardCanvas.height = h;
+  wbCtx = whiteboardCanvas.getContext('2d');
+  wbCtx.lineCap = 'round';
+  wbCtx.lineJoin = 'round';
+  redrawWhiteboardFull();
+}
+window.addEventListener('resize', () => { if (!whiteboardCanvas.classList.contains('hidden')) resizeWhiteboardCanvas(); });
+
+// Completed strokes are append-only — the common case (someone finishes a
+// stroke) only ever needs the new tail drawn, not a full clear+redraw.
+wbStrokes.observe(() => {
+  const len = wbStrokes.length;
+  if (len < wbRenderedStrokeCount) {
+    // Something was removed (Clear) — nothing sensible to diff, start over.
+    redrawWhiteboardFull();
+    return;
+  }
+  const arr = wbStrokes.toArray();
+  for (let i = wbRenderedStrokeCount; i < arr.length; i++) drawWbStroke(wbCtx, arr[i]);
+  wbRenderedStrokeCount = len;
+});
+
+// In-progress strokes change constantly as people draw, and there's only
+// ever a handful of them at once (one per active drawer, capped by
+// MAX_ROOM_SIZE), so a full redraw here is simplest and correct — no
+// "erase the old version of this exact stroke" bookkeeping needed.
+wbLive.observe(() => redrawWhiteboardFull());
+
+function wbPointFromEvent(e) {
+  const rect = whiteboardCanvas.getBoundingClientRect();
+  return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height };
+}
+
+function wbDist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+function commitWbLive() {
+  padDoc.transact(() => { wbLive.set(myId, { color: WB_COLOR, points: wbCurrentPoints.slice() }); }, 'local');
+}
+
+whiteboardCanvas.addEventListener('pointerdown', (e) => {
+  wbDrawing = true;
+  wbCurrentPoints = [wbPointFromEvent(e)];
+  commitWbLive();
+  try { whiteboardCanvas.setPointerCapture(e.pointerId); } catch {}
+});
+whiteboardCanvas.addEventListener('pointermove', (e) => {
+  if (!wbDrawing) return;
+  const p = wbPointFromEvent(e);
+  const last = wbCurrentPoints[wbCurrentPoints.length - 1];
+  if (last && wbDist(last, p) < WB_MIN_POINT_DIST) return; // keep strokes/updates light
+  wbCurrentPoints.push(p);
+  commitWbLive();
+});
+function endWbStroke() {
+  if (!wbDrawing) return;
+  wbDrawing = false;
+  if (wbCurrentPoints.length > 0) {
+    padDoc.transact(() => {
+      wbStrokes.push([{ color: WB_COLOR, points: wbCurrentPoints.slice() }]);
+      wbLive.delete(myId);
+    }, 'local');
+  }
+  wbCurrentPoints = [];
+}
+whiteboardCanvas.addEventListener('pointerup', endWbStroke);
+whiteboardCanvas.addEventListener('pointercancel', endWbStroke);
+whiteboardCanvas.addEventListener('pointerleave', () => { if (wbDrawing) endWbStroke(); });
+
+// ---- Code / Draw tab switching ----
+let padActiveTab = 'code';
+function setPadTab(tab) {
+  padActiveTab = tab;
+  padTabCodeBtn.classList.toggle('active', tab === 'code');
+  padTabDrawBtn.classList.toggle('active', tab === 'draw');
+  codePadTextarea.classList.toggle('hidden', tab !== 'code');
+  whiteboardCanvas.classList.toggle('hidden', tab !== 'draw');
+  padCopyBtn.classList.toggle('hidden', tab !== 'code'); // nothing sensible to "copy" from a drawing
+  padClearBtn.title = tab === 'code' ? 'Clear text (for everyone)' : 'Clear drawing (for everyone)';
+  if (tab === 'code') {
+    codePadTextarea.focus();
+  } else {
+    resizeWhiteboardCanvas();
+  }
+}
+padTabCodeBtn.onclick = () => setPadTab('code');
+padTabDrawBtn.onclick = () => setPadTab('draw');
+
+padBtn.onclick = () => {
+  const showing = !codePadPanel.classList.contains('hidden');
+  if (showing) {
+    codePadPanel.classList.add('hidden');
+  } else {
+    codePadPanel.classList.remove('hidden');
+    setPadTab(padActiveTab);
+  }
+};
+padCloseBtn.onclick = () => codePadPanel.classList.add('hidden');
+padCopyBtn.onclick = async () => {
+  const ok = await copyToClipboard(codePadTextarea.value);
+  flashButton(padCopyBtn, svgIcon(ok ? 'check' : 'x'));
+};
+padClearBtn.onclick = () => {
+  if (padActiveTab === 'draw') {
+    if (wbStrokes.length === 0 && wbLive.size === 0) return;
+    padDoc.transact(() => {
+      wbStrokes.delete(0, wbStrokes.length);
+      wbLive.clear();
+    }, 'local');
+    return;
+  }
+  if (!padYText.length) return;
+  padDoc.transact(() => { padYText.delete(0, padYText.length); }, 'local');
+};
 
 async function toggleMic() {
   if (!localStream) {

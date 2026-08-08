@@ -1,12 +1,16 @@
 // Minimal signaling server.
 //
 // IMPORTANT: This server never sees your messages, calls, or encryption keys.
-// Its only job is to help two browsers exchange WebRTC connection metadata
-// (SDP offers/answers + ICE candidates), coordinate room creation/joining
-// (including optional host approval), and help a dropped peer find their
-// way back into the same room. Once the peer-to-peer connection is open,
-// everything (chat, audio, video, screen share) flows directly between the
-// two browsers, encrypted, and this server is no longer involved.
+// Its only job is to help browsers in the same room exchange WebRTC
+// connection metadata (SDP offers/answers + ICE candidates), coordinate
+// room creation/joining (including optional host approval), and help a
+// dropped peer find their way back into the same room. A room is a mesh —
+// every participant ends up with a direct connection to every other
+// participant (up to MAX_ROOM_SIZE below) — so for a room of N people this
+// server just helps each of the N*(N-1)/2 pairs find each other; once those
+// direct connections are open, everything (chat, files, calls, screen
+// share) flows peer-to-peer, encrypted, and this server is no longer
+// involved.
 
 const express = require('express');
 const http = require('http');
@@ -127,6 +131,14 @@ const HOST_RECONNECT_GRACE_MS = Number(process.env.HOST_RECONNECT_GRACE_MS) || 3
 // }
 const rooms = new Map();
 
+// Mesh P2P means every participant holds a direct connection (and encrypts
+// a call/media stream) to every OTHER participant — cost grows with the
+// square of room size, not linearly. 5 is a realistic ceiling for that on
+// average hardware/bandwidth before video calls in particular start to
+// suffer; text chat/files/the shared pad have much more headroom, but the
+// cap is kept uniform for simplicity rather than being feature-specific.
+const MAX_ROOM_SIZE = 5;
+
 function send(ws, obj) {
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(obj));
@@ -145,11 +157,41 @@ function safeString(val, maxLen) {
   return typeof val === 'string' ? val.trim().slice(0, maxLen) : '';
 }
 
-function otherPeer(roomObj, exceptId) {
+// Names are letters-only — the client already restricts what can be typed,
+// but the server never trusts that (a modified/hostile client could send
+// anything), so this strips down to the same rule independently. Anything
+// that isn't A-Z/a-z is simply dropped rather than rejecting the whole
+// request, since a legitimate client's input should already be clean and
+// this is just defense-in-depth.
+function sanitizeName(val, maxLen) {
+  return typeof val === 'string' ? val.replace(/[^A-Za-z]/g, '').slice(0, maxLen) : '';
+}
+
+// No two people in the same room may share a display name (case-
+// insensitive — "Alex" and "alex" are the same name for this purpose).
+// Checks both admitted peers and anyone still waiting on host approval, so
+// two pending join requests can't collide with each other either.
+function nameTakenInRoom(roomObj, name, excludeId) {
+  const lower = name.toLowerCase();
   for (const [pid, p] of roomObj.peers) {
-    if (pid !== exceptId) return { id: pid, ...p };
+    if (pid !== excludeId && p.name.toLowerCase() === lower) return true;
   }
-  return null;
+  for (const [pid, p] of roomObj.pending) {
+    if (pid !== excludeId && p.name.toLowerCase() === lower) return true;
+  }
+  return false;
+}
+
+// Every other current member of the room (mesh means "the peer" is now
+// potentially several people) — used any time we need to introduce a
+// (re)joining client to everyone already there, or notify everyone else
+// about one member's connection state changing.
+function otherPeers(roomObj, exceptId) {
+  const out = [];
+  for (const [pid, p] of roomObj.peers) {
+    if (pid !== exceptId) out.push({ id: pid, ...p });
+  }
+  return out;
 }
 
 function cleanupRoomIfEmpty(roomId, roomObj) {
@@ -221,7 +263,7 @@ wss.on('connection', (ws) => {
 function handleCreateRoom(ws, msg) {
   const room = safeString(msg.room, 60);
   const id = safeString(msg.id, 100);
-  const name = safeString(msg.name, 10) || 'Host';
+  const name = sanitizeName(msg.name, 10) || 'Host';
   if (!room || !id) return;
 
   if (rooms.has(room)) { send(ws, { type: 'room-exists' }); return; }
@@ -245,7 +287,7 @@ function handleCreateRoom(ws, msg) {
 function handleJoinRoom(ws, msg) {
   const room = safeString(msg.room, 60);
   const id = safeString(msg.id, 100);
-  const name = safeString(msg.name, 10) || 'Guest';
+  const name = sanitizeName(msg.name, 10) || 'Guest';
   if (!room || !id) return;
 
   const roomObj = rooms.get(room);
@@ -257,12 +299,14 @@ function handleJoinRoom(ws, msg) {
     return;
   }
 
-  if (roomObj.peers.size >= 2) {
-    // The room looks full, but the "other" seat might just be someone whose
-    // connection dropped and hasn't reconnected yet (still held during their
-    // reconnect grace period). Don't force a brand-new join attempt to wait
-    // out that whole grace period — bump the stale seat and let them in.
-    // Never bump the host's own seat this way, only a non-creator guest.
+  if (nameTakenInRoom(roomObj, name)) { send(ws, { type: 'name-taken' }); return; }
+
+  if (roomObj.peers.size >= MAX_ROOM_SIZE) {
+    // The room looks full, but one of those seats might just be someone
+    // whose connection dropped and hasn't reconnected yet (still held during
+    // their reconnect grace period). Don't force a brand-new join attempt to
+    // wait out that whole grace period — bump the stale seat and let them
+    // in. Never bump the host's own seat this way, only a non-creator guest.
     let bumped = false;
     for (const [pid, p] of roomObj.peers) {
       if (pid !== roomObj.creatorId && p.disconnectTimer) {
@@ -313,7 +357,15 @@ function handleApproveJoin(ws, msg) {
   if (!pending) return;
   roomObj.pending.delete(msg.id);
 
-  if (roomObj.peers.size >= 2) {
+  // Someone else could have taken this name while this request was still
+  // sitting in the host's approval queue — re-check right before actually
+  // admitting them, not just when they first asked to join.
+  if (nameTakenInRoom(roomObj, pending.name, msg.id)) {
+    send(pending.ws, { type: 'name-taken' });
+    return;
+  }
+
+  if (roomObj.peers.size >= MAX_ROOM_SIZE) {
     send(pending.ws, { type: 'room-full' });
     return;
   }
@@ -321,7 +373,7 @@ function handleApproveJoin(ws, msg) {
   admitPeer(roomObj, ws.roomId, msg.id, pending.name, pending.ws);
 
   // Room is now full — anyone else still waiting on approval can't get in.
-  if (roomObj.peers.size >= 2 && roomObj.pending.size > 0) {
+  if (roomObj.peers.size >= MAX_ROOM_SIZE && roomObj.pending.size > 0) {
     for (const [pid, p] of roomObj.pending) {
       send(p.ws, { type: 'room-full' });
     }
@@ -341,7 +393,7 @@ function handleDeclineJoin(ws, msg) {
 function handleRejoin(ws, msg) {
   const room = safeString(msg.room, 60);
   const id = safeString(msg.id, 100);
-  const name = safeString(msg.name, 10);
+  const name = sanitizeName(msg.name, 10);
   if (!room || !id) return;
 
   const roomObj = rooms.get(room);
@@ -355,7 +407,11 @@ function handleRejoin(ws, msg) {
     entry.disconnectTimer = null;
   }
   entry.ws = ws;
-  if (name) entry.name = name;
+  // Only actually rename them if the new name is both valid and still
+  // free — if someone else picked it up in the meantime (or a stray
+  // reconnect sent a blank one), just keep whatever name they already had
+  // rather than failing the whole reconnect over a naming conflict.
+  if (name && !nameTakenInRoom(roomObj, name, id)) entry.name = name;
   ws.roomId = room;
   ws.peerId = id;
   ws.pendingJoin = false;
@@ -363,8 +419,11 @@ function handleRejoin(ws, msg) {
   const isInitiator = id === roomObj.creatorId;
   send(ws, { type: 'joined', initiator: isInitiator, id, joinMode: roomObj.joinMode, rejoined: true });
 
-  const other = otherPeer(roomObj, id);
-  if (other) {
+  // Re-introduce the rejoining client to everyone else currently in the
+  // room (mesh means there may be several), and let each of them know it's
+  // back — same "peer-joined"/"peer-reconnected" pair as the 1:1 case, just
+  // fanned out to every other member instead of a single "other".
+  for (const other of otherPeers(roomObj, id)) {
     send(ws, { type: 'peer-joined', id: other.id, name: other.name });
     // pcAlive (set by the rejoining client) says whether ITS peer connection
     // survived this blip untouched — forwarded as-is so the other side can
@@ -451,8 +510,9 @@ function handleSocketClose(ws) {
   const peerId = ws.peerId;
   const isHost = peerId === roomObj.creatorId;
 
-  const other = otherPeer(roomObj, peerId);
-  if (other) send(other.ws, { type: 'peer-reconnecting', id: peerId });
+  for (const other of otherPeers(roomObj, peerId)) {
+    send(other.ws, { type: 'peer-reconnecting', id: peerId });
+  }
 
   entry.disconnectTimer = setTimeout(() => {
     const r = rooms.get(roomId);
@@ -463,15 +523,17 @@ function handleSocketClose(ws) {
     if (isHost) {
       // The host never came back — whether their tab closed outright or
       // their connection just never recovered, the room can't meaningfully
-      // continue without them, so it ends automatically instead of sitting
-      // around with nobody able to approve joiners or end it.
+      // continue without them (only they can approve joiners or end the
+      // room), so it ends automatically for everyone still in it instead of
+      // sitting around orphaned.
       endRoomNow(roomId, r);
       return;
     }
 
     r.peers.delete(peerId);
-    const remaining = otherPeer(r, peerId);
-    if (remaining) send(remaining.ws, { type: 'peer-left', id: peerId, permanent: true });
+    for (const remaining of otherPeers(r, peerId)) {
+      send(remaining.ws, { type: 'peer-left', id: peerId, permanent: true });
+    }
     cleanupRoomIfEmpty(roomId, r);
   }, isHost ? HOST_RECONNECT_GRACE_MS : RECONNECT_GRACE_MS);
 }
