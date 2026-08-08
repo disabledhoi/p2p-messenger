@@ -1,119 +1,228 @@
 # P2P Messenger
 
-A minimal, self-hosted peer-to-peer messenger with:
+A self-hosted, peer-to-peer chat and calling app for small groups. One link
+gets everyone in — no accounts, no installs, and once the connection is up,
+the server never sees a single message, file, call, or keystroke.
 
-- 💬 Text messaging (end-to-end encrypted with ECDH + AES-GCM) — reply, edit, and delete (for you or for everyone), like WhatsApp/Signal
-- 🎙️ Audio calls
-- 🎥 Video calls
-- 🖥️ Screen sharing, with your system/tab audio always included automatically
-- 🚪 Create a room (host) or join one any time — you don't need to be online at the same moment
-- 🔒 Optional host approval: require the host to accept each person before they join, or let anyone with the link in
-- 🔗 One-click "copy invite link" so joining is a single click (name entry only)
-- 🔁 Automatic reconnect: a dropped connection (bad wifi, etc.) tries to rejoin the same room instead of kicking anyone out
-- ⛔ "End room" closes a room for everyone — the code is immediately free again for anyone to start a new room with
-- ⬇️ One-click chat backup as a downloadable `.zip` (upload it wherever you like — Drive, Dropbox, a USB stick)
+Built for the "instant, works anywhere, nothing stored" pitch: create a
+room, share a link (or a QR code), and up to 5 people are talking directly
+to each other over an encrypted mesh — on the same Wi-Fi or across the
+world.
+
+<!--
+  Screenshots go here. Suggested set (drop images into docs/screenshots/
+  and update the paths below):
+    docs/screenshots/home.png        — landing screen
+    docs/screenshots/chat-roster.png — main chat with the roster panel open
+    docs/screenshots/call.png        — a video call or the group audio call bar
+    docs/screenshots/pad.png         — the collaborative code pad / whiteboard
+    docs/screenshots/qr-invite.png   — the lobby's QR code invite
+
+  ![Home screen](docs/screenshots/home.png)
+  ![Chat with roster](docs/screenshots/chat-roster.png)
+  ![Call in progress](docs/screenshots/call.png)
+  ![Collaborative pad](docs/screenshots/pad.png)
+-->
+
+## Contents
+
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Quick start](#quick-start)
+- [Creating and joining a room](#creating-and-joining-a-room)
+- [Calls and screen sharing](#calls-and-screen-sharing)
+- [Collaborative pad and whiteboard](#collaborative-pad-and-whiteboard)
+- [File transfer](#file-transfer)
+- [Connection method and the mesh](#connection-method-and-the-mesh)
+- [Reconnecting and ending a room](#reconnecting-and-ending-a-room)
+- [TURN server (optional)](#turn-server-optional)
+- [Configuration reference](#configuration-reference)
+- [Deploying](#deploying)
+- [Limitations](#limitations)
+
+## Features
+
+**Messaging**
+- End-to-end encrypted text chat (ECDH key exchange + AES-256-GCM), on top
+  of WebRTC's own transport encryption
+- Reply, edit, and delete (for yourself, or for everyone)
+- Voice notes, with automatic codec fallback across browsers
+- Local `.zip` chat backup — nothing is ever stored server-side
+
+**Rooms, up to 5 people**
+- Full mesh: everyone holds a direct encrypted connection to everyone else
+  — no relay-through-host, no single point of failure
+- One-click invite link, or a QR code for scanning it in directly
+- Optional host approval, or let anyone with the link join instantly
+- Display names are letters-only and must be unique within a room
+- A live roster panel shows who's in the room and their connection state
+
+**Calls and sharing**
+- 1:1 audio and video calls
+- Group audio calls: ring everyone currently in the room, each person
+  accepts or declines individually, full mesh audio between everyone who
+  joins (video stays 1:1 for now)
+- Screen sharing with system/tab audio included automatically
+- Draw or point directly on a shared screen, live, for both sides to see
+
+**Collaboration**
+- A shared code/text pad with live, conflict-free co-editing (CRDT), plus a
+  whiteboard tab for freehand drawing — both fully sync to anyone who joins
+  late or reconnects, not just from that point forward
+
+**Reliability**
+- Automatic reconnect after a dropped connection or a page reload
+- Optional self-hosted TURN relay fallback, with visible consent from
+  both sides before switching over — never silent
+- Clear connection-method indicator: local network, direct internet, mesh,
+  or backup relay
 
 ## How it works
 
-A small signaling server (Node + WebSocket) helps two browsers find each
-other, coordinate room creation/joining (including optional host
-approval), and help a dropped peer find their way back into the same
-room. It swaps WebRTC connection details (SDP/ICE) between the two
-browsers. Once the peer-to-peer connection is up, **all chat, audio,
-video, and screen share data flows directly between the two browsers**
-— the server never sees any of it and stores nothing.
+A small signaling server (Node + Express + `ws`) helps browsers find each
+other and exchange WebRTC connection details — room creation/joining,
+optional host approval, and reconnect handling. It never sees chat
+content, files, or media. Once connections are established, everyone in
+the room is directly peer-to-peer with everyone else:
 
-Chat messages get an extra layer of encryption on top of WebRTC's own
-transport encryption: each browser generates a fresh ECDH keypair,
-they exchange public keys directly over the data channel, derive a
-shared AES-256-GCM key, and encrypt every message (including replies
-and edits) with it before sending. The signaling server never sees
-this key.
+```
+   Alice ─────────────── Bob
+     \                   /
+      \                 /
+       \               /
+         \           /
+            Carol
+```
 
-## Run it
+Every pairwise link is its own independent, encrypted WebRTC connection.
+Chat, files, the pad, and calls each ride their own logic on top of that,
+but none of it ever touches the server.
+
+On top of WebRTC's built-in transport encryption, chat messages get a
+second layer: each browser generates a fresh ECDH keypair per session,
+exchanges public keys directly over the data channel with every other
+participant, derives a separate AES-256-GCM key per pair, and encrypts
+every message, reply, and edit with it before sending. The signaling
+server never sees any of these keys.
+
+## Quick start
+
+Requires Node.js 18+.
 
 ```bash
 npm install
 npm start
 ```
 
-This starts the server on `http://localhost:3000`.
+This starts the server on `http://localhost:3000`. Open it in two or more
+browser tabs (or share your machine's IP with someone on the same network)
+to try it out.
 
 ## Creating and joining a room
 
-- **Create a room**: pick (or generate) a room code, choose whether
-  anyone with the code/link can join instantly or whether you want to
-  approve each person first, and click Create. You'll land in a
-  waiting screen with the room code and a "copy invite link" button.
+- **Create a room**: pick or generate a room code, choose whether anyone
+  with the code/link can join instantly or whether you want to approve
+  each person first, and click Create. You'll land on a screen with the
+  room code, an invite link, and a QR code to share.
 - **Join a room**: enter the room code (or open an invite link, which
-  fills it in for you), pick a name, and click Join. If the host
-  requires approval, you'll wait until they accept you.
-- Unlike a plain video-call link, you don't both need to click at the
-  same moment — the host's room stays open waiting for someone to
-  join, whenever that happens to be.
-- Only 2 people per room. A room only exists in server memory while
-  it's active — there's no account system or room directory.
+  fills it in for you), pick a display name, and click Join. Names are
+  letters only and must be unique in that room — you'll be asked to pick
+  a different one if it's already taken.
+- Unlike a plain video-call link, you don't both need to be online at the
+  same moment — the room stays open waiting for people to join.
+- Up to 5 people per room. Rooms only exist in server memory while
+  active — there's no account system, database, or room directory.
 
-## Reconnecting after a dropped connection
+## Calls and screen sharing
 
-If someone's connection drops (bad wifi, phone lock, etc.), they are
-**not** removed from the room. The app automatically tries to
-reconnect them — including recovering automatically after a page
-reload — before giving up. The other person sees a "waiting to
-reconnect" notice instead of being kicked back to the home screen.
+- **1:1 calls**: either person can start an audio or video call at any
+  time; either side can end it, notifying the other and closing their
+  call UI too.
+- **Group audio calls** (3+ people in the room): starting a call rings
+  everyone currently connected. Each person independently accepts or
+  declines — there's no "host" of the call, and audio flows directly
+  between every pair of people who've joined, mesh-style. Video calls
+  stay 1:1 only.
+- Screen sharing always includes your system/tab audio alongside the
+  video, automatically. Requires a desktop browser (most mobile browsers
+  don't expose a screen-capture API to the page).
+- While someone is sharing their screen, either side can draw or point on
+  it live — a lightweight way to give directions or highlight something
+  without any remote-control risk.
+- On phones, a call opens as a small draggable bubble; tap it to go
+  fullscreen. A camera-switch button toggles between front and rear
+  cameras mid-call.
 
-- A **guest's** dropped connection is held for about 90 seconds.
-- The **host's** dropped connection is held for about 60 seconds —
-  see "Ending a room" below for why theirs is shorter and handled
-  differently.
+## Collaborative pad and whiteboard
 
-If reconnecting fails (grace period expired, or the room was ended),
-you're guided back to try joining again.
+A shared panel (the code pad button in the topbar) with two tabs:
 
-## Ending a room
+- **Code** — a live, shared text area. Everyone's edits merge
+  conflict-free using a CRDT (Yjs), so simultaneous typing — even from
+  someone who was briefly disconnected — always converges correctly.
+- **Draw** — a shared freehand whiteboard, synced the same CRDT way.
 
-Only the host can end a room, and it's their only way to leave —
-there's no separate "Leave" button for the host, just "End room" in
-the chat screen. This notifies everyone still connected and closes
-the room for good — but the room code itself isn't reserved or
-blocked afterward. As soon as it ends, that code is immediately free
-again for anyone (including the same host) to create a brand new room
-with — it just starts a fresh, empty room rather than reopening the
-old conversation.
+Both tabs fully replay their history to anyone who joins the room late or
+reconnects, not just new changes going forward — so nobody ever sees a
+half-empty pad just because they weren't there when it started.
 
-This also happens automatically if the host disappears without
-clicking anything — closes the tab, loses power, whatever. The server
-can't tell the difference between "the host's tab is gone" and "the
-host's internet is just slow" (both look identical: the connection
-just drops), so it treats both the same way: it waits about a minute
-for the host to reconnect, and if the room is still working normally
-by then, nothing happens. If a full minute passes with no host, the
-room ends automatically for whoever's left — since only the host can
-approve joiners or end the room, there's no good reason to leave it
-open indefinitely with no host.
+## File transfer
 
-The guest, on the other hand, has a plain **Leave** button — leaving
-just disconnects them; the room stays open for the host.
+- Files are streamed in encrypted chunks with backpressure-aware sending —
+  memory usage stays flat regardless of file size, and chunk size adapts
+  automatically to what each specific connection can handle.
+- Small files (≤25MB) sent to the whole room appear as one shared bubble
+  with combined progress.
+- Larger files are offered individually to each recipient, who can accept
+  or decline — no one is forced to receive something they didn't agree to.
+- On desktop Chrome/Edge, accepted files can be written straight to disk
+  as they arrive, with no practical size limit. Elsewhere, incoming files
+  are capped at 500MB (held in memory); in-session media is auto-trimmed
+  if the chat's memory footprint passes 500MB, with a warning shown at
+  400MB.
 
-## TURN server (optional — fixes calls that won't connect on some networks)
+## Connection method and the mesh
 
-By default this app only uses public STUN servers, which is enough for most
-connections. It fails in one specific situation: **both people are behind
-carrier-grade NAT (CGNAT)** — common on mobile data and a growing number of
-home ISPs that have run out of IPv4 addresses — with no public IPv6 either.
-CGNAT boxes are usually "symmetric" NATs, and two symmetric NATs can't
-hole-punch each other no matter how many times it retries. If that's your
-situation, connections (including chat, since it rides the same WebRTC
-data channel) will simply never establish.
+A badge in the topbar shows how you're currently connected to the room:
 
-The fix is a TURN server: both browsers connect *outward* to it (always
-possible), and it relays the still end-to-end-encrypted traffic between them
-when a direct route isn't possible. This is entirely optional — nothing
-changes if you skip it.
+| Badge | Meaning |
+|---|---|
+| **Local network** | Directly connected over the same Wi-Fi/LAN — no internet used |
+| **Direct** | Directly connected peer-to-peer over the internet |
+| **Backup relay** | A direct route couldn't be established; traffic is relayed (still end-to-end encrypted) |
+| **Mesh P2P** | 3+ people in the room, and every connection is local or direct |
+
+Once a 3rd person joins, no single badge can honestly describe every
+pairwise connection at once — if even one of them needs the backup relay,
+the badge switches to **Backup relay** to flag that, and a system message
+tells the room which two people it involves.
+
+## Reconnecting and ending a room
+
+If someone's connection drops (bad Wi-Fi, phone lock, tab reload), they
+are **not** removed from the room — the app tries to reconnect them
+automatically, including recovering after a full page reload, within a
+short grace period before giving up. Everyone else sees a brief
+"reconnecting" notice instead of a "peer left" message.
+
+- The host's only way to leave is **End room**, which closes it for
+  everyone (also triggered automatically if the host disappears without
+  clicking anything and doesn't come back within the grace period).
+- Everyone else has a plain **Leave** button — the room stays open for
+  whoever's left.
+- Ending a room doesn't reserve its code — it's immediately free for
+  anyone (including the same host) to start a fresh room with.
+
+## TURN server (optional)
+
+By default this app only uses public STUN servers, which is enough for
+most connections. It falls short in one specific situation: **two people
+both behind carrier-grade NAT (CGNAT)** — common on mobile data and some
+home ISPs — with no public IPv6 either. A TURN server fixes this by
+relaying the still end-to-end-encrypted traffic when a direct route isn't
+possible. This is entirely optional.
 
 ### 1. Run coturn
-
-Easiest via Docker, on any small VPS with a public IP:
 
 ```bash
 docker run -d --name coturn --network host \
@@ -127,96 +236,63 @@ docker run -d --name coturn --network host \
   --realm=your-server-ip-or-domain
 ```
 
-(Or `apt install coturn` and put the equivalent lines in
-`/etc/turnserver.conf` — either way, `use-auth-secret` +
-`static-auth-secret` are the important bits; this app generates short-lived
-credentials against that same secret instead of a fixed username/password.)
-
 Open these ports in your firewall/security group: `3478` (UDP+TCP),
 `5349` (UDP+TCP, only if using TLS), and the **whole relay range**
-`49152-65535/UDP` — this last one is the one people usually forget, and
-without it coturn can't actually relay any media.
-
-For TLS (`turns:`), point coturn at a real cert (e.g. via certbot) — not
-required, but some restrictive networks only allow TURN-over-TLS on port
-443/5349.
+`49152-65535/UDP` — coturn can't relay any media without it.
 
 ### 2. Point this app at it
-
-Set these environment variables wherever you run `npm start`:
 
 ```bash
 TURN_URLS="turn:your-server-ip:3478,turns:your-server-ip:5349"
 TURN_SECRET="CHANGE_ME_TO_A_LONG_RANDOM_STRING"   # same value as static-auth-secret above
 ```
 
-That's it — the server mints a fresh, time-limited TURN credential
-(6-hour expiry by default, override with `TURN_CRED_TTL_SECONDS`) every
-time a browser loads the page, and WebRTC automatically falls back to it
-only when a direct P2P route can't be found. Leave `TURN_SECRET` unset and
-the app behaves exactly as before (STUN-only).
+The server mints a fresh, short-lived TURN credential every time a
+browser loads the page. Leave `TURN_SECRET` unset and the app behaves
+exactly as before (STUN-only, no relay fallback offered).
 
-## Using it across two different networks
+## Configuration reference
 
-`localhost:3000` only works for testing on one machine. To actually
-use this between two different people:
+Environment variables, all optional:
 
-1. Deploy this project (as-is) to any small Node hosting service —
-   e.g. Render, Railway, Fly.io, a $5 VPS, etc. It's a plain
-   Express + `ws` app, so most Node hosts work out of the box.
-2. One person creates a room and shares the invite link or code with
-   the other, who joins using the deployed URL.
-3. Note: WebRTC needs to punch through NAT. The public Google STUN
-   servers (already configured) handle most home networks fine. If
-   one of you is behind a strict corporate/hotel firewall, the P2P
-   connection may fail to establish — that's a general WebRTC
-   limitation, not specific to this app. Adding a TURN server (e.g.
-   from a provider like Twilio or Metered) would fix that, but isn't
-   included here to keep things simple and free.
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `3000` | HTTP/WebSocket listen port |
+| `TURN_URLS` | *(unset)* | Comma-separated TURN server URLs |
+| `TURN_SECRET` | *(unset)* | Shared secret for minting TURN credentials (must match coturn's `static-auth-secret`) |
+| `TURN_CRED_TTL_SECONDS` | `21600` (6h) | How long each minted TURN credential stays valid |
+| `RECONNECT_GRACE_MS` | `30000` | How long a guest's dropped connection is held open for reconnect |
+| `HOST_RECONNECT_GRACE_MS` | `30000` | Same, for the host — the room auto-ends if they don't return in time |
 
-## Calls & screen sharing
+## Deploying
 
-- Either person can end a call (audio, video, or screen share) at any
-  time — hanging up notifies the other side and closes their call UI
-  too.
-- Screen sharing always requests your system/tab audio alongside the
-  video, so what's playing on your screen is heard by the other
-  person automatically — no separate toggle needed. Your microphone
-  is completely unaffected by this. Whether system audio is actually
-  available depends on your OS/browser (e.g. sharing a Chrome tab
-  usually includes its audio; sharing an entire screen on macOS often
-  doesn't provide system audio at the OS level — that's a platform
-  limitation, not something this app can work around).
-- On phones, a call opens as a small draggable popup (like WhatsApp/
-  Signal) instead of taking over the whole screen. Tap it to go
-  full-screen; tap the ⛶/⬆️ button again to shrink it back down.
-- On phones, a 🔄 button in the call controls switches between the front
-  and rear camera mid-call — the other person's view updates in place,
-  and your microphone isn't affected. It's hidden while screen sharing
-  (there's no camera feed to switch then) and on desktop, where it
-  doesn't apply.
-- Screen sharing requires a desktop browser — most mobile browsers
-  don't expose the API a webpage needs to capture the screen.
+This is a plain Express + `ws` app — most Node hosts work out of the box
+(a small VPS, Render, Railway, Fly.io, etc.).
 
-## Messages: reply, edit, delete
+1. Copy `server.js` and everything in `public/` to your server.
+2. `npm install` (only needed the first time, or after a dependency
+   change — check `package.json`).
+3. Start/restart the process (however you manage it — `pm2`, `systemd`,
+   plain `node server.js`, etc.).
 
-Hover a message (or tap it on touch devices) to see reply/edit/delete
-icons. Replies show a quoted preview you can tap to jump to the
-original. Edits show an "edited" tag. Deleting your own message offers
-"delete for everyone" (removes it from both screens) or "delete for
-me" (only your view); deleting a message you received only removes it
-from your own view.
+`index.html` is served with `Cache-Control: no-cache`, and every other
+asset it loads carries a version query string that changes on every
+deploy — so a normal page refresh always picks up the latest version,
+with no hard-refresh or cache-clearing needed for anyone already using
+the site.
 
-## Notes & limitations (by design, per your spec)
+## Limitations
 
-- Only 2 people per room.
-- No offline message delivery, and no message history across a full
-  page reload — this is intentionally pure P2P with nothing stored on
-  a server. (A dropped *connection* does auto-reconnect; a closed tab
-  starts a fresh chat view when you come back, even though the room
-  itself is still there to rejoin.)
-- No server-side chat storage — backups are local `.zip` downloads only.
-- No TURN server *required* — works great on most home networks. If
-  both people are behind CGNAT (common on mobile data) or a very
-  restrictive corporate network, see "TURN server" above to add your
-  own self-hosted coturn as a fallback.
+- Up to 5 people per room — a genuine full mesh gets expensive fast
+  beyond that (every person holds a direct connection to every other
+  person).
+- Video calls and screen sharing are 1:1 only; group calls are audio-only
+  for now.
+- No offline message delivery and no message history across a full page
+  reload — this is intentionally pure P2P with nothing stored server-side.
+  (A dropped *connection* auto-reconnects; a closed tab starts a fresh
+  chat view when you come back, even though the room itself is still
+  there to rejoin.)
+- Screen sharing requires a desktop browser.
+- No TURN server is required by default — only needed if both people are
+  behind restrictive/CGNAT networks; see [TURN server](#turn-server-optional) above.
