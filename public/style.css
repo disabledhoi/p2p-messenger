@@ -67,6 +67,92 @@ body {
 .card h2 { margin: 6px 0 4px; font-size: 19px; text-align: center; }
 .subtitle { color: var(--muted); margin: 0 0 24px; font-size: 14px; }
 
+/* ---------------------------------------------------------------
+   Brand reveal (home screen) — the logo drops/scales in with a soft
+   glow blooming behind it, then everything else below it fades up in a
+   quick stagger so the screen doesn't just pop into existence. The glow
+   settles into a slow, subtle breathing loop afterwards rather than
+   just stopping dead, so the first screen still feels a little alive
+   while someone reads the subtitle/decides what to click. */
+.brand-logo-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 4px 0 10px;
+}
+.brand-logo-wrap::before {
+  content: '';
+  position: absolute;
+  width: 70%;
+  aspect-ratio: 1;
+  max-width: 240px;
+  top: 45%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.6);
+  background: radial-gradient(circle, rgba(79, 157, 255, 0.4), rgba(200, 70, 220, 0.18) 45%, transparent 72%);
+  filter: blur(18px);
+  opacity: 0;
+  pointer-events: none;
+  animation: brandGlowIn 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards,
+             brandGlowPulse 4.5s ease-in-out 1.8s infinite;
+}
+.brand-logo {
+  position: relative;
+  width: min(230px, 62vw);
+  height: auto;
+  display: block;
+  opacity: 0;
+  transform: translateY(16px) scale(0.86);
+  filter: drop-shadow(0 10px 26px rgba(79, 108, 255, 0.35));
+  animation: brandLogoIn 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards;
+}
+@keyframes brandLogoIn {
+  0% { opacity: 0; transform: translateY(16px) scale(0.86); }
+  55% { opacity: 1; }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes brandGlowIn {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
+  55% { opacity: 1; }
+  100% { opacity: 0.5; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes brandGlowPulse {
+  0%, 100% { opacity: 0.35; transform: translate(-50%, -50%) scale(1); }
+  50% { opacity: 0.6; transform: translate(-50%, -50%) scale(1.08); }
+}
+/* Everything under the logo fades up in a quick stagger instead of
+   appearing all at once alongside it. */
+#home-screen .subtitle,
+#home-screen #show-create-btn,
+#home-screen #show-join-btn,
+#home-screen .hint {
+  opacity: 0;
+  animation: brandFadeUp 0.55s ease-out forwards;
+}
+#home-screen .subtitle { animation-delay: 0.46s; }
+#home-screen #show-create-btn { animation-delay: 0.58s; }
+#home-screen #show-join-btn { animation-delay: 0.68s; }
+#home-screen .hint { animation-delay: 0.78s; }
+@keyframes brandFadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* Motion-sensitive users get the same end state instantly, no animation. */
+@media (prefers-reduced-motion: reduce) {
+  .brand-logo-wrap::before,
+  .brand-logo,
+  #home-screen .subtitle,
+  #home-screen #show-create-btn,
+  #home-screen #show-join-btn,
+  #home-screen .hint {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .brand-logo-wrap::before { opacity: 0.35 !important; transform: translate(-50%, -50%) !important; }
+}
+
 label {
   display: block;
   font-size: 13px;
@@ -207,14 +293,209 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 .pad-tab:hover { color: var(--text); }
 .pad-tab.active { background: var(--accent); color: #fff; }
 
-#whiteboard-canvas {
+/* ---- Collaborative whiteboard ("Board" tab) ---- */
+#code-pad-panel.maximized {
+  width: min(1100px, 94vw);
+  height: 86vh;
+  right: 3vw;
+  bottom: 5vh;
+}
+
+#board-panel {
   flex: 1;
-  width: 100%;
-  display: block;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#board-panel.hidden { display: none; }
+
+#board-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  background: var(--panel-2);
+  border-bottom: 1px solid #232b36;
+}
+.board-tool-btn {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  color: var(--muted, #8a93a3);
+  cursor: pointer;
+  flex: none;
+}
+.board-tool-btn .icon-svg { width: 16px; height: 16px; }
+.board-tool-btn:hover { background: rgba(255,255,255,0.06); color: var(--text); }
+.board-tool-btn.active { background: var(--accent); color: #fff; }
+.board-tool-btn:disabled { opacity: 0.35; cursor: default; }
+.board-toolbar-sep { width: 1px; height: 20px; background: #2a323e; margin: 0 4px; flex: none; }
+#board-color-input {
+  width: 26px; height: 26px; padding: 0; border: none; border-radius: 6px; background: none; cursor: pointer; flex: none;
+}
+#board-width-input { width: 60px; flex: none; }
+
+.board-popover {
+  position: absolute;
+  top: 44px;
+  right: 8px;
+  z-index: 20;
+  background: var(--panel-2, #1a2029);
+  border: 1px solid #2a323e;
+  border-radius: 10px;
+  padding: 6px;
+  min-width: 180px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.board-popover.hidden { display: none; }
+.board-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  color: var(--text);
+  font-size: 13px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: left;
+}
+.board-menu-item:hover { background: rgba(255,255,255,0.06); }
+.board-menu-label { font-size: 11px; color: var(--muted, #8a93a3); padding: 6px 10px 2px; text-transform: uppercase; letter-spacing: 0.04em; }
+.board-menu-sep { height: 1px; background: #2a323e; margin: 4px 2px; }
+.board-check { margin-left: auto; color: var(--accent); }
+#board-bg-swatches { display: flex; gap: 8px; padding: 4px 10px 8px; }
+.board-bg-swatch {
+  width: 24px; height: 24px; border-radius: 50%; cursor: pointer;
+  border: 2px solid transparent;
+}
+.board-bg-swatch[data-bg="dark"] { background: #0d1117; }
+.board-bg-swatch[data-bg="light"] { background: #f5f6f8; }
+.board-bg-swatch[data-bg="sand"] { background: #f1e9d8; }
+.board-bg-swatch[data-bg="slate"] { background: #1b2430; }
+.board-bg-swatch.active { border-color: var(--accent); }
+
+#board-canvas-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
   background: #0d1117;
-  cursor: crosshair;
+}
+#board-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
   touch-action: none;
 }
+#board-cursors-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.board-cursor { position: absolute; top: 0; left: 0; pointer-events: none; will-change: transform; }
+.board-cursor svg { display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5)); }
+.board-cursor-label {
+  position: absolute;
+  left: 14px; top: 12px;
+  white-space: nowrap;
+  font-size: 10.5px;
+  color: #fff;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+#board-text-editor {
+  position: absolute;
+  background: rgba(0,0,0,0.15);
+  border: 1.5px dashed #4dabf7;
+  border-radius: 4px;
+  outline: none;
+  resize: none;
+  padding: 4px 6px;
+  font-family: system-ui, sans-serif;
+  line-height: 1.25;
+}
+#board-text-editor.hidden { display: none; }
+
+#board-presence-strip {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: -4px;
+  z-index: 10;
+}
+.board-presence-chip {
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 600; color: #fff;
+  border: 2px solid #0d1117;
+  margin-left: -6px;
+}
+.board-presence-chip:first-child { margin-left: 0; }
+
+#board-present-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(20,24,31,0.92);
+  border: 1px solid #2a323e;
+  border-radius: 20px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  color: var(--text);
+  z-index: 15;
+}
+#board-present-banner.hidden { display: none; }
+#board-stop-follow-btn {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 14px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#board-zoom-controls {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(20,24,31,0.92);
+  border: 1px solid #2a323e;
+  border-radius: 20px;
+  padding: 4px 6px;
+  z-index: 10;
+}
+#board-zoom-controls button {
+  width: 24px; height: 24px;
+  border: none; background: none; color: var(--text);
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px;
+}
+#board-zoom-controls button:hover { background: rgba(255,255,255,0.08); }
+#board-zoom-controls .icon-svg { width: 14px; height: 14px; }
+#board-zoom-level { font-size: 11.5px; color: var(--muted, #8a93a3); min-width: 34px; text-align: center; }
 
 @media (max-width: 640px) {
   #code-pad-panel {
@@ -225,6 +506,30 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
     height: 65vh;
     border-radius: 14px 14px 0 0;
   }
+  #code-pad-panel.maximized { height: 92vh; }
+  /* Compact floating toolbar instead of the desktop layout — icon-only,
+     pinned to the bottom of the canvas rather than the panel header, so it
+     reads as a Miro/FigJam-style floating tool tray on a small screen. */
+  #board-toolbar {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    top: auto;
+    transform: translateX(-50%);
+    z-index: 12;
+    background: rgba(20,24,31,0.95);
+    border: 1px solid #2a323e;
+    border-radius: 22px;
+    padding: 5px 6px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: calc(100% - 20px);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  }
+  #board-panel { position: relative; }
+  #board-color-input, #board-width-input { display: none; } /* reachable via nothing lost — defaults are fine on mobile, keeps the tray short */
+  .board-popover { top: auto; bottom: 60px; right: 8px; }
+  #board-zoom-controls { bottom: 66px; }
 }
 
 .back-btn {
@@ -1062,7 +1367,11 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   .invite-btn { width: 54px; height: 54px; font-size: 21px; }
   .invite-actions { gap: 22px; }
 
-  #audio-call-bar { top: calc(60px + env(safe-area-inset-top)); }
+  #audio-call-bar,
+  #group-call-bar,
+  #group-call-joinable-bar {
+    top: calc(60px + env(safe-area-inset-top));
+  }
 }
 
 .bubble-close {
@@ -1219,6 +1528,50 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   min-width: 0;
 }
 
+/* Same pill shape as the audio/group call bars above, but a passive
+   "there's a call, come join whenever" notice rather than an in-call
+   control strip — accent-colored Join button instead of a row of red
+   hang-up circles, since nothing here is destructive. */
+#group-call-joinable-bar {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 20px);
+  background: var(--panel-2);
+  border: 1px solid #2a323e;
+  border-radius: 30px;
+  padding: 7px 8px 7px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 60;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+}
+#group-call-joinable-bar .acb-icon { color: var(--accent); }
+#group-call-joinable-bar .acb-label {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+#group-call-joinable-bar #group-call-join-btn {
+  /* .primary-btn's base rule is meant for full-width form buttons (width:
+     100%, margin-top: 20px) — left un-overridden, that made this button
+     balloon to fill almost the entire pill, squeezing .acb-label down to
+     zero width and pushing the button down out of vertical alignment,
+     which is what actually produced the "two overlapping pills with the
+     label missing" look reported. Same fix already used for #send-btn
+     (see "#composer .primary-btn" below). */
+  width: auto;
+  margin-top: 0;
+  flex: none;
+  padding: 6px 16px;
+  font-size: 13px;
+  border-radius: 20px;
+}
+
 /* Floating, draggable group video call panel — up to 5 people. Same visual
    language as #video-area above (dark panel, grabbable header, floating on
    desktop / full-screen-with-minimize-bubble on mobile), but a responsive
@@ -1330,6 +1683,29 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   flex-direction: column;
 }
 #group-video-area:fullscreen #group-video-grid { flex: 1; max-height: none; }
+
+/* .call-bottom-bar's default (see the base rule above) is an absolute
+   overlay floating near the bottom of its panel — right for the 1:1 call
+   panel, where it's floating over ONE big video with room to spare, and
+   right for fullscreen group calls, where the grid genuinely fills the
+   screen. But in the small windowed group-call panel the grid tiles fill
+   every pixel of a ~100-140px-tall box with nothing spare underneath, so
+   the same absolute-overlay math instead planted the pill directly on top
+   of whichever tile sits in the middle — visually looking like that
+   participant's video "isn't showing" when it's actually just covered.
+   Pulling the bar into normal flow here reserves real space below the
+   grid for it instead, exactly like Meet's own windowed (non-fullscreen)
+   call view. Minimized/bubble modes hide this bar entirely (see below),
+   so they're excluded here to avoid fighting that rule. */
+#group-video-area:not(:fullscreen):not(.desktop-minimized):not(.mobile-minimized) .call-bottom-bar {
+  position: static;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  width: fit-content;
+  justify-content: center;
+  margin: 4px auto 10px;
+}
 
 /* Desktop minimize — same Discord-pop-out treatment as the 1:1 panel,
    using the bubble-main/bubble-self roles computed in

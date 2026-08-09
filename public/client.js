@@ -66,6 +66,19 @@ const ICONS = {
   fileText: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>',
   shieldCheck: '<path d="M20 13c0 5-3.5 7.5-7.5 8.5-.16.05-.34.05-.5 0C8 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
   moreVertical: '<circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/>',
+  // ---- Whiteboard tool icons ----
+  highlighter: '<path d="m9 11-6 6v3h3l6-6"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
+  typeTool: '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>',
+  stickyNote: '<path d="M3 3h12l6 6v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M15 3v6h6"/>',
+  square: '<rect x="3" y="3" width="18" height="18" rx="2"/>',
+  circle: '<circle cx="12" cy="12" r="9"/>',
+  minus: '<line x1="5" y1="12" x2="19" y2="12"/>',
+  arrowRight: '<line x1="4" y1="12" x2="17" y2="12"/><polyline points="11 5 18 12 11 19"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
+  undo: '<path d="M3 7v6h6"/><path d="M3 13a9 9 0 1 0 3-7.7L3 7"/>',
+  redo: '<path d="M21 7v6h-6"/><path d="M21 13a9 9 0 1 1-3-7.7L21 7"/>',
+  sparkles: '<path d="M9.5 2 11 6.5 15.5 8 11 9.5 9.5 14 8 9.5 3.5 8 8 6.5 9.5 2z"/><path d="M18.5 13 19.5 16 22.5 17 19.5 18 18.5 21 17.5 18 14.5 17 17.5 16z"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
 };
 
 function svgIcon(name) {
@@ -164,11 +177,40 @@ const padBtn = $('pad-btn');
 const codePadPanel = $('code-pad-panel');
 const codePadTextarea = $('code-pad-textarea');
 const padTabCodeBtn = $('pad-tab-code');
-const padTabDrawBtn = $('pad-tab-draw');
-const whiteboardCanvas = $('whiteboard-canvas');
+const padTabBoardBtn = $('pad-tab-board');
 const padCopyBtn = $('pad-copy-btn');
 const padClearBtn = $('pad-clear-btn');
 const padCloseBtn = $('pad-close-btn');
+const boardMaximizeBtn = $('board-maximize-btn');
+// ---- Whiteboard ("Board" tab) DOM refs ----
+const boardPanel = $('board-panel');
+const boardToolbar = $('board-toolbar');
+const boardCanvas = $('board-canvas');
+const boardCanvasWrap = $('board-canvas-wrap');
+const boardCursorsLayer = $('board-cursors-layer');
+const boardTextEditor = $('board-text-editor');
+const boardImageBtn = $('board-image-btn');
+const boardImageInput = $('board-image-input');
+const boardColorInput = $('board-color-input');
+const boardWidthInput = $('board-width-input');
+const boardUndoBtn = $('board-undo-btn');
+const boardRedoBtn = $('board-redo-btn');
+const boardDeleteBtn = $('board-delete-btn');
+const boardMoreBtn = $('board-more-btn');
+const boardMoreMenu = $('board-more-menu');
+const boardGridToggle = $('board-grid-toggle');
+const boardGridCheck = $('board-grid-check');
+const boardBgSwatches = $('board-bg-swatches');
+const boardPresentBtn = $('board-present-btn');
+const boardAiBtn = $('board-ai-btn');
+const boardAiMenu = $('board-ai-menu');
+const boardPresentBanner = $('board-present-banner');
+const boardPresentText = $('board-present-text');
+const boardStopFollowBtn = $('board-stop-follow-btn');
+const boardZoomOutBtn = $('board-zoom-out-btn');
+const boardZoomInBtn = $('board-zoom-in-btn');
+const boardZoomLevel = $('board-zoom-level');
+const boardFitBtn = $('board-fit-btn');
 const memoryWarningBanner = $('memory-warning-banner');
 const memoryWarningText = $('memory-warning-text');
 const memoryWarningBackupBtn = $('memory-warning-backup-btn');
@@ -239,6 +281,9 @@ const groupCallTimerEl = $('group-call-timer');
 const groupCallRosterEl = $('group-call-roster');
 const groupCallMuteBtn = $('group-call-mute-btn');
 const groupCallLeaveBtn = $('group-call-leave-btn');
+const groupCallJoinableBar = $('group-call-joinable-bar');
+const groupJoinableLabel = $('group-joinable-label');
+const groupCallJoinBtn = $('group-call-join-btn');
 const groupInviteIcon = $('group-invite-icon');
 const groupInviteStatusText = $('group-invite-status-text');
 
@@ -374,7 +419,27 @@ function makePeerEntry(id, name) {
 
 function peerList() { return [...peers.values()]; }
 // The one other peer, when (and only when) calls are actually possible.
-function callEligiblePeer() { return peers.size === 1 ? peers.values().next().value : null; }
+// New 1:1 calls can only ever be *started* while there's exactly one other
+// person in the room (see audioCallBtn/videoCallBtn — anything more and
+// sendGroupCallInvite() takes over instead). But a 1:1 call already in
+// progress needs to keep working even if a 3rd person joins mid-call —
+// without this fallback, the moment peers.size ticks up to 2, this
+// returned null, syncPrimaryMirror() nulled out `pc`/`dataChannel` for
+// the ongoing call's peer, and the call got yanked out from under both
+// participants purely because someone else joined the room, with no
+// actual disconnection involved. So: still exactly one other person →
+// that's the eligible peer as before; otherwise, if a call is actively
+// running with someone (callPhase/inCall), keep pointing at THEM
+// specifically as long as their connection is still up, rather than
+// dropping the reference just because the room grew.
+function callEligiblePeer() {
+  if (peers.size === 1) return peers.values().next().value;
+  if (peerId && (callPhase !== 'idle' || inCall)) {
+    const entry = peers.get(peerId);
+    if (entry && entry.dataChannel && entry.dataChannel.readyState === 'open') return entry;
+  }
+  return null;
+}
 function connectedPeers() { return peerList().filter((e) => e.dataChannel && e.dataChannel.readyState === 'open'); }
 
 // Keeps the legacy bare call/screen-share/annotation code (which predates
@@ -1180,6 +1245,11 @@ function onPeerJoined(data) {
   teardownPeerConnection(id);
   setupPeerConnection(id, name);
   updateRoster();
+  // Someone new just showed up — if the two of us already in the room are
+  // mid-call, that call needs to survive this (see callEligiblePeer()) and
+  // ideally become joinable by them too, rather than just quietly staying
+  // a private 1:1 conversation they can never get into.
+  maybeUpgradeActiveCallToGroup();
 }
 
 function onPeerLeft(data) {
@@ -1777,15 +1847,11 @@ function teardownPeerConnection(id, { permanent = false } = {}) {
   // completes — see attemptResumeTransfersWith().
   failTransfersForPeer(id, 'Connection was lost before this finished.', { permanent });
 
-  // If they disconnected mid-stroke on the whiteboard, their in-progress
-  // line would otherwise sit there forever (never finalized, never
-  // cleared) — clean it up locally, which also syncs the removal to
-  // everyone else via the normal pad update pipeline. wbLive only exists
-  // once the whiteboard section below has run, which it always has by the
-  // time any real connection could actually tear down.
-  if (typeof wbLive !== 'undefined' && wbLive.has(id)) {
-    padDoc.transact(() => { wbLive.delete(id); }, 'local');
-  }
+  // Clean up their board presence (cursor, selection, any in-progress
+  // stroke, Present-mode following) — all of this is ephemeral and local,
+  // so there's nothing to sync, just state to drop instead of leaving a
+  // stale cursor or dangling in-progress stroke on-screen forever.
+  if (typeof boardHandlePeerGone !== 'undefined') boardHandlePeerGone(id);
 
   // Whatever they were doing in a group audio/video call has no way to
   // continue once their connection is gone — clean up their slot instead of
@@ -1793,16 +1859,27 @@ function teardownPeerConnection(id, { permanent = false } = {}) {
   // video tile behind.
   if (typeof groupCallState !== 'undefined' && groupCallState !== 'idle' && groupCallParticipants.has(id)) {
     const wasIn = groupCallParticipants.get(id) === 'in';
+    const wasHost = id === groupCallInviterId;
     groupCallParticipants.delete(id);
     groupCallTracksAdded.delete(id);
     teardownGroupCallAudioWith(id);
-    if (wasIn) addSystemMessage(`${entry.name} left the call.`);
-    if (groupCallState === 'ringing-in' && id === groupCallInviterId) {
-      hideGroupCallInviteUI();
+    if (wasHost) {
+      // The host dropping is the same as them explicitly ending the call —
+      // there's no one left with the authority to keep it "joinable", so
+      // don't leave a stale banner around for a call that's really over.
+      addSystemMessage(`${entry.name} ended the call for everyone.`);
+      if (groupCallState === 'ringing-in') { hideGroupCallInviteUI(); stopRingtone(); }
+      if (groupCallState === 'active') teardownMyGroupCallMedia();
       resetGroupCallState();
     } else {
+      if (wasIn) addSystemMessage(`${entry.name} left the call.`);
       updateGroupCallBarUI();
       maybeAutoLeaveIfAlone();
+      if (groupCallState === 'available') {
+        const anyoneIn = [...groupCallParticipants.values()].some((s) => s === 'in');
+        if (!anyoneIn) resetGroupCallState();
+        else updateJoinableBannerUI();
+      }
     }
   }
 
@@ -1830,6 +1907,7 @@ function teardownPeerConnection(id, { permanent = false } = {}) {
   callPhase = 'idle';
   pendingCallType = null;
   hideInviteOverlay();
+  stopRingtone();
   stopCallTimer();
   audioCallBtn.classList.remove('active');
   videoCallBtn.classList.remove('active');
@@ -1901,7 +1979,21 @@ function attachDataChannel(id, channel) {
       updateRoster();
       addSystemMessage(`Connected to ${entry.name}. Messages are end-to-end encrypted.`);
       sendPadFullSync(id);
+      sendBoardFullSync(id);
       attemptResumeTransfersWith(id);
+      // Someone joining mid-call has no way to have seen the original
+      // 'invite' broadcast — it went out before they were even connected.
+      // Bring them up to speed on whatever call I know about (in progress
+      // or just watching the join banner myself) so they immediately get
+      // the "Join call" option instead of being stuck outside it until
+      // someone starts a brand new call.
+      if (groupCallState === 'active' || groupCallState === 'available') {
+        sendGroupCallSignalTo(id, 'call-status', groupCallId, {
+          callType: groupCallType,
+          hostId: groupCallInviterId,
+          participants: [...groupCallParticipants.entries()].filter(([, s]) => s === 'in'),
+        });
+      }
       return;
     }
 
@@ -2085,6 +2177,16 @@ function attachDataChannel(id, channel) {
 
     if (payload.kind === 'pad-update') {
       handleRemotePadUpdate(payload);
+      return;
+    }
+
+    if (payload.kind === 'board-update') {
+      handleRemoteBoardUpdate(payload);
+      return;
+    }
+
+    if (payload.kind === 'board-presence') {
+      boardHandlePresence(id, payload);
       return;
     }
 
@@ -4302,6 +4404,63 @@ function failTransfersForPeer(id, message, { permanent = false } = {}) {
 }
 
 // ---------------------------------------------------------------
+// Ringtone — a plain two-tone ring generated with Web Audio, not an
+// external audio file, so there's nothing to fetch/bundle and it works
+// offline. Same helper covers the 1:1 and group call ring/ringback cases:
+// 'incoming' (someone's calling me) is a slightly lower, warmer pair of
+// tones repeating like a classic phone bell; 'outgoing' (I'm calling,
+// waiting for them to pick up) is a single higher, shorter ringback tone,
+// same cadence as a dial tone ringing out.
+// ---------------------------------------------------------------
+let ringAudioCtx = null;
+let ringIntervalId = null;
+
+function ensureRingAudioCtx() {
+  if (ringAudioCtx && ringAudioCtx.state !== 'closed') return ringAudioCtx;
+  try {
+    ringAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  } catch {
+    ringAudioCtx = null;
+  }
+  return ringAudioCtx;
+}
+
+function startRingtone(pattern) {
+  stopRingtone();
+  const ctx = ensureRingAudioCtx();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  const playCycle = () => {
+    const now = ctx.currentTime;
+    const tones = pattern === 'outgoing' ? [{ t: 0, freq: 480 }] : [{ t: 0, freq: 440 }, { t: 0.42, freq: 440 }];
+    tones.forEach(({ t, freq }) => {
+      try {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0, now + t);
+        gain.gain.linearRampToValueAtTime(0.16, now + t + 0.04);
+        gain.gain.setValueAtTime(0.16, now + t + 0.3);
+        gain.gain.linearRampToValueAtTime(0, now + t + 0.36);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + t);
+        osc.stop(now + t + 0.4);
+      } catch {
+        // Ringtone is a nice-to-have — never let a synth glitch break the
+        // actual call flow around it.
+      }
+    });
+  };
+  playCycle();
+  ringIntervalId = setInterval(playCycle, 2200);
+}
+
+function stopRingtone() {
+  if (ringIntervalId) { clearInterval(ringIntervalId); ringIntervalId = null; }
+}
+
+// ---------------------------------------------------------------
 // Calls: ring → accept/decline, like a real phone call. Nothing
 // touches the mic or camera until the callee actually accepts.
 // ---------------------------------------------------------------
@@ -4317,6 +4476,7 @@ function sendCallInvite(type) {
   pendingCallType = type;
   showInviteOverlay('outgoing', type);
   sendCallSignal(type === 'video' ? 'invite-video' : 'invite-audio');
+  startRingtone('outgoing');
   updateTopButtonsDisabled();
 }
 
@@ -4342,6 +4502,7 @@ inviteCancelBtn.onclick = () => {
   callPhase = 'idle';
   pendingCallType = null;
   hideInviteOverlay();
+  stopRingtone();
   updateTopButtonsDisabled();
 };
 
@@ -4351,6 +4512,7 @@ inviteDeclineBtn.onclick = () => {
   callPhase = 'idle';
   pendingCallType = null;
   hideInviteOverlay();
+  stopRingtone();
   updateTopButtonsDisabled();
 };
 
@@ -4358,6 +4520,7 @@ inviteAcceptBtn.onclick = async () => {
   if (callPhase !== 'incoming') return;
   const type = pendingCallType;
   hideInviteOverlay();
+  stopRingtone();
   // Request fullscreen synchronously within this click, before any `await` —
   // browsers revoke the "user gesture" needed for the Fullscreen API once
   // the call stack unwinds past an awaited async boundary.
@@ -4851,6 +5014,10 @@ async function startCall(constraints) {
   if (constraints.video) videoCallBtn.classList.add('active');
   updateTopButtonsDisabled();
   addSystemMessage(constraints.video ? 'Video call started.' : 'Audio call started.');
+  // Edge case: a 3rd person could've joined the room in the gap between
+  // ringing and actually answering — catch that here too, not just on the
+  // next person to join after this.
+  maybeUpgradeActiveCallToGroup();
   return true;
 }
 
@@ -4908,10 +5075,12 @@ function handleRemoteCallSignal(action) {
     callPhase = 'incoming';
     pendingCallType = type;
     showInviteOverlay('incoming', type);
+    startRingtone('incoming');
     updateTopButtonsDisabled();
   } else if (action === 'accept') {
     if (callPhase !== 'outgoing') return;
     hideInviteOverlay();
+    stopRingtone();
     const type = pendingCallType;
     startCall({ audio: true, video: type === 'video' }).then((ok) => {
       if (!ok) {
@@ -4924,6 +5093,7 @@ function handleRemoteCallSignal(action) {
   } else if (action === 'decline') {
     if (callPhase !== 'outgoing') return;
     hideInviteOverlay();
+    stopRingtone();
     addSystemMessage(`${peerName} declined the call.`);
     callPhase = 'idle';
     pendingCallType = null;
@@ -4931,12 +5101,14 @@ function handleRemoteCallSignal(action) {
   } else if (action === 'cancel') {
     if (callPhase !== 'incoming') return;
     hideInviteOverlay();
+    stopRingtone();
     addSystemMessage(`${peerName} cancelled the call.`);
     callPhase = 'idle';
     pendingCallType = null;
     updateTopButtonsDisabled();
   } else if (action === 'busy') {
     hideInviteOverlay();
+    stopRingtone();
     addSystemMessage(`${peerName} is already in a call.`);
     callPhase = 'idle';
     pendingCallType = null;
@@ -5158,6 +5330,7 @@ function endCall(notifyPeer = true) {
   callPhase = 'idle';
   pendingCallType = null;
   hideInviteOverlay();
+  stopRingtone();
   stopCallTimer();
   audioCallBtn.classList.remove('active');
   videoCallBtn.classList.remove('active');
@@ -5214,9 +5387,20 @@ function updateLocalMediaButtons() {
 // everywhere else in this app. Whoever isn't in the call yet just doesn't
 // have tracks flowing to/from them until they join.
 // ---------------------------------------------------------------
-let groupCallState = 'idle'; // 'idle' | 'ringing-in' | 'active'
+// 'idle' — no call I know about.
+// 'ringing-in' — a fresh invite is up, I haven't answered yet.
+// 'active' — I'm in the call right now.
+// 'available' — a call is going on and I know about it (I declined it,
+//   left it early, or heard about it after joining the room late), but
+//   I'm not in it — the joinable banner (#group-call-joinable-bar) lets me
+//   hop in at any point instead of that being a one-shot decision.
+let groupCallState = 'idle';
 let groupCallId = null;
-let groupCallInviterId = null; // set only while ringing-in — who invited me
+// Doubles as "who's the host" for the lifetime of the call, not just while
+// ringing-in — set for the person who ran sendGroupCallInvite() too (see
+// there), so everyone agrees on who has the authority to end it for
+// everyone rather than just leaving it running for whoever's left.
+let groupCallInviterId = null;
 let groupCallType = 'audio'; // 'audio' | 'video' — decided by whoever starts the call
 const groupCallParticipants = new Map(); // peerId -> 'ringing' | 'in' | 'declined'
 let groupCallLocalStream = null; // mic (+ camera, for video calls) — independent of the 1:1 call's `localStream`
@@ -5248,10 +5432,10 @@ function broadcastGroupCallSignal(action, extra = {}) {
   broadcastRaw({ kind: 'group-call', action, callId: groupCallId, ...extra });
 }
 
-function sendGroupCallSignalTo(id, action, callId) {
+function sendGroupCallSignalTo(id, action, callId, extra = {}) {
   const entry = peers.get(id);
   if (entry && entry.dataChannel && entry.dataChannel.readyState === 'open') {
-    entry.dataChannel.send(JSON.stringify({ kind: 'group-call', action, callId }));
+    entry.dataChannel.send(JSON.stringify({ kind: 'group-call', action, callId, ...extra }));
   }
 }
 
@@ -5516,18 +5700,53 @@ function removeGroupCallSendersFrom(id) {
   });
 }
 
-function resetGroupCallState() {
-  groupCallState = 'idle';
-  groupCallId = null;
-  groupCallInviterId = null;
-  groupCallType = 'audio';
-  groupCallParticipants.clear();
+function resetGroupCallButtonIcons() {
   groupCallMuted = false;
   groupCameraOff = false;
   groupCallCurrentFacingMode = 'user';
   if (groupCallMuteBtn) { setIcon(groupCallMuteBtn, 'mic'); groupCallMuteBtn.classList.remove('active'); groupCallMuteBtn.title = 'Mute'; }
   if (groupToggleMicBtn) { setIcon(groupToggleMicBtn, 'mic'); groupToggleMicBtn.classList.remove('active'); groupToggleMicBtn.title = 'Mute/Unmute'; }
   if (groupToggleCamBtn) { setIcon(groupToggleCamBtn, 'video'); groupToggleCamBtn.classList.remove('active'); groupToggleCamBtn.title = 'Camera on/off'; }
+}
+
+// The call is truly over for me — nothing left to rejoin (host ended it,
+// or I was the last one out). Compare with downgradeToAvailable() below,
+// which is the "still going on without me" case.
+function resetGroupCallState() {
+  groupCallState = 'idle';
+  groupCallId = null;
+  groupCallInviterId = null;
+  groupCallType = 'audio';
+  groupCallParticipants.clear();
+  resetGroupCallButtonIcons();
+  stopRingtone();
+  updateJoinableBannerUI();
+}
+
+// The call is still going on without me (I declined it, left it, or just
+// found out about it as a late room-joiner) — keep the callId/host/
+// participants bookkeeping around so the "Join call" banner can drop me
+// straight back in later via acceptGroupCall(), instead of only getting
+// one shot at the original invite.
+function downgradeToAvailable() {
+  groupCallState = 'available';
+  resetGroupCallButtonIcons();
+  stopRingtone();
+  updateJoinableBannerUI();
+}
+
+function updateJoinableBannerUI() {
+  if (!groupCallJoinableBar) return;
+  if (groupCallState !== 'available') {
+    groupCallJoinableBar.classList.add('hidden');
+    return;
+  }
+  const inCount = [...groupCallParticipants.values()].filter((s) => s === 'in').length;
+  if (groupJoinableLabel) {
+    const kind = groupCallType === 'video' ? 'Video call' : 'Audio call';
+    groupJoinableLabel.textContent = inCount > 0 ? `${kind} in progress (${inCount})` : `${kind} in progress`;
+  }
+  groupCallJoinableBar.classList.remove('hidden');
 }
 
 function startGroupCallTimer() {
@@ -5661,16 +5880,30 @@ function maybeAutoLeaveIfAlone() {
   }
 }
 
-function leaveGroupCall(notifyOthers = true) {
-  if (groupCallState === 'idle') return;
-  if (notifyOthers) broadcastGroupCallSignal('leave');
+function teardownMyGroupCallMedia() {
   for (const id of groupCallTracksAdded) removeGroupCallSendersFrom(id);
   const allMediaIds = new Set([...groupCallAudioEls.keys(), ...groupVideoTiles.keys()]);
   for (const id of allMediaIds) teardownGroupCallAudioWith(id);
   groupCallTracksAdded.clear();
   if (groupCallLocalStream) { groupCallLocalStream.getTracks().forEach((t) => t.stop()); groupCallLocalStream = null; }
   hideGroupCallUI();
-  resetGroupCallState();
+}
+
+function leaveGroupCall(notifyOthers = true) {
+  if (groupCallState === 'idle') return;
+  // The person who started the call leaving isn't "one participant fewer" —
+  // it's the call ending, full stop, for everyone still on it (and for
+  // anyone sitting on the "Join call" banner too). Everyone else leaving
+  // is ordinary — the call just keeps going without them, and they get
+  // downgraded to that same joinable banner instead of losing track of it.
+  const amIHost = notifyOthers && myId != null && groupCallInviterId === myId;
+  if (notifyOthers) broadcastGroupCallSignal(amIHost ? 'end' : 'leave');
+  if (groupCallState === 'active') teardownMyGroupCallMedia();
+  if (!notifyOthers || amIHost) {
+    resetGroupCallState();
+  } else {
+    downgradeToAvailable();
+  }
   updateTopButtonsDisabled();
 }
 
@@ -5678,21 +5911,29 @@ function declineGroupCall() {
   if (groupCallState !== 'ringing-in') return;
   broadcastGroupCallSignal('decline'); // reaches the inviter and anyone else already in/ringing
   hideGroupCallInviteUI();
-  resetGroupCallState();
+  // Not resetGroupCallState() — the call keeps going without me, and I
+  // should still be able to join it later from the banner.
+  downgradeToAvailable();
 }
 
 async function acceptGroupCall() {
-  if (groupCallState !== 'ringing-in') return;
+  if (groupCallState !== 'ringing-in' && groupCallState !== 'available') return;
   hideGroupCallInviteUI();
+  stopRingtone();
   try {
     groupCallLocalStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: groupCallType === 'video' });
   } catch (err) {
     addSystemMessage('Could not access microphone' + (groupCallType === 'video' ? '/camera' : '') + ': ' + err.message);
     broadcastGroupCallSignal('decline');
-    resetGroupCallState();
+    // The call itself is still going on without me — same as a plain
+    // decline, I should still get another shot at joining from the banner
+    // (maybe after fixing mic/camera permissions) rather than losing track
+    // of the call entirely.
+    downgradeToAvailable();
     return;
   }
   groupCallState = 'active';
+  updateJoinableBannerUI();
   // The inviter is "in" by construction — they never send themselves an
   // accept — and anyone else who accepted while we were still deciding is
   // already marked 'in' in our map from those broadcasts arriving earlier.
@@ -5712,6 +5953,86 @@ async function acceptGroupCall() {
   updateTopButtonsDisabled();
 }
 
+// A 3rd person joining the room while the other two are already mid-call
+// used to just kill the call outright (see the callEligiblePeer() fix
+// above) — now it stays up AND turns into a proper joinable group call in
+// place, live media and all, instead of forcing the original two to hang
+// up and redial as a group. Both original participants run this
+// independently (no waiting on a signal to decide) and agree on who's
+// "host" the same simple way: whoever's peer id sorts first, purely so
+// there's a single, deterministic answer instead of a race — see the
+// 'upgrade' signal below for how the other side adopts the same callId.
+function maybeUpgradeActiveCallToGroup() {
+  if (callPhase !== 'active' || groupCallState !== 'idle') return;
+  if (peers.size <= 1 || !peerId || !localStream) return;
+  const otherId = peerId;
+  const otherEntry = peers.get(otherId);
+  if (!otherEntry) return;
+  const otherName = peerName;
+  const type = isAudioOnlyCall ? 'audio' : 'video';
+  const remoteStream = remoteVideo.srcObject;
+  const iAmHost = myId < otherId;
+
+  groupCallType = type;
+  groupCallInviterId = iAmHost ? myId : otherId;
+  groupCallState = 'active';
+  groupCallLocalStream = localStream; // same live tracks, now shared with whoever else joins
+  groupCallCurrentFacingMode = currentFacingMode || 'user';
+  groupCallParticipants.clear();
+  groupCallParticipants.set(otherId, 'in');
+  groupCallTracksAdded.add(otherId); // already flowing on the existing connection — nothing to add
+
+  // Carry over whatever mute/camera state was already set on the 1:1
+  // call — the underlying tracks (and their .enabled flags) don't change,
+  // only which buttons/icons reflect them.
+  const audioTrack = localStream.getAudioTracks()[0];
+  groupCallMuted = !!(audioTrack && !audioTrack.enabled);
+  [groupCallMuteBtn, groupToggleMicBtn].forEach((btn) => {
+    if (!btn) return;
+    setIcon(btn, groupCallMuted ? 'micOff' : 'mic');
+    btn.classList.toggle('active', groupCallMuted);
+    btn.title = groupCallMuted ? 'Unmute' : 'Mute';
+  });
+  const camTrack = localStream.getVideoTracks()[0];
+  groupCameraOff = !!(camTrack && !camTrack.enabled);
+  if (groupToggleCamBtn) {
+    setIcon(groupToggleCamBtn, groupCameraOff ? 'videoOff' : 'video');
+    groupToggleCamBtn.classList.toggle('active', groupCameraOff);
+    groupToggleCamBtn.title = groupCameraOff ? 'Turn camera on' : 'Turn camera off';
+  }
+
+  if (iAmHost) {
+    groupCallId = genTransferId();
+    sendGroupCallSignalTo(otherId, 'upgrade', groupCallId, { callType: type });
+  }
+
+  // Fold the 1:1 panel into the group one — same call, same media, just a
+  // different (grid-shaped) window onto it from here on.
+  if (isAudioOnlyCall) {
+    audioCallBar.classList.add('hidden');
+  } else {
+    hideVideoArea();
+  }
+  callPhase = 'idle';
+  inCall = false;
+  stopCallTimer();
+
+  if (type === 'video') {
+    const selfTile = ensureGroupVideoTile('self', 'You');
+    if (selfTile) {
+      selfTile.querySelector('video').srcObject = localStream;
+      selfTile.classList.toggle('muted', groupCallMuted);
+      selfTile.classList.toggle('video-off', groupCameraOff);
+    }
+    attachSpeakerAnalyser('self', localStream);
+    const otherTile = ensureGroupVideoTile(otherId, otherName);
+    if (otherTile) otherTile.querySelector('video').srcObject = remoteStream;
+  }
+  showGroupCallUI();
+  updateTopButtonsDisabled();
+  addSystemMessage('Someone joined the room — your call is now a group call, and they can join in anytime.');
+}
+
 async function sendGroupCallInvite(type = 'audio') {
   if (groupCallState !== 'idle' || callPhase !== 'idle') return;
   const targets = connectedPeers();
@@ -5725,6 +6046,7 @@ async function sendGroupCallInvite(type = 'audio') {
   groupCallType = type;
   groupCallCurrentFacingMode = 'user';
   groupCallId = genTransferId();
+  groupCallInviterId = myId; // I'm the host — see leaveGroupCall()'s amIHost check
   groupCallState = 'active';
   groupCallParticipants.clear();
   targets.forEach((t) => groupCallParticipants.set(t.id, 'ringing'));
@@ -5825,9 +6147,12 @@ function handleGroupCallSignal(fromId, payload) {
   if (!fromEntry) return;
 
   if (action === 'invite') {
-    if (groupCallState !== 'idle' || callPhase !== 'idle') {
-      // Already on a call (group or 1:1) — same "busy" treatment a real
-      // phone would give a second incoming call.
+    if (groupCallState === 'ringing-in' || groupCallState === 'active' || callPhase !== 'idle') {
+      // Already ringing/on a call (group or 1:1) — same "busy" treatment a
+      // real phone would give a second incoming call. Being merely
+      // 'available' on a DIFFERENT call doesn't count as busy here since
+      // that's not an active call, just a stale banner — let the fresh
+      // invite override it.
       sendGroupCallSignalTo(fromId, 'decline', callId);
       return;
     }
@@ -5837,6 +6162,84 @@ function handleGroupCallSignal(fromId, payload) {
     groupCallState = 'ringing-in';
     groupCallParticipants.clear();
     showGroupCallInviteUI(fromEntry.name, groupCallType);
+    startRingtone('incoming');
+    return;
+  }
+
+  // A late room-joiner (or anyone who's simply never heard of this call)
+  // gets brought up to speed by whoever's already in it — see the
+  // 'key'-exchange handler where this gets sent. Doesn't override anything
+  // I already know about, and isn't itself a ring — just enough info to
+  // light up the "Join call" banner.
+  if (action === 'call-status') {
+    if (groupCallState !== 'idle') return;
+    groupCallId = callId;
+    groupCallInviterId = payload.hostId || fromId;
+    groupCallType = payload.callType === 'video' ? 'video' : 'audio';
+    groupCallParticipants.clear();
+    (payload.participants || []).forEach(([pid, status]) => {
+      if (pid !== myId) groupCallParticipants.set(pid, status);
+    });
+    groupCallParticipants.set(fromId, 'in'); // whoever told me is in it themselves
+    downgradeToAvailable();
+    return;
+  }
+
+  // The other side of maybeUpgradeActiveCallToGroup() — my ongoing 1:1
+  // call with them just got promoted to a group call because a 3rd person
+  // joined the room. Only trust this from the actual peer I'm on that call
+  // with; anything else is either stale or not meant for me.
+  if (action === 'upgrade') {
+    if (callPhase !== 'active' || peerId !== fromId || groupCallState !== 'idle') return;
+    const otherId = fromId;
+    const otherName = fromEntry.name;
+    const type = payload.callType === 'video' ? 'video' : 'audio';
+    const remoteStream = remoteVideo.srcObject;
+    groupCallId = callId;
+    groupCallType = type;
+    groupCallInviterId = otherId; // they generated the callId — they're the deterministic host
+    groupCallState = 'active';
+    groupCallLocalStream = localStream;
+    groupCallParticipants.clear();
+    groupCallParticipants.set(otherId, 'in');
+    groupCallTracksAdded.add(otherId);
+    const audioTrack = localStream.getAudioTracks()[0];
+    groupCallMuted = !!(audioTrack && !audioTrack.enabled);
+    [groupCallMuteBtn, groupToggleMicBtn].forEach((btn) => {
+      if (!btn) return;
+      setIcon(btn, groupCallMuted ? 'micOff' : 'mic');
+      btn.classList.toggle('active', groupCallMuted);
+      btn.title = groupCallMuted ? 'Unmute' : 'Mute';
+    });
+    const camTrack = localStream.getVideoTracks()[0];
+    groupCameraOff = !!(camTrack && !camTrack.enabled);
+    if (groupToggleCamBtn) {
+      setIcon(groupToggleCamBtn, groupCameraOff ? 'videoOff' : 'video');
+      groupToggleCamBtn.classList.toggle('active', groupCameraOff);
+      groupToggleCamBtn.title = groupCameraOff ? 'Turn camera on' : 'Turn camera off';
+    }
+    if (isAudioOnlyCall) {
+      audioCallBar.classList.add('hidden');
+    } else {
+      hideVideoArea();
+    }
+    callPhase = 'idle';
+    inCall = false;
+    stopCallTimer();
+    if (type === 'video') {
+      const selfTile = ensureGroupVideoTile('self', 'You');
+      if (selfTile) {
+        selfTile.querySelector('video').srcObject = localStream;
+        selfTile.classList.toggle('muted', groupCallMuted);
+        selfTile.classList.toggle('video-off', groupCameraOff);
+      }
+      attachSpeakerAnalyser('self', localStream);
+      const otherTile = ensureGroupVideoTile(otherId, otherName);
+      if (otherTile) otherTile.querySelector('video').srcObject = remoteStream;
+    }
+    showGroupCallUI();
+    updateTopButtonsDisabled();
+    addSystemMessage('Someone joined the room — your call is now a group call, and they can join in anytime.');
     return;
   }
 
@@ -5845,6 +6248,18 @@ function handleGroupCallSignal(fromId, payload) {
   // background noise at this point.
   if (callId !== groupCallId) return;
 
+  if (action === 'end') {
+    // The host ending it is authoritative — everyone's call ends together,
+    // rather than the mesh just quietly losing one participant and
+    // everyone else carrying on. Applies no matter what state I'm in:
+    // still ringing, actively on it, or just watching the join banner.
+    addSystemMessage(`${fromEntry.name} ended the call for everyone.`);
+    if (groupCallState === 'ringing-in') hideGroupCallInviteUI();
+    if (groupCallState === 'active') teardownMyGroupCallMedia();
+    resetGroupCallState();
+    updateTopButtonsDisabled();
+    return;
+  }
   if (action === 'accept') {
     groupCallParticipants.set(fromId, 'in');
     if (groupCallState === 'active') {
@@ -5852,11 +6267,13 @@ function handleGroupCallSignal(fromId, payload) {
       if (groupCallType === 'video') ensureGroupVideoTile(fromId, fromEntry.name);
     }
     updateGroupCallBarUI();
+    updateJoinableBannerUI();
     return;
   }
   if (action === 'decline') {
     groupCallParticipants.set(fromId, 'declined');
     updateGroupCallBarUI();
+    updateJoinableBannerUI();
     return;
   }
   if (action === 'mute' || action === 'unmute') {
@@ -5878,15 +6295,14 @@ function handleGroupCallSignal(fromId, payload) {
     removeGroupCallSendersFrom(fromId); // no-op if we'd never added one
     teardownGroupCallAudioWith(fromId);
     groupCallTracksAdded.delete(fromId);
-    if (groupCallState === 'ringing-in' && fromId === groupCallInviterId) {
-      addSystemMessage(`${fromEntry.name} ended the call.`);
-      hideGroupCallInviteUI();
-      resetGroupCallState();
-      return;
-    }
     addSystemMessage(`${fromEntry.name} left the call.`);
     updateGroupCallBarUI();
     maybeAutoLeaveIfAlone();
+    if (groupCallState === 'available') {
+      const anyoneIn = [...groupCallParticipants.values()].some((s) => s === 'in');
+      if (!anyoneIn) resetGroupCallState(); // nobody's left in it — nothing to join anymore
+      else updateJoinableBannerUI();
+    }
   }
 }
 
@@ -5895,6 +6311,12 @@ groupInviteAcceptBtn.onclick = () => {
   acceptGroupCall();
 };
 groupInviteDeclineBtn.onclick = () => declineGroupCall();
+if (groupCallJoinBtn) {
+  groupCallJoinBtn.onclick = () => {
+    if (groupCallType === 'video') attemptGroupVideoMobileFullscreen(); // must run before any `await` inside acceptGroupCall
+    acceptGroupCall();
+  };
+}
 groupCallMuteBtn.onclick = () => toggleGroupCallMute();
 groupCallLeaveBtn.onclick = () => leaveGroupCall(true);
 if (groupToggleMicBtn) groupToggleMicBtn.onclick = () => toggleGroupCallMute();
@@ -6260,177 +6682,1066 @@ function sendPadFullSync(id) {
 codePadTextarea.addEventListener('input', () => applyLocalPadDiff(codePadTextarea.value));
 
 // ---------------------------------------------------------------
-// Whiteboard tab — same shared Yjs doc as the text pad above, so it rides
-// the exact same CRDT-sync/full-sync wiring (padDoc.on('update') /
-// sendPadFullSync()) for free — no separate broadcast path needed, and a
-// late joiner or reconnecting peer catches up on drawings exactly the same
-// way they catch up on pad text. Two structures:
-//   - wbLive (Y.Map, keyed by peer id): each person's CURRENTLY-in-progress
-//     stroke, replaced wholesale on every point. Only its own owner ever
-//     writes to their own key, so there's nothing to merge or conflict —
-//     it's what makes strokes visible to everyone else *as they're drawn*,
-//     not just once finished.
-//   - wbStrokes (Y.Array): completed strokes, appended once someone lifts
-//     the pen. Append-only, so concurrent finishes from different people
-//     never conflict either.
+// Collaborative Whiteboard ("Board" tab) — Miro/FigJam-inspired but
+// lightweight, built to sit *alongside* a call rather than replace the
+// screen. Two clearly separate layers, per the intended architecture:
+//
+//   PERSISTENT (boardDoc, its own Yjs doc): the objects on the board and
+//   their properties (shapes, strokes, text, stickies, images, connectors).
+//   Synced exactly the way the text pad above is — boardDoc.on('update')
+//   broadcasts binary CRDT updates to everyone over the data channel, and a
+//   fresh/reconnecting peer gets a full-state catch-up (sendBoardFullSync)
+//   from the 'key' exchange handshake. This keeps running in the
+//   background even while the panel is closed, so a late joiner is fully
+//   caught up whether or not they've opened the board yet.
+//
+//   EPHEMERAL (plain JSON messages, kind: 'board-presence'): cursors,
+//   selections, in-progress strokes and who's-looking-at-the-board
+//   presence. None of this is part of boardDoc and none of it is
+//   persisted — it's fire-and-forget, exactly like the existing
+//   typing/recording 'presence' signal, and it only flows while a peer
+//   actually has the board panel open.
+//
+// BoardSync is the only thing that touches dataChannel/peers directly —
+// every rendering/tool/UI function below calls into BoardSync's small API
+// instead, so the canvas code doesn't know or care that the transport is
+// WebRTC data channels.
 // ---------------------------------------------------------------
-const wbLive = padDoc.getMap('wb-live');
-const wbStrokes = padDoc.getArray('wb-strokes');
-const WB_COLOR = '#ff3b30';
-const WB_MIN_POINT_DIST = 0.004; // normalized (0..1) — skip sub-pixel jitter to keep strokes/updates light
+const boardDoc = new Y.Doc();
+const boardObjects = boardDoc.getMap('objects');
+const boardMeta = boardDoc.getMap('meta');
+const boardUndoManager = new Y.UndoManager(boardObjects, { trackedOrigins: new Set(['local']) });
+const boardImageCache = new Map(); // object id -> decoded <img>, so images aren't re-decoded every render
+const boardRemoteLiveStrokes = new Map(); // peer id -> in-progress stroke (ephemeral, never persisted)
 
-let wbCtx = null;
-let wbDrawing = false;
-let wbCurrentPoints = [];
-let wbRenderedStrokeCount = 0;
+const BoardSync = {
+  broadcastOp(update) {
+    const msg = JSON.stringify({ kind: 'board-update', data: bufToBase64(update) });
+    for (const entry of connectedPeers()) { try { entry.dataChannel.send(msg); } catch {} }
+  },
+  sendFullSyncTo(id) {
+    const entry = peers.get(id);
+    if (!entry || !entry.dataChannel || entry.dataChannel.readyState !== 'open') return;
+    try {
+      const state = Y.encodeStateAsUpdate(boardDoc);
+      entry.dataChannel.send(JSON.stringify({ kind: 'board-update', data: bufToBase64(state) }));
+    } catch {}
+  },
+  applyRemoteOp(payload) {
+    if (!payload.data) return;
+    try { Y.applyUpdate(boardDoc, new Uint8Array(base64ToBuf(payload.data)), 'remote'); } catch (err) { console.error('board update failed', err); }
+  },
+  sendPresence(msg) {
+    const packet = JSON.stringify({ kind: 'board-presence', ...msg });
+    for (const entry of connectedPeers()) { try { entry.dataChannel.send(packet); } catch {} }
+  },
+};
+boardDoc.on('update', (update, origin) => { if (origin !== 'remote') BoardSync.broadcastOp(update); });
+function sendBoardFullSync(id) { BoardSync.sendFullSyncTo(id); }
+function handleRemoteBoardUpdate(payload) { BoardSync.applyRemoteOp(payload); }
 
-function drawWbStroke(ctx, stroke) {
-  if (!ctx || !stroke || !stroke.points || stroke.points.length === 0) return;
-  const w = ctx.canvas.width, h = ctx.canvas.height;
-  ctx.strokeStyle = stroke.color || WB_COLOR;
-  ctx.fillStyle = stroke.color || WB_COLOR;
-  ctx.lineWidth = Math.max(2, w * 0.004);
-  const pts = stroke.points;
-  if (pts.length === 1) {
-    ctx.beginPath();
-    ctx.arc(pts[0].x * w, pts[0].y * h, ctx.lineWidth / 2, 0, Math.PI * 2);
-    ctx.fill();
-    return;
+function boardColorForPeer(id) {
+  let hash = 0;
+  const s = String(id || '');
+  for (let i = 0; i < s.length; i++) hash = (hash * 31 + s.charCodeAt(i)) | 0;
+  return `hsl(${Math.abs(hash) % 360}, 70%, 58%)`;
+}
+function genBoardId() { return 'b' + genTransferId(); }
+
+// ---- Local-only state (never synced directly — only boardObjects/
+// boardMeta content is) ----
+let boardIsOpen = false;
+let boardTool = 'select';
+let boardColor = '#ff3b30';
+let boardWidth = 3;
+const boardView = { panX: 0, panY: 0, zoom: 1 };
+let boardCtx = null;
+const selectedIds = new Set();
+let boardClipboard = [];
+const boardPresence = new Map(); // peer id -> { name, color, cursor, selection, joined, presenting }
+const boardCursorEls = new Map(); // peer id -> DOM element
+let boardPresenceStrip = null;
+let boardPresenting = false;
+let boardFollowing = null; // peer id whose viewport I'm following, if any
+let boardDrag = null; // scratch state for the current pointer gesture
+const boardActivePointers = new Map(); // pointerId -> {x,y} screen coords, for pinch-zoom
+
+const BOARD_BACKGROUNDS = {
+  dark: { bg: '#0d1117', grid: 'rgba(255,255,255,0.08)' },
+  light: { bg: '#f5f6f8', grid: 'rgba(0,0,0,0.08)' },
+  sand: { bg: '#f1e9d8', grid: 'rgba(0,0,0,0.08)' },
+  slate: { bg: '#1b2430', grid: 'rgba(255,255,255,0.07)' },
+};
+const STICKY_COLORS = ['#ffe066', '#ffb3c6', '#a0e7e5', '#b9fbc0', '#c3b1ff'];
+
+// ---------------------------------------------------------------
+// Object model — plain JS objects stored whole in boardObjects (a Y.Map),
+// same pattern the old wbLive used: every edit replaces the object
+// wholesale, so concurrent edits to *different* objects never conflict,
+// and there's no field-level merge logic to get wrong.
+// ---------------------------------------------------------------
+function boardObjList() { return [...boardObjects.entries()].map(([id, o]) => ({ ...o, id })); }
+function boardSetObject(id, obj, origin = 'local') { boardDoc.transact(() => { boardObjects.set(id, obj); }, origin); }
+function boardDeleteObjects(ids) {
+  if (!ids || ids.length === 0) return;
+  const idSet = new Set(ids);
+  boardDoc.transact(() => {
+    for (const id of idSet) boardObjects.delete(id);
+    for (const [cid, obj] of boardObjects.entries()) {
+      if (obj.type !== 'connector') continue;
+      if ((obj.fromId && idSet.has(obj.fromId)) || (obj.toId && idSet.has(obj.toId))) boardObjects.delete(cid);
+    }
+  }, 'local');
+  for (const id of idSet) selectedIds.delete(id);
+}
+
+// Axis-aligned bounding box in world space — computed on demand (not
+// stored) since several types (pen strokes, connectors) have no fixed w/h.
+function boardBBox(obj) {
+  switch (obj.type) {
+    case 'pen':
+    case 'highlighter': {
+      const pts = obj.points || [];
+      if (pts.length === 0) return { x: 0, y: 0, w: 0, h: 0 };
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const p of pts) { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); }
+      const pad = (obj.width || 3) / 2 + 2;
+      return { x: minX - pad, y: minY - pad, w: (maxX - minX) + pad * 2, h: (maxY - minY) + pad * 2 };
+    }
+    case 'line':
+    case 'arrow': {
+      const pad = (obj.width || 3) + 4;
+      return { x: Math.min(obj.x1, obj.x2) - pad, y: Math.min(obj.y1, obj.y2) - pad, w: Math.abs(obj.x2 - obj.x1) + pad * 2, h: Math.abs(obj.y2 - obj.y1) + pad * 2 };
+    }
+    case 'connector': {
+      const a = boardConnectorPoint(obj, 'from'), b = boardConnectorPoint(obj, 'to');
+      if (!a || !b) return { x: 0, y: 0, w: 0, h: 0 };
+      const pad = 6;
+      return { x: Math.min(a.x, b.x) - pad, y: Math.min(a.y, b.y) - pad, w: Math.abs(b.x - a.x) + pad * 2, h: Math.abs(b.y - a.y) + pad * 2 };
+    }
+    default:
+      return { x: obj.x || 0, y: obj.y || 0, w: obj.w || 0, h: obj.h || 0 };
   }
-  ctx.beginPath();
-  ctx.moveTo(pts[0].x * w, pts[0].y * h);
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x * w, pts[i].y * h);
-  ctx.stroke();
+}
+function boardBBoxCenter(bb) { return { x: bb.x + bb.w / 2, y: bb.y + bb.h / 2 }; }
+function boardConnectorPoint(obj, which) {
+  const id = which === 'from' ? obj.fromId : obj.toId;
+  const pt = which === 'from' ? obj.fromPoint : obj.toPoint;
+  if (id) {
+    const target = boardObjects.get(id);
+    return target ? boardBBoxCenter(boardBBox(target)) : null;
+  }
+  return pt || null;
 }
 
-// Coordinates are stored normalized (0..1), so unlike the screen-share
-// annotation canvas (which snapshots/restores raw pixels across a resize),
-// a resize here can just redraw everyone's strokes fresh at the new size —
-// simpler and lossless, since the source of truth is the stroke data, not
-// the pixels.
-function redrawWhiteboardFull() {
-  if (!wbCtx) return;
-  wbCtx.clearRect(0, 0, whiteboardCanvas.width, whiteboardCanvas.height);
-  wbStrokes.toArray().forEach((stroke) => drawWbStroke(wbCtx, stroke));
-  wbRenderedStrokeCount = wbStrokes.length;
-  wbLive.forEach((stroke) => drawWbStroke(wbCtx, stroke));
+function boardDist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+function boardDistToSeg(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return boardDist(p, a);
+  let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return boardDist(p, { x: a.x + t * dx, y: a.y + t * dy });
+}
+function boardHitTest(worldPt) {
+  const list = boardObjList().sort((a, b) => (b.z || 0) - (a.z || 0));
+  for (const obj of list) {
+    const bb = boardBBox(obj);
+    const pad = 4 / boardView.zoom;
+    if (worldPt.x < bb.x - pad || worldPt.x > bb.x + bb.w + pad || worldPt.y < bb.y - pad || worldPt.y > bb.y + bb.h + pad) continue;
+    if (obj.type === 'pen' || obj.type === 'highlighter') {
+      // A loose bbox hit is too generous for a thin scribble — check the
+      // actual path so clicking empty space inside its box doesn't select it.
+      const pts = obj.points || [];
+      const thresh = Math.max(6, obj.width || 3) / boardView.zoom;
+      let hit = pts.length === 1 && boardDist(worldPt, pts[0]) < thresh;
+      for (let i = 1; i < pts.length && !hit; i++) hit = boardDistToSeg(worldPt, pts[i - 1], pts[i]) < thresh;
+      if (!hit) continue;
+    }
+    return obj;
+  }
+  return null;
+}
+function boardNextZ() {
+  let max = 0;
+  for (const obj of boardObjects.values()) max = Math.max(max, obj.z || 0);
+  return max + 1;
+}
+function boardIsResizable(type) { return type === 'rect' || type === 'ellipse' || type === 'sticky' || type === 'text' || type === 'image'; }
+function boardTranslateObject(obj, dx, dy) {
+  const clone = { ...obj };
+  if (clone.points) clone.points = clone.points.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+  if (clone.x !== undefined) clone.x += dx;
+  if (clone.y !== undefined) clone.y += dy;
+  if (clone.x1 !== undefined) { clone.x1 += dx; clone.y1 += dy; clone.x2 += dx; clone.y2 += dy; }
+  if (clone.fromPoint) clone.fromPoint = { x: clone.fromPoint.x + dx, y: clone.fromPoint.y + dy };
+  if (clone.toPoint) clone.toPoint = { x: clone.toPoint.x + dx, y: clone.toPoint.y + dy };
+  return clone;
 }
 
-function resizeWhiteboardCanvas() {
-  const rect = whiteboardCanvas.getBoundingClientRect();
+// ---------------------------------------------------------------
+// View transform (pan/zoom) — purely local per person, except while
+// following a presenter in Present mode.
+// ---------------------------------------------------------------
+function boardWorldToScreen(x, y) { return { x: x * boardView.zoom + boardView.panX, y: y * boardView.zoom + boardView.panY }; }
+function boardScreenToWorld(x, y) { return { x: (x - boardView.panX) / boardView.zoom, y: (y - boardView.panY) / boardView.zoom }; }
+function boardPointFromEvent(e) {
+  const rect = boardCanvas.getBoundingClientRect();
+  return boardScreenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+}
+function boardSetView(panX, panY, zoom, { broadcast = false } = {}) {
+  boardView.panX = panX; boardView.panY = panY; boardView.zoom = Math.max(0.05, Math.min(8, zoom));
+  boardZoomLevel.textContent = Math.round(boardView.zoom * 100) + '%';
+  renderBoard();
+  if (broadcast) boardBroadcastViewportThrottled();
+}
+let boardViewportBroadcastTimer = null;
+function boardBroadcastViewportThrottled() {
+  if (!boardPresenting || boardViewportBroadcastTimer) return;
+  boardViewportBroadcastTimer = setTimeout(() => {
+    boardViewportBroadcastTimer = null;
+    BoardSync.sendPresence({ type: 'viewport', panX: boardView.panX, panY: boardView.panY, zoom: boardView.zoom });
+  }, 120);
+}
+function boardZoomBy(factor, aroundScreen) {
+  if (boardFollowing) return; // view is locked to the presenter's
+  const anchor = aroundScreen || { x: boardCanvas.clientWidth / 2, y: boardCanvas.clientHeight / 2 };
+  const before = boardScreenToWorld(anchor.x, anchor.y);
+  const zoom = boardView.zoom * factor;
+  boardSetView(anchor.x - before.x * zoom, anchor.y - before.y * zoom, zoom, { broadcast: true });
+}
+function boardFitToContent() {
+  if (boardFollowing) return;
+  const list = boardObjList();
+  const rect = boardCanvas.getBoundingClientRect();
+  if (list.length === 0) { boardSetView(rect.width / 2, rect.height / 2, 1, { broadcast: true }); return; }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const obj of list) {
+    const bb = boardBBox(obj);
+    minX = Math.min(minX, bb.x); minY = Math.min(minY, bb.y);
+    maxX = Math.max(maxX, bb.x + bb.w); maxY = Math.max(maxY, bb.y + bb.h);
+  }
+  const w = Math.max(1, maxX - minX), h = Math.max(1, maxY - minY);
+  const zoom = Math.max(0.05, Math.min(3, Math.min(rect.width / (w + 160), rect.height / (h + 160))));
+  boardSetView(rect.width / 2 - (minX + w / 2) * zoom, rect.height / 2 - (minY + h / 2) * zoom, zoom, { broadcast: true });
+}
+
+// ---------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------
+function resizeBoardCanvas() {
+  const rect = boardCanvas.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
   const w = Math.max(1, Math.round(rect.width * dpr));
   const h = Math.max(1, Math.round(rect.height * dpr));
-  if (whiteboardCanvas.width === w && whiteboardCanvas.height === h) return;
-  whiteboardCanvas.width = w;
-  whiteboardCanvas.height = h;
-  wbCtx = whiteboardCanvas.getContext('2d');
-  wbCtx.lineCap = 'round';
-  wbCtx.lineJoin = 'round';
-  redrawWhiteboardFull();
+  if (boardCanvas.width === w && boardCanvas.height === h) { renderBoard(); return; }
+  boardCanvas.width = w;
+  boardCanvas.height = h;
+  boardCtx = boardCanvas.getContext('2d');
+  renderBoard();
 }
-window.addEventListener('resize', () => { if (!whiteboardCanvas.classList.contains('hidden')) resizeWhiteboardCanvas(); });
+window.addEventListener('resize', () => { if (boardIsOpen) resizeBoardCanvas(); });
 
-// Completed strokes are append-only — the common case (someone finishes a
-// stroke) only ever needs the new tail drawn, not a full clear+redraw.
-wbStrokes.observe(() => {
-  const len = wbStrokes.length;
-  if (len < wbRenderedStrokeCount) {
-    // Something was removed (Clear) — nothing sensible to diff, start over.
-    redrawWhiteboardFull();
+function renderBoard() {
+  if (!boardCtx || !boardIsOpen) return;
+  const ctx = boardCtx;
+  const dpr = window.devicePixelRatio || 1;
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cw = boardCanvas.clientWidth, ch = boardCanvas.clientHeight;
+  const bg = BOARD_BACKGROUNDS[boardMeta.get('background') || 'dark'] || BOARD_BACKGROUNDS.dark;
+  ctx.fillStyle = bg.bg;
+  ctx.fillRect(0, 0, cw, ch);
+
+  if (boardMeta.get('grid') !== false) {
+    const step = 40 * boardView.zoom;
+    if (step > 6) {
+      ctx.strokeStyle = bg.grid;
+      ctx.lineWidth = 1;
+      const offX = boardView.panX % step, offY = boardView.panY % step;
+      ctx.beginPath();
+      for (let x = offX; x < cw; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, ch); }
+      for (let y = offY; y < ch; y += step) { ctx.moveTo(0, y); ctx.lineTo(cw, y); }
+      ctx.stroke();
+    }
+  }
+
+  ctx.save();
+  ctx.translate(boardView.panX, boardView.panY);
+  ctx.scale(boardView.zoom, boardView.zoom);
+  const list = boardObjList().sort((a, b) => (a.z || 0) - (b.z || 0));
+  for (const obj of list) boardDrawObject(ctx, obj);
+  for (const stroke of boardRemoteLiveStrokes.values()) boardDrawObject(ctx, { type: stroke.type || 'pen', points: stroke.points, color: stroke.color, width: stroke.width });
+  if (boardDrag && boardDrag.draft) boardDrawObject(ctx, boardDrag.draft);
+
+  ctx.lineWidth = 1.5 / boardView.zoom;
+  for (const id of selectedIds) {
+    const obj = boardObjects.get(id);
+    if (!obj) continue;
+    const bb = boardBBox(obj);
+    ctx.save();
+    ctx.strokeStyle = '#4dabf7';
+    ctx.setLineDash([5 / boardView.zoom, 4 / boardView.zoom]);
+    ctx.strokeRect(bb.x, bb.y, bb.w, bb.h);
+    ctx.restore();
+  }
+  for (const [pid, p] of boardPresence) {
+    if (!p.selection || p.selection.length === 0) continue;
+    ctx.save();
+    ctx.strokeStyle = p.color || boardColorForPeer(pid);
+    ctx.setLineDash([5 / boardView.zoom, 4 / boardView.zoom]);
+    ctx.lineWidth = 1.5 / boardView.zoom;
+    for (const id of p.selection) {
+      const obj = boardObjects.get(id);
+      if (obj) ctx.strokeRect(boardBBox(obj).x, boardBBox(obj).y, boardBBox(obj).w, boardBBox(obj).h);
+    }
+    ctx.restore();
+  }
+  if (selectedIds.size === 1 && boardTool === 'select') {
+    const obj = boardObjects.get([...selectedIds][0]);
+    if (obj && boardIsResizable(obj.type)) boardDrawHandles(ctx, obj);
+  }
+  ctx.restore();
+  ctx.restore();
+  boardRenderCursors();
+  if (boardDrag && boardDrag.mode === 'marquee') boardDrawMarquee();
+}
+
+function boardDrawObject(ctx, obj) {
+  ctx.save();
+  const rot = obj.rotation || 0;
+  if (rot && obj.x !== undefined && obj.w !== undefined) {
+    const cx = obj.x + obj.w / 2, cy = obj.y + obj.h / 2;
+    ctx.translate(cx, cy); ctx.rotate(rot); ctx.translate(-cx, -cy);
+  }
+  switch (obj.type) {
+    case 'pen':
+    case 'highlighter': {
+      const pts = obj.points || [];
+      if (pts.length === 0) break;
+      ctx.strokeStyle = obj.color || '#ff3b30';
+      ctx.globalAlpha = obj.type === 'highlighter' ? 0.35 : 1;
+      ctx.lineWidth = obj.width || 3;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      if (pts.length === 1) {
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.beginPath(); ctx.arc(pts[0].x, pts[0].y, (obj.width || 3) / 2, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      break;
+    }
+    case 'rect':
+      ctx.strokeStyle = obj.color || '#ff3b30';
+      ctx.lineWidth = obj.width || 3;
+      if (obj.fill) { ctx.fillStyle = obj.fill; ctx.fillRect(obj.x, obj.y, obj.w, obj.h); }
+      ctx.strokeRect(obj.x, obj.y, obj.w, obj.h);
+      break;
+    case 'ellipse':
+      ctx.strokeStyle = obj.color || '#ff3b30';
+      ctx.lineWidth = obj.width || 3;
+      ctx.beginPath();
+      ctx.ellipse(obj.x + obj.w / 2, obj.y + obj.h / 2, Math.abs(obj.w) / 2, Math.abs(obj.h) / 2, 0, 0, Math.PI * 2);
+      if (obj.fill) { ctx.fillStyle = obj.fill; ctx.fill(); }
+      ctx.stroke();
+      break;
+    case 'line':
+    case 'arrow': {
+      ctx.strokeStyle = obj.color || '#ff3b30';
+      ctx.fillStyle = obj.color || '#ff3b30';
+      ctx.lineWidth = obj.width || 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(obj.x1, obj.y1); ctx.lineTo(obj.x2, obj.y2); ctx.stroke();
+      if (obj.type === 'arrow') {
+        const angle = Math.atan2(obj.y2 - obj.y1, obj.x2 - obj.x1);
+        const size = Math.max(10, (obj.width || 3) * 3);
+        ctx.beginPath();
+        ctx.moveTo(obj.x2, obj.y2);
+        ctx.lineTo(obj.x2 - size * Math.cos(angle - Math.PI / 7), obj.y2 - size * Math.sin(angle - Math.PI / 7));
+        ctx.lineTo(obj.x2 - size * Math.cos(angle + Math.PI / 7), obj.y2 - size * Math.sin(angle + Math.PI / 7));
+        ctx.closePath(); ctx.fill();
+      }
+      break;
+    }
+    case 'connector': {
+      const a = boardConnectorPoint(obj, 'from'), b = boardConnectorPoint(obj, 'to');
+      if (a && b) {
+        ctx.strokeStyle = obj.color || '#8a93a3';
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.lineWidth = obj.width || 2;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        const angle = Math.atan2(b.y - a.y, b.x - a.x);
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x - 9 * Math.cos(angle - Math.PI / 7), b.y - 9 * Math.sin(angle - Math.PI / 7));
+        ctx.lineTo(b.x - 9 * Math.cos(angle + Math.PI / 7), b.y - 9 * Math.sin(angle + Math.PI / 7));
+        ctx.closePath(); ctx.fill();
+      }
+      break;
+    }
+    case 'sticky': {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+      ctx.fillStyle = obj.color || '#ffe066';
+      ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+      ctx.restore();
+      ctx.fillStyle = '#1a1a1a';
+      ctx.font = `${Math.max(12, obj.fontSize || 16)}px system-ui, sans-serif`;
+      ctx.textBaseline = 'top';
+      boardWrapText(ctx, obj.text || '', obj.x + 10, obj.y + 10, obj.w - 20, (obj.fontSize || 16) * 1.25);
+      break;
+    }
+    case 'text':
+      ctx.fillStyle = obj.color || '#e6e6e6';
+      ctx.font = `${obj.fontSize || 18}px system-ui, sans-serif`;
+      ctx.textBaseline = 'top';
+      boardWrapText(ctx, obj.text || '', obj.x, obj.y, obj.w || 300, (obj.fontSize || 18) * 1.3);
+      break;
+    case 'image': {
+      let img = boardImageCache.get(obj.id);
+      if (!img) {
+        img = new Image();
+        img.onload = () => renderBoard();
+        img.src = obj.src;
+        boardImageCache.set(obj.id, img);
+      }
+      if (img.complete && img.naturalWidth) ctx.drawImage(img, obj.x, obj.y, obj.w, obj.h);
+      else { ctx.strokeStyle = '#555'; ctx.strokeRect(obj.x, obj.y, obj.w, obj.h); }
+      break;
+    }
+  }
+  ctx.restore();
+}
+function boardWrapText(ctx, text, x, y, maxWidth, lineHeight) {
+  const words = String(text).split(/\s+/);
+  let line = '', cy = y;
+  for (const word of words) {
+    const test = line ? line + ' ' + word : word;
+    if (ctx.measureText(test).width > maxWidth && line) { ctx.fillText(line, x, cy); line = word; cy += lineHeight; }
+    else line = test;
+  }
+  if (line) ctx.fillText(line, x, cy);
+}
+function boardHandleRects(obj) {
+  const bb = boardBBox(obj);
+  const s = 7 / boardView.zoom;
+  return {
+    nw: { x: bb.x, y: bb.y }, ne: { x: bb.x + bb.w, y: bb.y },
+    sw: { x: bb.x, y: bb.y + bb.h }, se: { x: bb.x + bb.w, y: bb.y + bb.h },
+    rotate: { x: bb.x + bb.w / 2, y: bb.y - 28 / boardView.zoom },
+    size: s, bb,
+  };
+}
+function boardDrawHandles(ctx, obj) {
+  const h = boardHandleRects(obj);
+  ctx.save();
+  ctx.fillStyle = '#4dabf7'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1 / boardView.zoom;
+  for (const key of ['nw', 'ne', 'sw', 'se']) {
+    const p = h[key];
+    ctx.beginPath(); ctx.rect(p.x - h.size / 2, p.y - h.size / 2, h.size, h.size); ctx.fill(); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(h.bb.x + h.bb.w / 2, h.bb.y); ctx.lineTo(h.rotate.x, h.rotate.y); ctx.strokeStyle = '#4dabf7'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(h.rotate.x, h.rotate.y, h.size / 1.4, 0, Math.PI * 2); ctx.fillStyle = '#4dabf7'; ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function boardHandleAt(obj, worldPt) {
+  const h = boardHandleRects(obj);
+  const tol = h.size * 1.4;
+  for (const key of ['nw', 'ne', 'sw', 'se', 'rotate']) { if (boardDist(worldPt, h[key]) < tol) return key; }
+  return null;
+}
+
+// ---------------------------------------------------------------
+// Ephemeral presence — cursors, selections, live in-progress strokes,
+// presence roster and Present-mode viewport following. Entirely local
+// (never touches boardDoc); see BoardSync.sendPresence / the dispatcher
+// below (boardHandlePresence, wired to incoming 'board-presence' messages
+// in the main data-channel switch).
+// ---------------------------------------------------------------
+function boardEnsurePresenceStrip() {
+  if (!boardPresenceStrip) { boardPresenceStrip = document.createElement('div'); boardPresenceStrip.id = 'board-presence-strip'; boardCanvasWrap.appendChild(boardPresenceStrip); }
+  return boardPresenceStrip;
+}
+function boardRenderPresenceStrip() {
+  const strip = boardEnsurePresenceStrip();
+  strip.innerHTML = '';
+  for (const [pid, p] of boardPresence) {
+    if (!p.joined) continue;
+    const chip = document.createElement('div');
+    chip.className = 'board-presence-chip';
+    chip.style.background = p.color || boardColorForPeer(pid);
+    chip.title = p.name || 'Peer';
+    chip.textContent = (p.name || '?').trim().slice(0, 1).toUpperCase();
+    strip.appendChild(chip);
+  }
+}
+function boardRenderCursors() {
+  const seen = new Set();
+  for (const [pid, p] of boardPresence) {
+    if (!p.cursor) continue;
+    seen.add(pid);
+    let el = boardCursorEls.get(pid);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'board-cursor';
+      el.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 2l6 18 3-8 8-3z"/></svg><span class="board-cursor-label"></span>';
+      boardCursorsLayer.appendChild(el);
+      boardCursorEls.set(pid, el);
+    }
+    const color = p.color || boardColorForPeer(pid);
+    el.querySelector('svg').style.fill = color;
+    el.querySelector('.board-cursor-label').textContent = p.name || 'Peer';
+    el.querySelector('.board-cursor-label').style.background = color;
+    const sp = boardWorldToScreen(p.cursor.x, p.cursor.y);
+    el.style.transform = `translate(${sp.x}px, ${sp.y}px)`;
+  }
+  for (const [pid, el] of boardCursorEls) { if (!seen.has(pid)) { el.remove(); boardCursorEls.delete(pid); } }
+}
+function boardStopFollowing() { boardFollowing = null; boardPresentBanner.classList.add('hidden'); }
+function boardHandlePresence(fromId, msg) {
+  let p = boardPresence.get(fromId);
+  if (!p) { p = { name: 'Peer', color: boardColorForPeer(fromId) }; boardPresence.set(fromId, p); }
+  switch (msg.type) {
+    case 'join':
+      p.joined = true; p.name = msg.name || p.name;
+      boardRenderPresenceStrip();
+      break;
+    case 'leave':
+      p.joined = false; p.cursor = null; p.selection = [];
+      boardCursorEls.get(fromId)?.remove(); boardCursorEls.delete(fromId);
+      boardRemoteLiveStrokes.delete(fromId);
+      boardRenderPresenceStrip();
+      if (boardFollowing === fromId) boardStopFollowing();
+      renderBoard();
+      break;
+    case 'cursor':
+      p.cursor = { x: msg.x, y: msg.y };
+      if (boardIsOpen) boardRenderCursors();
+      break;
+    case 'selection':
+      p.selection = msg.ids || [];
+      if (boardIsOpen) renderBoard();
+      break;
+    case 'stroke-live':
+      boardRemoteLiveStrokes.set(fromId, { type: msg.strokeType, color: msg.color, width: msg.width, points: msg.points });
+      if (boardIsOpen) renderBoard();
+      break;
+    case 'stroke-end':
+      boardRemoteLiveStrokes.delete(fromId);
+      if (boardIsOpen) renderBoard();
+      break;
+    case 'present-start':
+      p.presenting = true; p.name = msg.name || p.name;
+      boardFollowing = fromId;
+      boardPresentText.textContent = `Following ${p.name}'s view`;
+      boardPresentBanner.classList.remove('hidden');
+      break;
+    case 'present-stop':
+      p.presenting = false;
+      if (boardFollowing === fromId) boardStopFollowing();
+      break;
+    case 'viewport':
+      if (boardFollowing === fromId) boardSetView(msg.panX, msg.panY, msg.zoom);
+      break;
+  }
+}
+function boardHandlePeerGone(id) {
+  boardPresence.delete(id);
+  boardCursorEls.get(id)?.remove(); boardCursorEls.delete(id);
+  boardRemoteLiveStrokes.delete(id);
+  if (boardFollowing === id) boardStopFollowing();
+  boardRenderPresenceStrip();
+  if (boardIsOpen) renderBoard();
+}
+
+// ---------------------------------------------------------------
+// Pointer input — dispatched per active tool. A second simultaneous
+// pointer always means pinch-zoom, regardless of tool.
+// ---------------------------------------------------------------
+function boardSetTool(tool) {
+  if (boardDrag && boardDrag.mode === 'connector-pick') boardDrag = null;
+  boardTool = tool;
+  selectedIds.clear();
+  boardToolbar.querySelectorAll('.board-tool-btn[data-tool]').forEach((btn) => btn.classList.toggle('active', btn.dataset.tool === tool));
+  boardCanvas.style.cursor = tool === 'select' ? 'default' : (tool === 'eraser' ? 'cell' : 'crosshair');
+  renderBoard();
+}
+boardToolbar.querySelectorAll('.board-tool-btn[data-tool]').forEach((btn) => { btn.onclick = () => boardSetTool(btn.dataset.tool); });
+boardColorInput.oninput = () => { boardColor = boardColorInput.value; };
+boardWidthInput.oninput = () => { boardWidth = Number(boardWidthInput.value) || 3; };
+
+let boardCursorBroadcastTimer = null;
+function boardThrottledCursor(worldPt) {
+  if (boardCursorBroadcastTimer) return;
+  boardCursorBroadcastTimer = setTimeout(() => { boardCursorBroadcastTimer = null; }, 45);
+  BoardSync.sendPresence({ type: 'cursor', x: worldPt.x, y: worldPt.y });
+}
+function boardBroadcastSelection() { BoardSync.sendPresence({ type: 'selection', ids: [...selectedIds] }); }
+
+boardCanvas.addEventListener('pointerdown', (e) => {
+  boardActivePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  try { boardCanvas.setPointerCapture(e.pointerId); } catch {}
+  if (boardActivePointers.size >= 2) { boardDrag = null; return; } // pinch takes over
+  const world = boardPointFromEvent(e);
+
+  if (e.button === 1 || (e.button === 0 && e.altKey)) {
+    boardDrag = { mode: 'pan', startScreen: { x: e.clientX, y: e.clientY }, startPan: { x: boardView.panX, y: boardView.panY } };
     return;
   }
-  const arr = wbStrokes.toArray();
-  for (let i = wbRenderedStrokeCount; i < arr.length; i++) drawWbStroke(wbCtx, arr[i]);
-  wbRenderedStrokeCount = len;
-});
 
-// In-progress strokes change constantly as people draw, and there's only
-// ever a handful of them at once (one per active drawer, capped by
-// MAX_ROOM_SIZE), so a full redraw here is simplest and correct — no
-// "erase the old version of this exact stroke" bookkeeping needed.
-wbLive.observe(() => redrawWhiteboardFull());
-
-function wbPointFromEvent(e) {
-  const rect = whiteboardCanvas.getBoundingClientRect();
-  return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height };
-}
-
-function wbDist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
-
-function commitWbLive() {
-  padDoc.transact(() => { wbLive.set(myId, { color: WB_COLOR, points: wbCurrentPoints.slice() }); }, 'local');
-}
-
-whiteboardCanvas.addEventListener('pointerdown', (e) => {
-  wbDrawing = true;
-  wbCurrentPoints = [wbPointFromEvent(e)];
-  commitWbLive();
-  try { whiteboardCanvas.setPointerCapture(e.pointerId); } catch {}
-});
-whiteboardCanvas.addEventListener('pointermove', (e) => {
-  if (!wbDrawing) return;
-  const p = wbPointFromEvent(e);
-  const last = wbCurrentPoints[wbCurrentPoints.length - 1];
-  if (last && wbDist(last, p) < WB_MIN_POINT_DIST) return; // keep strokes/updates light
-  wbCurrentPoints.push(p);
-  commitWbLive();
-});
-function endWbStroke() {
-  if (!wbDrawing) return;
-  wbDrawing = false;
-  if (wbCurrentPoints.length > 0) {
-    padDoc.transact(() => {
-      wbStrokes.push([{ color: WB_COLOR, points: wbCurrentPoints.slice() }]);
-      wbLive.delete(myId);
-    }, 'local');
+  switch (boardTool) {
+    case 'select': {
+      if (selectedIds.size === 1) {
+        const obj = boardObjects.get([...selectedIds][0]);
+        if (obj && boardIsResizable(obj.type)) {
+          const handle = boardHandleAt(obj, world);
+          if (handle) { boardDrag = { mode: handle === 'rotate' ? 'rotate' : 'resize', handle, id: obj.id, start: world, orig: { ...obj } }; return; }
+        }
+      }
+      const hit = boardHitTest(world);
+      if (hit) {
+        if (!e.shiftKey && !selectedIds.has(hit.id)) selectedIds.clear();
+        selectedIds.add(hit.id);
+        boardDrag = { mode: 'move', start: world, origins: [...selectedIds].map((id) => ({ id, obj: { ...boardObjects.get(id) } })) };
+      } else {
+        if (!e.shiftKey) selectedIds.clear();
+        boardDrag = { mode: 'marquee', start: world, cur: world };
+      }
+      boardBroadcastSelection();
+      renderBoard();
+      break;
+    }
+    case 'pen':
+    case 'highlighter':
+      boardDrag = { mode: 'draw', points: [world] };
+      break;
+    case 'eraser':
+      boardDrag = { mode: 'erase', erased: new Set() };
+      boardEraseAt(world, boardDrag.erased);
+      break;
+    case 'rect': case 'ellipse': case 'line': case 'arrow':
+      boardDrag = { mode: 'shape', shape: boardTool, start: world, cur: world };
+      break;
+    case 'text':
+      boardCreateTextAt(world, 'text');
+      boardSetTool('select');
+      break;
+    case 'sticky':
+      boardCreateTextAt(world, 'sticky');
+      boardSetTool('select');
+      break;
+    case 'connector': {
+      const hit = boardHitTest(world);
+      if (!boardDrag || boardDrag.mode !== 'connector-pick') {
+        boardDrag = { mode: 'connector-pick', fromId: hit ? hit.id : null, fromPoint: hit ? null : world };
+      } else {
+        const { fromId, fromPoint } = boardDrag;
+        boardDrag = null;
+        boardSetObject(genBoardId(), { type: 'connector', fromId, fromPoint, toId: hit ? hit.id : null, toPoint: hit ? null : world, color: boardColor, width: Math.max(2, boardWidth - 1), z: boardNextZ() });
+        boardSetTool('select');
+      }
+      break;
+    }
   }
-  wbCurrentPoints = [];
-}
-whiteboardCanvas.addEventListener('pointerup', endWbStroke);
-whiteboardCanvas.addEventListener('pointercancel', endWbStroke);
-whiteboardCanvas.addEventListener('pointerleave', () => { if (wbDrawing) endWbStroke(); });
+});
 
-// ---- Code / Draw tab switching ----
+boardCanvas.addEventListener('pointermove', (e) => {
+  if (boardActivePointers.has(e.pointerId)) boardActivePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (boardActivePointers.size >= 2) { boardHandlePinch(); return; }
+  const world = boardPointFromEvent(e);
+  if (boardIsOpen) boardThrottledCursor(world);
+  if (!boardDrag) return;
+
+  switch (boardDrag.mode) {
+    case 'pan':
+      boardSetView(boardDrag.startPan.x + (e.clientX - boardDrag.startScreen.x), boardDrag.startPan.y + (e.clientY - boardDrag.startScreen.y), boardView.zoom, { broadcast: true });
+      break;
+    case 'move': {
+      const dx = world.x - boardDrag.start.x, dy = world.y - boardDrag.start.y;
+      boardDoc.transact(() => { for (const { id, obj } of boardDrag.origins) boardObjects.set(id, boardTranslateObject(obj, dx, dy)); }, 'local');
+      renderBoard();
+      break;
+    }
+    case 'resize':
+      boardApplyResize(world);
+      break;
+    case 'rotate': {
+      const c = boardBBoxCenter(boardBBox(boardDrag.orig));
+      boardSetObject(boardDrag.id, { ...boardObjects.get(boardDrag.id), rotation: Math.atan2(world.y - c.y, world.x - c.x) + Math.PI / 2 });
+      break;
+    }
+    case 'marquee':
+      boardDrag.cur = world;
+      renderBoard();
+      break;
+    case 'draw': {
+      const last = boardDrag.points[boardDrag.points.length - 1];
+      if (!last || boardDist(last, world) > 2 / boardView.zoom) boardDrag.points.push(world);
+      BoardSync.sendPresence({ type: 'stroke-live', strokeType: boardTool, color: boardColor, width: boardWidth, points: boardDrag.points });
+      boardDrag.draft = { type: boardTool, points: boardDrag.points, color: boardColor, width: boardWidth };
+      renderBoard();
+      break;
+    }
+    case 'erase':
+      boardEraseAt(world, boardDrag.erased);
+      break;
+    case 'shape':
+      boardDrag.cur = world;
+      boardDrag.draft = boardShapeFromDrag(boardDrag.shape, boardDrag.start, world);
+      renderBoard();
+      break;
+  }
+});
+
+function boardEndDrag(e) {
+  if (e && boardActivePointers.has(e.pointerId)) boardActivePointers.delete(e.pointerId);
+  if (boardActivePointers.size >= 1) return; // another finger is still down
+  if (!boardDrag || boardDrag.mode === 'connector-pick') return; // waiting on the second click, not a drag to finish
+  const mode = boardDrag.mode;
+  if (mode === 'draw') {
+    BoardSync.sendPresence({ type: 'stroke-end' });
+    if (boardDrag.points.length > 0) boardSetObject(genBoardId(), { type: boardTool, points: boardDrag.points, color: boardColor, width: boardWidth, z: boardNextZ() });
+  } else if (mode === 'shape') {
+    const obj = boardShapeFromDrag(boardDrag.shape, boardDrag.start, boardDrag.cur || boardDrag.start);
+    const bigEnough = Math.abs(obj.w ?? (obj.x2 - obj.x1)) > 2 / boardView.zoom || Math.abs(obj.h ?? (obj.y2 - obj.y1)) > 2 / boardView.zoom;
+    if (bigEnough) boardSetObject(genBoardId(), { ...obj, color: boardColor, width: boardWidth, z: boardNextZ() });
+  } else if (mode === 'marquee') {
+    const x1 = Math.min(boardDrag.start.x, boardDrag.cur.x), x2 = Math.max(boardDrag.start.x, boardDrag.cur.x);
+    const y1 = Math.min(boardDrag.start.y, boardDrag.cur.y), y2 = Math.max(boardDrag.start.y, boardDrag.cur.y);
+    for (const obj of boardObjList()) {
+      const bb = boardBBox(obj);
+      if (bb.x >= x1 && bb.y >= y1 && bb.x + bb.w <= x2 && bb.y + bb.h <= y2) selectedIds.add(obj.id);
+    }
+    boardBroadcastSelection();
+  }
+  boardDrag = null;
+  renderBoard();
+}
+boardCanvas.addEventListener('pointerup', boardEndDrag);
+boardCanvas.addEventListener('pointercancel', boardEndDrag);
+boardCanvas.addEventListener('pointerleave', (e) => { if (boardDrag && boardDrag.mode !== 'connector-pick') boardEndDrag(e); });
+
+function boardHandlePinch() {
+  const pts = [...boardActivePointers.values()];
+  if (pts.length < 2) return;
+  const [a, b] = pts;
+  const dist = Math.hypot(a.x - b.x, a.y - b.y);
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  if (!boardDrag || boardDrag.mode !== 'pinch') {
+    boardDrag = { mode: 'pinch', startDist: dist, startZoom: boardView.zoom, startMid: mid, startPan: { x: boardView.panX, y: boardView.panY } };
+    return;
+  }
+  const rect = boardCanvas.getBoundingClientRect();
+  const zoom = boardDrag.startZoom * (dist / (boardDrag.startDist || dist));
+  const midLocal = { x: boardDrag.startMid.x - rect.left, y: boardDrag.startMid.y - rect.top };
+  const before = { x: (midLocal.x - boardDrag.startPan.x) / boardDrag.startZoom, y: (midLocal.y - boardDrag.startPan.y) / boardDrag.startZoom };
+  boardSetView(midLocal.x - before.x * zoom + (mid.x - boardDrag.startMid.x), midLocal.y - before.y * zoom + (mid.y - boardDrag.startMid.y), zoom, { broadcast: true });
+}
+
+function boardApplyResize(world) {
+  const { id, handle, orig, start } = boardDrag;
+  const dx = world.x - start.x, dy = world.y - start.y;
+  let { x, y, w, h } = orig;
+  if (handle.includes('w')) { x = orig.x + dx; w = orig.w - dx; }
+  if (handle.includes('e')) w = orig.w + dx;
+  if (handle.includes('n')) { y = orig.y + dy; h = orig.h - dy; }
+  if (handle.includes('s')) h = orig.h + dy;
+  boardSetObject(id, { ...boardObjects.get(id), x, y, w: Math.max(10, w), h: Math.max(10, h) });
+}
+function boardShapeFromDrag(shape, start, end) {
+  if (shape === 'line' || shape === 'arrow') return { type: shape, x1: start.x, y1: start.y, x2: end.x, y2: end.y };
+  return { type: shape, x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), w: Math.abs(end.x - start.x), h: Math.abs(end.y - start.y) };
+}
+function boardDrawMarquee() {
+  if (!boardCtx || !boardDrag || !boardDrag.cur) return;
+  const ctx = boardCtx, dpr = window.devicePixelRatio || 1;
+  const a = boardWorldToScreen(boardDrag.start.x, boardDrag.start.y), b = boardWorldToScreen(boardDrag.cur.x, boardDrag.cur.y);
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.strokeStyle = '#4dabf7'; ctx.fillStyle = 'rgba(77,171,247,0.12)'; ctx.lineWidth = 1;
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+  ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h);
+  ctx.restore();
+}
+function boardEraseAt(world, erasedSet) {
+  const hit = boardHitTest(world);
+  if (hit && !erasedSet.has(hit.id)) { erasedSet.add(hit.id); boardDeleteObjects([hit.id]); renderBoard(); }
+}
+
+// Plain wheel pans; ctrl/pinch-modified wheel zooms — trackpad pinch already
+// reports as a ctrl-modified wheel event in every major browser, matching
+// how Figma/Miro read the same gesture.
+boardCanvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (boardFollowing) return;
+  if (e.ctrlKey || e.metaKey) {
+    const rect = boardCanvas.getBoundingClientRect();
+    boardZoomBy(Math.exp(-e.deltaY * 0.01), { x: e.clientX - rect.left, y: e.clientY - rect.top });
+  } else {
+    boardSetView(boardView.panX - e.deltaX, boardView.panY - e.deltaY, boardView.zoom, { broadcast: true });
+  }
+}, { passive: false });
+
+// ---------------------------------------------------------------
+// Text / sticky editing — canvas can't take text input directly, so an
+// absolutely-positioned <textarea> is overlaid at the object's on-screen
+// position while editing, then removed once committed.
+// ---------------------------------------------------------------
+function boardCreateTextAt(world, kind) {
+  const id = genBoardId();
+  const obj = kind === 'sticky'
+    ? { type: 'sticky', x: world.x - 80, y: world.y - 60, w: 160, h: 120, text: '', color: STICKY_COLORS[Math.floor(Math.random() * STICKY_COLORS.length)], fontSize: 16, z: boardNextZ() }
+    : { type: 'text', x: world.x, y: world.y - 12, w: 300, text: '', color: boardColor, fontSize: 18, z: boardNextZ() };
+  boardSetObject(id, obj);
+  selectedIds.clear(); selectedIds.add(id);
+  boardOpenTextEditor(id);
+}
+function boardOpenTextEditor(id) {
+  const obj = boardObjects.get(id);
+  if (!obj) return;
+  const bb = boardBBox(obj);
+  const topLeft = boardWorldToScreen(bb.x, bb.y);
+  boardTextEditor.style.left = topLeft.x + 'px';
+  boardTextEditor.style.top = topLeft.y + 'px';
+  boardTextEditor.style.width = Math.max(60, bb.w * boardView.zoom) + 'px';
+  boardTextEditor.style.height = Math.max(30, bb.h * boardView.zoom) + 'px';
+  boardTextEditor.style.fontSize = ((obj.fontSize || 16) * boardView.zoom) + 'px';
+  boardTextEditor.style.color = obj.type === 'sticky' ? '#1a1a1a' : (obj.color || '#e6e6e6');
+  boardTextEditor.value = obj.text || '';
+  boardTextEditor.dataset.id = id;
+  boardTextEditor.classList.remove('hidden');
+  boardTextEditor.focus();
+  boardTextEditor.select();
+}
+boardTextEditor.addEventListener('input', () => {
+  const id = boardTextEditor.dataset.id;
+  const obj = boardObjects.get(id);
+  if (obj) boardSetObject(id, { ...obj, text: boardTextEditor.value });
+});
+function boardCloseTextEditor() {
+  const id = boardTextEditor.dataset.id;
+  boardTextEditor.classList.add('hidden');
+  if (!id) return;
+  const obj = boardObjects.get(id);
+  if (obj && obj.type === 'text' && !obj.text.trim()) boardDeleteObjects([id]);
+  boardTextEditor.dataset.id = '';
+  renderBoard();
+}
+boardTextEditor.addEventListener('blur', boardCloseTextEditor);
+boardTextEditor.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.target.blur(); e.stopPropagation(); });
+boardCanvas.addEventListener('dblclick', (e) => {
+  const hit = boardHitTest(boardPointFromEvent(e));
+  if (hit && (hit.type === 'text' || hit.type === 'sticky')) { selectedIds.clear(); selectedIds.add(hit.id); boardOpenTextEditor(hit.id); }
+});
+
+// ---------------------------------------------------------------
+// Image insertion — downscaled client-side before it ever reaches boardDoc,
+// so a phone photo doesn't blow up the synced document size.
+// ---------------------------------------------------------------
+boardImageBtn.onclick = () => boardImageInput.click();
+boardImageInput.onchange = () => {
+  const file = boardImageInput.files && boardImageInput.files[0];
+  boardImageInput.value = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const MAX = 1400;
+      let { naturalWidth: iw, naturalHeight: ih } = img;
+      let src = reader.result;
+      if (iw > MAX || ih > MAX) {
+        const scale = MAX / Math.max(iw, ih);
+        const c = document.createElement('canvas');
+        c.width = iw * scale; c.height = ih * scale;
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        src = c.toDataURL('image/jpeg', 0.85);
+        iw = c.width; ih = c.height;
+      }
+      const rect = boardCanvas.getBoundingClientRect();
+      const center = boardScreenToWorld(rect.width / 2, rect.height / 2);
+      const dispW = Math.min(360, iw), dispH = dispW * (ih / iw);
+      boardSetObject(genBoardId(), { type: 'image', x: center.x - dispW / 2, y: center.y - dispH / 2, w: dispW, h: dispH, src, z: boardNextZ() });
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+};
+
+// ---------------------------------------------------------------
+// Copy / paste / duplicate / delete / undo-redo
+// ---------------------------------------------------------------
+function boardDeleteSelection() { boardDeleteObjects([...selectedIds]); boardBroadcastSelection(); renderBoard(); }
+function boardCopySelection() { boardClipboard = [...selectedIds].map((id) => ({ ...boardObjects.get(id) })).filter(Boolean); }
+function boardPasteClipboard(offset = 24) {
+  if (boardClipboard.length === 0) return;
+  const idMap = new Map();
+  for (const obj of boardClipboard) idMap.set(obj.id, genBoardId());
+  boardDoc.transact(() => {
+    selectedIds.clear();
+    for (const obj of boardClipboard) {
+      const clone = boardTranslateObject({ ...obj }, offset, offset);
+      if (clone.type === 'connector') { clone.fromId = idMap.get(clone.fromId) || clone.fromId; clone.toId = idMap.get(clone.toId) || clone.toId; }
+      clone.z = boardNextZ();
+      const newId = idMap.get(obj.id);
+      boardObjects.set(newId, clone);
+      selectedIds.add(newId);
+    }
+  }, 'local');
+  boardBroadcastSelection();
+  renderBoard();
+}
+function boardDuplicateSelection() { boardCopySelection(); boardPasteClipboard(24); }
+
+function boardUpdateUndoRedoButtons() {
+  boardUndoBtn.disabled = boardUndoManager.undoStack.length === 0;
+  boardRedoBtn.disabled = boardUndoManager.redoStack.length === 0;
+}
+boardUndoManager.on('stack-item-added', boardUpdateUndoRedoButtons);
+boardUndoManager.on('stack-item-popped', boardUpdateUndoRedoButtons);
+boardUndoBtn.onclick = () => { boardUndoManager.undo(); renderBoard(); };
+boardRedoBtn.onclick = () => { boardUndoManager.redo(); renderBoard(); };
+boardDeleteBtn.onclick = boardDeleteSelection;
+
+function boardIsEditingText() { return document.activeElement === boardTextEditor || document.activeElement === codePadTextarea; }
+window.addEventListener('keydown', (e) => {
+  if (!boardIsOpen || boardIsEditingText()) return;
+  const meta = e.ctrlKey || e.metaKey;
+  if (meta && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? boardRedoBtn.onclick() : boardUndoBtn.onclick(); }
+  else if (meta && e.key.toLowerCase() === 'y') { e.preventDefault(); boardRedoBtn.onclick(); }
+  else if (meta && e.key.toLowerCase() === 'c') boardCopySelection();
+  else if (meta && e.key.toLowerCase() === 'v') boardPasteClipboard();
+  else if (meta && e.key.toLowerCase() === 'd') { e.preventDefault(); boardDuplicateSelection(); }
+  else if (e.key === 'Delete' || e.key === 'Backspace') { if (selectedIds.size) { e.preventDefault(); boardDeleteSelection(); } }
+  else if (e.key === 'Escape') { selectedIds.clear(); if (boardDrag && boardDrag.mode === 'connector-pick') boardDrag = null; boardBroadcastSelection(); renderBoard(); }
+  else if (/^[vphetsrolac]$/i.test(e.key)) {
+    const map = { v: 'select', p: 'pen', h: 'highlighter', e: 'eraser', t: 'text', s: 'sticky', r: 'rect', o: 'ellipse', l: 'line', a: 'arrow', c: 'connector' };
+    boardSetTool(map[e.key.toLowerCase()]);
+  }
+});
+
+// ---------------------------------------------------------------
+// Toolbar: zoom controls, grid/background, present mode, AI menu
+// ---------------------------------------------------------------
+boardZoomInBtn.onclick = () => boardZoomBy(1.2);
+boardZoomOutBtn.onclick = () => boardZoomBy(1 / 1.2);
+boardFitBtn.onclick = () => boardFitToContent();
+
+boardMoreBtn.onclick = () => { boardMoreMenu.classList.toggle('hidden'); boardAiMenu.classList.add('hidden'); };
+boardAiBtn.onclick = () => { boardAiMenu.classList.toggle('hidden'); boardMoreMenu.classList.add('hidden'); };
+document.addEventListener('click', (e) => {
+  if (!boardMoreMenu.contains(e.target) && !boardMoreBtn.contains(e.target)) boardMoreMenu.classList.add('hidden');
+  if (!boardAiMenu.contains(e.target) && !boardAiBtn.contains(e.target)) boardAiMenu.classList.add('hidden');
+});
+
+function boardRefreshMetaUI() {
+  boardGridCheck.textContent = boardMeta.get('grid') !== false ? '✓' : '';
+  const bg = boardMeta.get('background') || 'dark';
+  boardBgSwatches.querySelectorAll('.board-bg-swatch').forEach((el) => el.classList.toggle('active', el.dataset.bg === bg));
+}
+boardMeta.observe(() => { boardRefreshMetaUI(); if (boardIsOpen) renderBoard(); });
+boardGridToggle.onclick = () => boardDoc.transact(() => boardMeta.set('grid', boardMeta.get('grid') === false), 'local');
+boardBgSwatches.querySelectorAll('.board-bg-swatch').forEach((el) => { el.onclick = () => boardDoc.transact(() => boardMeta.set('background', el.dataset.bg), 'local'); });
+
+boardPresentBtn.onclick = () => {
+  boardPresenting = !boardPresenting;
+  boardPresentBtn.classList.toggle('active', boardPresenting);
+  boardMoreMenu.classList.add('hidden');
+  if (boardPresenting) {
+    BoardSync.sendPresence({ type: 'present-start', name: myName });
+    BoardSync.sendPresence({ type: 'viewport', panX: boardView.panX, panY: boardView.panY, zoom: boardView.zoom });
+    addSystemMessage('You started presenting the board — everyone else now follows your view.');
+  } else {
+    BoardSync.sendPresence({ type: 'present-stop' });
+    addSystemMessage('You stopped presenting the board.');
+  }
+};
+boardStopFollowBtn.onclick = boardStopFollowing;
+
+// AI button — UI-only placeholder for now; runBoardAI() is the intended
+// integration point for a future LLM call (diagram generation, board
+// summarization, sticky-note clustering, task extraction).
+boardAiMenu.querySelectorAll('[data-ai]').forEach((btn) => { btn.onclick = () => { runBoardAI(btn.dataset.ai); boardAiMenu.classList.add('hidden'); }; });
+function runBoardAI(action) {
+  const labels = { diagram: 'Generate diagram', summarize: 'Summarize board', group: 'Group sticky notes', tasks: 'Convert to tasks' };
+  addSystemMessage(`"${labels[action] || action}" needs an LLM connected to work — coming soon.`);
+}
+
+// ---------------------------------------------------------------
+// Panel open/close — wired from setPadTab('board') / leaving it, below.
+// ---------------------------------------------------------------
+function openBoardView() {
+  boardIsOpen = true;
+  resizeBoardCanvas();
+  boardRefreshMetaUI();
+  BoardSync.sendPresence({ type: 'join', name: myName });
+  boardPresence.set(myId, { name: myName, color: boardColorForPeer(myId), joined: true });
+  boardRenderPresenceStrip();
+  boardUpdateUndoRedoButtons();
+  renderBoard();
+}
+function closeBoardView() {
+  boardIsOpen = false;
+  BoardSync.sendPresence({ type: 'leave' });
+  if (boardPresenting) { boardPresenting = false; boardPresentBtn.classList.remove('active'); BoardSync.sendPresence({ type: 'present-stop' }); }
+  boardStopFollowing();
+  selectedIds.clear();
+}
+
+// ---- Code / Board tab switching ----
 let padActiveTab = 'code';
 function setPadTab(tab) {
+  const leavingBoard = padActiveTab === 'board' && tab !== 'board';
   padActiveTab = tab;
   padTabCodeBtn.classList.toggle('active', tab === 'code');
-  padTabDrawBtn.classList.toggle('active', tab === 'draw');
+  padTabBoardBtn.classList.toggle('active', tab === 'board');
   codePadTextarea.classList.toggle('hidden', tab !== 'code');
-  whiteboardCanvas.classList.toggle('hidden', tab !== 'draw');
-  padCopyBtn.classList.toggle('hidden', tab !== 'code'); // nothing sensible to "copy" from a drawing
-  padClearBtn.title = tab === 'code' ? 'Clear text (for everyone)' : 'Clear drawing (for everyone)';
+  boardPanel.classList.toggle('hidden', tab !== 'board');
+  padCopyBtn.classList.toggle('hidden', tab !== 'code'); // nothing sensible to "copy" from the board
+  boardMaximizeBtn.classList.toggle('hidden', tab !== 'board');
+  padClearBtn.title = tab === 'code' ? 'Clear text (for everyone)' : 'Clear board (for everyone)';
   if (tab === 'code') {
     codePadTextarea.focus();
   } else {
-    resizeWhiteboardCanvas();
+    openBoardView();
   }
+  if (leavingBoard) closeBoardView();
 }
 padTabCodeBtn.onclick = () => setPadTab('code');
-padTabDrawBtn.onclick = () => setPadTab('draw');
+padTabBoardBtn.onclick = () => setPadTab('board');
+
+boardMaximizeBtn.onclick = () => {
+  codePadPanel.classList.toggle('maximized');
+  setBtnIcon(boardMaximizeBtn, codePadPanel.classList.contains('maximized') ? 'minimize' : 'maximize');
+  resizeBoardCanvas();
+};
 
 padBtn.onclick = () => {
   const showing = !codePadPanel.classList.contains('hidden');
   if (showing) {
     codePadPanel.classList.add('hidden');
+    if (padActiveTab === 'board') closeBoardView();
   } else {
     codePadPanel.classList.remove('hidden');
     setPadTab(padActiveTab);
   }
 };
-padCloseBtn.onclick = () => codePadPanel.classList.add('hidden');
+padCloseBtn.onclick = () => {
+  codePadPanel.classList.add('hidden');
+  if (padActiveTab === 'board') closeBoardView();
+};
 padCopyBtn.onclick = async () => {
   const ok = await copyToClipboard(codePadTextarea.value);
   flashButton(padCopyBtn, svgIcon(ok ? 'check' : 'x'));
 };
 padClearBtn.onclick = () => {
-  if (padActiveTab === 'draw') {
-    if (wbStrokes.length === 0 && wbLive.size === 0) return;
-    padDoc.transact(() => {
-      wbStrokes.delete(0, wbStrokes.length);
-      wbLive.clear();
-    }, 'local');
+  if (padActiveTab === 'board') {
+    if (boardObjects.size === 0) return;
+    boardDeleteObjects([...boardObjects.keys()]);
+    renderBoard();
     return;
   }
   if (!padYText.length) return;

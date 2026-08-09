@@ -3,11 +3,14 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>P2P Messenger</title>
-<link rel="stylesheet" href="style.css?v=20260808n" />
+<title>Troxengy</title>
+<link rel="icon" type="image/png" sizes="512x512" href="logo-icon-512.png?v=20260808r" />
+<link rel="icon" type="image/x-icon" href="favicon.ico?v=20260808r" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=20260808r" />
+<link rel="stylesheet" href="style.css?v=20260808r" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="qrcode.min.js?v=20260808n"></script>
-<script src="yjs.min.js?v=20260808n"></script>
+<script src="qrcode.min.js?v=20260808r"></script>
+<script src="yjs.min.js?v=20260808r"></script>
 </head>
 <body>
 
@@ -16,7 +19,9 @@
   <!-- HOME SCREEN: choose to create or join -->
   <div id="home-screen" class="screen centered-screen">
     <div class="card">
-      <h1><span class="icon icon-inline" data-icon="lock" aria-hidden="true"></span> P2P Messenger</h1>
+      <div class="brand-logo-wrap">
+        <img class="brand-logo" src="logo.png?v=20260808r" alt="Troxengy" />
+      </div>
       <p class="subtitle">Direct, end-to-end encrypted chat &amp; calls. No server ever sees your messages.</p>
 
       <button id="show-create-btn" class="primary-btn"><span class="icon icon-inline" data-icon="plus" aria-hidden="true"></span> Create a room</button>
@@ -249,6 +254,16 @@
       <button id="group-call-leave-btn" title="Leave call"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
     </div>
 
+    <!-- Shown to anyone who declined, left early, or joined the room after
+         a group call already started — the call keeps going without them,
+         but this stays put the whole time so they can hop in whenever they
+         want instead of only getting one shot at the initial ring. -->
+    <div id="group-call-joinable-bar" class="hidden">
+      <span class="acb-icon icon" data-icon="phone" aria-hidden="true"></span>
+      <span id="group-joinable-label" class="acb-label">Audio call in progress</span>
+      <button id="group-call-join-btn" type="button" class="primary-btn secondary-variant">Join call</button>
+    </div>
+
     <!-- Group video call — up to 5 people, full mesh video. A responsive
          grid replaces the single main/pip layout the 1:1 call panel below
          uses, since there's no one obvious "main" person once more than two
@@ -336,16 +351,89 @@
         <span class="drag-handle">Pad</span>
         <div class="pad-tabs">
           <button id="pad-tab-code" type="button" class="pad-tab active">Code</button>
-          <button id="pad-tab-draw" type="button" class="pad-tab">Draw</button>
+          <button id="pad-tab-board" type="button" class="pad-tab">Board</button>
         </div>
         <div class="panel-actions">
+          <button id="board-maximize-btn" type="button" class="hidden" title="Maximize board"><span class="icon" data-icon="maximize" aria-hidden="true"></span></button>
           <button id="pad-copy-btn" type="button" title="Copy all"><span class="icon" data-icon="copy" aria-hidden="true"></span></button>
           <button id="pad-clear-btn" type="button" title="Clear (for everyone)"><span class="icon" data-icon="eraser" aria-hidden="true"></span></button>
           <button id="pad-close-btn" type="button" title="Close"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
         </div>
       </div>
       <textarea id="code-pad-textarea" spellcheck="false" placeholder="Start typing — this pad is shared live with everyone in the room…"></textarea>
-      <canvas id="whiteboard-canvas" class="hidden"></canvas>
+
+      <!-- Collaborative whiteboard ("Board" tab) — Miro/FigJam-inspired but
+           lightweight, built to sit alongside a call rather than replace the
+           screen. See the "Collaborative Whiteboard" section of client.js
+           for the persistent (Yjs) vs ephemeral (plain broadcast) sync
+           architecture. -->
+      <div id="board-panel" class="hidden">
+        <div id="board-toolbar">
+          <button type="button" class="board-tool-btn active" data-tool="select" title="Select (V)"><span class="icon" data-icon="cursorPointer" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="pen" title="Pen (P)"><span class="icon" data-icon="pencil" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="highlighter" title="Highlighter (H)"><span class="icon" data-icon="highlighter" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="eraser" title="Eraser (E)"><span class="icon" data-icon="eraser" aria-hidden="true"></span></button>
+          <div class="board-toolbar-sep"></div>
+          <button type="button" class="board-tool-btn" data-tool="text" title="Text (T)"><span class="icon" data-icon="typeTool" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="sticky" title="Sticky note (S)"><span class="icon" data-icon="stickyNote" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="rect" title="Rectangle (R)"><span class="icon" data-icon="square" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="ellipse" title="Ellipse (O)"><span class="icon" data-icon="circle" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="line" title="Line (L)"><span class="icon" data-icon="minus" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="arrow" title="Arrow (A)"><span class="icon" data-icon="arrowRight" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="connector" title="Connector (C)"><span class="icon" data-icon="link" aria-hidden="true"></span></button>
+          <button type="button" id="board-image-btn" class="board-tool-btn" title="Insert image"><span class="icon" data-icon="image" aria-hidden="true"></span></button>
+          <input type="file" id="board-image-input" accept="image/*" class="hidden">
+          <div class="board-toolbar-sep"></div>
+          <input type="color" id="board-color-input" value="#ff3b30" title="Color">
+          <input type="range" id="board-width-input" min="1" max="16" value="3" title="Stroke width">
+          <div class="board-toolbar-sep"></div>
+          <button type="button" id="board-undo-btn" class="board-tool-btn" title="Undo (Ctrl+Z)"><span class="icon" data-icon="undo" aria-hidden="true"></span></button>
+          <button type="button" id="board-redo-btn" class="board-tool-btn" title="Redo (Ctrl+Shift+Z)"><span class="icon" data-icon="redo" aria-hidden="true"></span></button>
+          <button type="button" id="board-delete-btn" class="board-tool-btn" title="Delete selection (Del)"><span class="icon" data-icon="trash" aria-hidden="true"></span></button>
+          <div class="board-toolbar-sep"></div>
+          <button type="button" id="board-more-btn" class="board-tool-btn" title="More"><span class="icon" data-icon="moreVertical" aria-hidden="true"></span></button>
+        </div>
+
+        <div id="board-more-menu" class="hidden board-popover">
+          <button type="button" id="board-grid-toggle" class="board-menu-item"><span class="icon icon-inline" data-icon="grid" aria-hidden="true"></span> Grid <span id="board-grid-check" class="board-check"></span></button>
+          <div class="board-menu-label">Background</div>
+          <div id="board-bg-swatches">
+            <button type="button" class="board-bg-swatch" data-bg="dark" title="Dark"></button>
+            <button type="button" class="board-bg-swatch" data-bg="light" title="Light"></button>
+            <button type="button" class="board-bg-swatch" data-bg="sand" title="Sand"></button>
+            <button type="button" class="board-bg-swatch" data-bg="slate" title="Slate"></button>
+          </div>
+          <div class="board-menu-sep"></div>
+          <button type="button" id="board-present-btn" class="board-menu-item"><span class="icon icon-inline" data-icon="screenShare" aria-hidden="true"></span> Present board</button>
+          <div class="board-menu-sep"></div>
+          <button type="button" id="board-ai-btn" class="board-menu-item"><span class="icon icon-inline" data-icon="sparkles" aria-hidden="true"></span> AI tools</button>
+        </div>
+
+        <div id="board-ai-menu" class="hidden board-popover">
+          <div class="board-menu-label">AI tools (coming soon)</div>
+          <button type="button" class="board-menu-item" data-ai="diagram">Generate diagram</button>
+          <button type="button" class="board-menu-item" data-ai="summarize">Summarize board</button>
+          <button type="button" class="board-menu-item" data-ai="group">Group sticky notes</button>
+          <button type="button" class="board-menu-item" data-ai="tasks">Convert to tasks</button>
+        </div>
+
+        <div id="board-canvas-wrap">
+          <canvas id="board-canvas"></canvas>
+          <div id="board-cursors-layer"></div>
+          <textarea id="board-text-editor" class="hidden" spellcheck="false"></textarea>
+          <div id="board-present-banner" class="hidden">
+            <span class="icon icon-inline" data-icon="screenShare" aria-hidden="true"></span>
+            <span id="board-present-text">Following</span>
+            <button type="button" id="board-stop-follow-btn">Stop following</button>
+          </div>
+          <div id="board-zoom-controls">
+            <button type="button" id="board-zoom-out-btn" title="Zoom out">−</button>
+            <span id="board-zoom-level">100%</span>
+            <button type="button" id="board-zoom-in-btn" title="Zoom in">+</button>
+            <button type="button" id="board-fit-btn" title="Fit to content"><span class="icon" data-icon="maximize" aria-hidden="true"></span></button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <main id="chat-area">
@@ -410,6 +498,6 @@
 
 </div>
 
-<script src="client.js?v=20260808n"></script>
+<script src="client.js?v=20260808r"></script>
 </body>
 </html>
