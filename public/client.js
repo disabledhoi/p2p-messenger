@@ -60,6 +60,12 @@ const ICONS = {
   code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
   users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   network: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.5 8.5-.16.05-.34.05-.5 0C8 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+  film: '<rect x="2" y="3" width="20" height="18" rx="2" ry="2"/><line x1="7" y1="3" x2="7" y2="21"/><line x1="17" y1="3" x2="17" y2="21"/><line x1="2" y1="9" x2="22" y2="9"/><line x1="2" y1="15" x2="22" y2="15"/>',
+  fileText: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>',
+  shieldCheck: '<path d="M20 13c0 5-3.5 7.5-7.5 8.5-.16.05-.34.05-.5 0C8 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  moreVertical: '<circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/>',
 };
 
 function svgIcon(name) {
@@ -75,6 +81,14 @@ function svgIcon(name) {
 
 function setIcon(el, name) {
   if (el) el.innerHTML = svgIcon(name);
+}
+
+// For a button that carries a text label alongside its icon (the "more"
+// menu items) — setIcon() would otherwise nuke the whole button's
+// innerHTML, label included. This targets just the inner [data-icon] span
+// instead, leaving any sibling label text alone.
+function setBtnIcon(btn, name) {
+  setIcon((btn && btn.querySelector('[data-icon]')) || btn, name);
 }
 
 function paintIcons(root = document) {
@@ -135,6 +149,13 @@ const rosterToggleBtn = $('roster-toggle-btn');
 const rosterCountEl = $('roster-count');
 const rosterPanel = $('roster-panel');
 const rosterListEl = $('roster-list');
+
+// Safety-number-style E2EE verification overlay (see computeSafetyCode()).
+const safetyCodeOverlay = $('safety-code-overlay');
+const safetyCodePeerNameEl = $('safety-code-peer-name');
+const safetyCodeValueEl = $('safety-code-value');
+const safetyCodeVerifyBtn = $('safety-code-verify-btn');
+const safetyCodeCloseBtn = $('safety-code-close-btn');
 const messagesEl = $('messages');
 const messageInput = $('message-input');
 const sendBtn = $('send-btn');
@@ -169,6 +190,7 @@ const composerContext = $('composer-context');
 const contextLabel = $('context-label');
 const contextSnippet = $('context-snippet');
 const contextCancelBtn = $('context-cancel-btn');
+const typingIndicatorEl = $('typing-indicator');
 
 const audioCallBtn = $('audio-call-btn');
 const videoCallBtn = $('video-call-btn');
@@ -177,11 +199,15 @@ const annotateBtn = $('annotate-btn');
 const annotateClearBtn = $('annotate-clear-btn');
 const annotationCanvas = $('annotation-canvas');
 const fullscreenBtn = $('fullscreen-btn');
+const desktopMinimizeBtn = $('desktop-minimize-btn');
 const endCallBtn = $('end-call-btn');
 const videoArea = $('video-area');
 const localVideo = $('local-video');
 const remoteVideo = $('remote-video');
 const videoStage = $('video-stage');
+const callPanelTimerEl = $('call-panel-timer');
+const callMoreBtn = $('call-more-btn');
+const callMoreMenu = $('call-more-menu');
 
 const inviteOverlay = $('call-invite-overlay');
 const inviteIcon = $('invite-icon');
@@ -213,10 +239,40 @@ const groupCallTimerEl = $('group-call-timer');
 const groupCallRosterEl = $('group-call-roster');
 const groupCallMuteBtn = $('group-call-mute-btn');
 const groupCallLeaveBtn = $('group-call-leave-btn');
+const groupInviteIcon = $('group-invite-icon');
+const groupInviteStatusText = $('group-invite-status-text');
+
+// Group video calls — same ringing/accept/decline/leave flow as group
+// audio above (see handleGroupCallSignal), but with a per-peer video grid
+// instead of hidden <audio> elements. Kept as its own DOM/panel so the
+// mature group-audio code path above is untouched when calls stay audio.
+const groupVideoArea = $('group-video-area');
+const groupVideoHeader = $('group-video-header');
+const groupVideoTimerEl = $('group-video-timer');
+const groupVideoGrid = $('group-video-grid');
+const groupToggleMicBtn = $('group-toggle-mic-btn');
+const groupToggleCamBtn = $('group-toggle-cam-btn');
+const groupSwitchCameraBtn = $('group-switch-camera-btn');
+const groupVideoFullscreenBtn = $('group-video-fullscreen-btn');
+const groupDesktopMinimizeBtn = $('group-desktop-minimize-btn');
+const groupVideoLeaveBtn = $('group-video-leave-btn');
+const groupVideoBubbleCloseBtn = $('group-video-bubble-close-btn');
+const groupCallMoreBtn = $('group-call-more-btn');
+const groupCallMoreMenu = $('group-call-more-menu');
 
 const attachBtn = $('attach-btn');
 const fileInput = $('file-input');
 const voiceBtn = $('voice-btn');
+
+// Attachment preview (before-send) + drag-and-drop hint overlay.
+const attachmentPreviewOverlay = $('attachment-preview-overlay');
+const attachmentPreviewBody = $('attachment-preview-body');
+const attachmentPreviewNameEl = $('attachment-preview-name');
+const attachmentPreviewSizeEl = $('attachment-preview-size');
+const attachmentPreviewCloseBtn = $('attachment-preview-close-btn');
+const attachmentPreviewCancelBtn = $('attachment-preview-cancel-btn');
+const attachmentPreviewSendBtn = $('attachment-preview-send-btn');
+const dropZoneOverlay = $('drop-zone-overlay');
 const recordingBanner = $('recording-banner');
 const stopRecordingBtn = $('stop-recording-btn');
 const cancelRecordingBtn = $('cancel-recording-btn');
@@ -292,6 +348,13 @@ function makePeerEntry(id, name) {
     ignoreOffer: false,
     sharedKey: null,
     isFirefox: false,
+    // Set once the ECDH key exchange completes — a short numeric code
+    // derived from both raw public keys (see computeSafetyCode()) that
+    // both sides can compare out-of-band to detect a signaling-server
+    // MITM, plus whether this person has actually confirmed it locally.
+    peerPublicKeyB64: null,
+    safetyCode: null,
+    verified: false,
     // Reconnect grace, relay-fallback consent, and LAN/direct/relay
     // detection are all genuinely per-connection — a route that needs a
     // relay between me and Alice says nothing about me and Bob — so each
@@ -386,6 +449,8 @@ let isOnline = false;
 let callTimerInterval = null;
 
 let myKeyPair = null;     // ECDH keypair — one for me, shared across every pairwise connection
+let myRawPubKeyB64 = null; // cached raw export of myKeyPair.publicKey, set once in ensureKeyPair()
+let currentSafetyCodePeerId = null; // whichever peer's code the safety-code overlay is currently showing
 
 // Narrow, defensive browser check used only for one specific known
 // cross-browser WebRTC interop issue (see pickFileChunkSizeFor()) — not for
@@ -406,6 +471,12 @@ const incomingTransfers = new Map(); // transferId -> { meta, fromId, chunks/wri
 const pendingOutgoingFiles = new Map(); // transferId -> { file, fileKind, replyTo, toId } — offered but not yet accepted
 const pendingDiskWriters = new Map(); // transferId -> FileSystemWritableFileStream|null, set at accept time
 const cancelledTransfers = new Set(); // transferIds either side has cancelled — checked by in-flight loops
+// Large (above-LARGE_FILE_THRESHOLD) transfers we're actively SENDING,
+// tracked so a mid-transfer disconnect can resume from where it left off
+// instead of restarting — transferId -> { file, fileKind, replyTo, toId,
+// chunkSize, totalChunks, sentChunks, name, size }. See
+// handleOutgoingTransferError() and attemptResumeTransfersWith().
+const resumableOutgoingTransfers = new Map();
 // One shared chat bubble representing a small file sent to everyone at
 // once (see beginFileTransfer) — groupId -> { subs: Map(peerId -> {status, pct}) }.
 // Large files skip this entirely: each recipient gets their own
@@ -550,10 +621,39 @@ function genMsgId() {
   return `${myId}-${Date.now().toString(36)}-${++msgCounter}`;
 }
 
+// Room codes are the actual access control for this app (see server.js) —
+// a code that's easy to enumerate is a real vulnerability, not just a
+// cosmetic weakness. The old `word-1234` format had only 10 * 9000 = 90,000
+// possible codes; this format (word + two 4-character crypto-random
+// groups from a 32-symbol alphabet) has roughly 10 * 32^8 ≈ 1.1 * 10^13,
+// while staying just as easy to read aloud or type — visually-ambiguous
+// characters (0/O, 1/I) are excluded from the alphabet on purpose.
+const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 symbols, no 0/O or 1/I
+
+function secureRandomInt(maxExclusive) {
+  // Rejection sampling avoids modulo bias. Not that it matters for a
+  // 32-symbol (power-of-two) alphabet specifically, but this stays correct
+  // if the alphabet ever changes to a length that isn't a power of two.
+  const arr = new Uint8Array(1);
+  const limit = 256 - (256 % maxExclusive);
+  let x;
+  do {
+    crypto.getRandomValues(arr);
+    x = arr[0];
+  } while (x >= limit);
+  return x % maxExclusive;
+}
+
+function randomCodeSegment(len) {
+  let out = '';
+  for (let i = 0; i < len; i++) out += ROOM_CODE_ALPHABET[secureRandomInt(ROOM_CODE_ALPHABET.length)];
+  return out;
+}
+
 function generateRoomCode() {
   const words = ['falcon', 'ember', 'quartz', 'nova', 'raven', 'cobalt', 'delta', 'lynx', 'pixel', 'onyx'];
-  const w = words[Math.floor(Math.random() * words.length)];
-  return `${w}-${Math.floor(1000 + Math.random() * 9000)}`;
+  const w = words[secureRandomInt(words.length)];
+  return `${w}-${randomCodeSegment(4)}-${randomCodeSegment(4)}`;
 }
 
 function inviteLinkFor(room) {
@@ -1008,6 +1108,7 @@ function handleServerMessage(data) {
     case 'room-exists': return onRoomExists();
     case 'room-not-found': return onRoomNotFound();
     case 'room-full': return onRoomFull();
+    case 'rate-limited': return onRateLimited(data);
     case 'name-taken': return onNameTaken();
     case 'room-ended': return onRoomEnded();
     case 'join-pending': return onJoinPending();
@@ -1085,7 +1186,7 @@ function onPeerLeft(data) {
   const id = data.id;
   const entry = peers.get(id);
   addSystemMessage(`${entry ? entry.name : 'Someone'} left the room.`);
-  teardownPeerConnection(id);
+  teardownPeerConnection(id, { permanent: true });
   peers.delete(id);
   updateRoster();
   syncPrimaryMirror();
@@ -1142,6 +1243,24 @@ function onRoomFull() {
   joinStatus.classList.add('error');
   joinSubmitBtn.disabled = false;
   showScreen('join-screen');
+}
+
+// The server throttles room creation and join attempts per IP — mainly to
+// make automated room-code guessing impractical, not to get in a real
+// person's way. Whichever screen triggered it gets a plain "slow down"
+// message rather than the specific create/join error, since this isn't
+// about the room code itself being wrong.
+function onRateLimited(data) {
+  const message = 'Too many attempts too quickly — please wait a bit and try again.';
+  if (data.action === 'create-room') {
+    createStatus.textContent = message;
+    createStatus.classList.add('error');
+    createSubmitBtn.disabled = false;
+  } else {
+    joinStatus.textContent = message;
+    joinStatus.classList.add('error');
+    joinSubmitBtn.disabled = false;
+  }
 }
 
 // Two people in the same room can't share a display name. This normally
@@ -1447,6 +1566,9 @@ function setupPeerConnection(id, name) {
   entry.ignoreOffer = false;
   entry.sharedKey = null;
   entry.isFirefox = false;
+  entry.peerPublicKeyB64 = null;
+  entry.safetyCode = null;
+  entry.verified = false;
   peers.set(id, entry);
 
   // Genuinely direct-only on the first attempt (see stunOnlyIceServers) —
@@ -1623,7 +1745,7 @@ async function handleSignal(fromId, data) {
   }
 }
 
-function teardownPeerConnection(id) {
+function teardownPeerConnection(id, { permanent = false } = {}) {
   const entry = peers.get(id);
   if (!entry) return;
   if (entry.dataChannel) { try { entry.dataChannel.close(); } catch {} }
@@ -1631,6 +1753,12 @@ function teardownPeerConnection(id) {
   entry.pc = null;
   entry.dataChannel = null;
   entry.sharedKey = null;
+  // A reconnect re-runs the ECDH exchange from scratch — don't leave a
+  // stale "Verified" checkmark showing for a code that no longer reflects
+  // the (new) connection being evaluated.
+  entry.peerPublicKeyB64 = null;
+  entry.safetyCode = null;
+  entry.verified = false;
   entry.connectionMethod = null;
   entry.rttHistory = [];
   entry.debugConnLogged = false;
@@ -1640,12 +1768,14 @@ function teardownPeerConnection(id) {
   hideP2pFailureNotice(id);
   resetP2pProceedConsent(id);
 
-  // Any file transfer with/via this specific peer has no way to recover
-  // once THEIR connection is gone — surface that clearly instead of
-  // leaving a progress bar or an accept/decline prompt frozen forever with
-  // no explanation. Transfers with any other still-connected peer are
-  // unaffected.
-  failTransfersForPeer(id, 'Connection was lost before this finished.');
+  // A permanent departure (they left the room / it ended) has no way to
+  // recover — surface that clearly. A transient teardown (they're mid-
+  // reconnect and this connection is about to be rebuilt) instead keeps
+  // any in-progress transfer's partial data intact and marks it
+  // "connection lost" rather than failed outright, so it can resume
+  // exactly where it left off once the new connection's key exchange
+  // completes — see attemptResumeTransfersWith().
+  failTransfersForPeer(id, 'Connection was lost before this finished.', { permanent });
 
   // If they disconnected mid-stroke on the whiteboard, their in-progress
   // line would otherwise sit there forever (never finalized, never
@@ -1657,9 +1787,10 @@ function teardownPeerConnection(id) {
     padDoc.transact(() => { wbLive.delete(id); }, 'local');
   }
 
-  // Whatever they were doing in a group audio call has no way to continue
-  // once their connection is gone — clean up their slot instead of leaving
-  // a stale "ringing"/"in" entry and a dangling audio element behind.
+  // Whatever they were doing in a group audio/video call has no way to
+  // continue once their connection is gone — clean up their slot instead of
+  // leaving a stale "ringing"/"in" entry and a dangling audio element or
+  // video tile behind.
   if (typeof groupCallState !== 'undefined' && groupCallState !== 'idle' && groupCallParticipants.has(id)) {
     const wasIn = groupCallParticipants.get(id) === 'in';
     groupCallParticipants.delete(id);
@@ -1691,6 +1822,8 @@ function teardownPeerConnection(id) {
   cameraStoppedForScreenShare = false;
   if (toggleCamBtn) toggleCamBtn.disabled = false;
   remoteSharingScreen = false;
+  peerPresence.delete(id);
+  updatePresenceIndicator();
   updateAnnotationAvailability();
   inCall = false;
   isAudioOnlyCall = false;
@@ -1712,7 +1845,7 @@ function teardownPeerConnection(id) {
 
 function teardownAllPeerConnections() {
   for (const id of [...peers.keys()]) {
-    teardownPeerConnection(id);
+    teardownPeerConnection(id, { permanent: true });
     peers.delete(id);
   }
   syncPrimaryMirror();
@@ -1731,8 +1864,7 @@ function attachDataChannel(id, channel) {
 
   channel.onopen = async () => {
     await ensureKeyPair();
-    const rawPub = await crypto.subtle.exportKey('raw', myKeyPair.publicKey);
-    channel.send(JSON.stringify({ kind: 'key', key: bufToBase64(rawPub), name: myName, firefox: isFirefoxBased() }));
+    channel.send(JSON.stringify({ kind: 'key', key: myRawPubKeyB64, name: myName, firefox: isFirefoxBased() }));
     syncPrimaryMirror();
     updateGlobalOnlineState();
     updateRoster();
@@ -1756,12 +1888,20 @@ function attachDataChannel(id, channel) {
     if (payload.kind === 'key') {
       entry.name = payload.name || entry.name || 'Peer';
       entry.isFirefox = !!payload.firefox;
+      entry.peerPublicKeyB64 = payload.key;
       entry.sharedKey = await deriveSharedKeyFor(payload.key);
+      // A short numeric code both sides can compare out-of-band (voice,
+      // another app, in person) — see computeSafetyCode() below for why
+      // this specifically defends against a MITM signaling server, which
+      // plain "it's encrypted" claims don't.
+      entry.safetyCode = await computeSafetyCode(myRawPubKeyB64, payload.key);
+      entry.verified = false;
       syncPrimaryMirror();
       updateGlobalOnlineState();
       updateRoster();
       addSystemMessage(`Connected to ${entry.name}. Messages are end-to-end encrypted.`);
       sendPadFullSync(id);
+      attemptResumeTransfersWith(id);
       return;
     }
 
@@ -1789,6 +1929,16 @@ function attachDataChannel(id, channel) {
 
     if (payload.kind === 'delete') {
       applyDelete(payload.id);
+      return;
+    }
+
+    if (payload.kind === 'reaction') {
+      applyRemoteReaction(id, payload.id, payload.emoji, payload.action);
+      return;
+    }
+
+    if (payload.kind === 'presence') {
+      setPeerPresence(id, payload.activity || null);
       return;
     }
 
@@ -1879,6 +2029,35 @@ function attachDataChannel(id, channel) {
       return;
     }
 
+    // Resume handshake for a large transfer that survived a transient
+    // reconnect (see failTransfersForPeer/setTransferConnectionLost and
+    // transmitFileToPeer's resumableOutgoingTransfers bookkeeping). The
+    // SENDER always initiates — only it holds the actual File to push more
+    // bytes from — and the RECEIVER just reports how much of this transfer
+    // it already has, since chunks are always written in order.
+    if (payload.kind === 'file-resume-query') {
+      const incoming = incomingTransfers.get(payload.transferId);
+      if (incoming) {
+        entry.dataChannel.send(JSON.stringify({
+          kind: 'file-resume-ack', transferId: payload.transferId, found: true, receivedChunks: incoming.received,
+        }));
+      } else {
+        // We have no record of this transfer at all (e.g. it never got far
+        // enough to create one, or something else cleared it) — tell the
+        // sender to just restart it from scratch rather than resume.
+        entry.dataChannel.send(JSON.stringify({ kind: 'file-resume-ack', transferId: payload.transferId, found: false }));
+      }
+      return;
+    }
+
+    if (payload.kind === 'file-resume-ack') {
+      const record = resumableOutgoingTransfers.get(payload.transferId);
+      if (!record) return; // already cancelled/finished/failed in the meantime
+      const startIndex = payload.found ? Math.min(payload.receivedChunks, record.totalChunks) : 0;
+      sendFileDirectToPeer(payload.transferId, id, record.file, record.fileKind, record.replyTo, startIndex);
+      return;
+    }
+
     // Calls/screen-share/annotation only ever exist with the sole
     // call-eligible peer (see the big comment on `peers` up top) —
     // defensively ignore these from anyone else. Shouldn't happen if both
@@ -1932,6 +2111,13 @@ async function handleChunkFrame(id, buf) {
   if (!transfer || !entry || !entry.sharedKey) return;
   if (cancelledTransfers.has(transferId)) return; // we or the sender already cancelled this one
 
+  // Bytes are flowing again after a connection-lost pause — swap the
+  // Resume/Cancel prompt back for a normal progress bar.
+  const msgEntry = messagesById.get(transferId);
+  if (msgEntry && msgEntry.fileMeta && msgEntry.fileMeta.status === 'connection-lost') {
+    setTransferStatus(transferId, 'receiving');
+  }
+
   try {
     const plainChunk = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, entry.sharedKey, cipher);
     if (transfer.writer) {
@@ -1961,6 +2147,12 @@ async function ensureKeyPair() {
     false,
     ['deriveKey']
   );
+  // Per the WebCrypto spec, an ECDH key pair's public half is always
+  // extractable regardless of the `extractable` flag passed to
+  // generateKey() above (which only restricts the private half) — this
+  // export is safe even though the pair itself was generated non-extractable.
+  const rawPub = await crypto.subtle.exportKey('raw', myKeyPair.publicKey);
+  myRawPubKeyB64 = bufToBase64(rawPub);
 }
 
 async function deriveSharedKeyFor(peerRawKeyBase64) {
@@ -1979,6 +2171,29 @@ async function deriveSharedKeyFor(peerRawKeyBase64) {
     false,
     ['encrypt', 'decrypt']
   );
+}
+
+// ---------------------------------------------------------------
+// Safety-number-style verification: the ECDH exchange above gives you
+// encryption, but on its own it can't tell you WHO you actually derived a
+// key with — a malicious signaling server could sit in the middle, swap
+// both sides' public keys for its own, and relay/decrypt everything
+// without either browser ever knowing (the classic MITM gap in "we use
+// encryption" claims that never verify identity). This derives a short
+// numeric code, deterministically and order-independently, from both raw
+// public keys — comparing it over a channel the attacker doesn't also
+// control (voice call, in person, a different app) exposes a MITM
+// immediately, because an attacker relaying two SEPARATE key exchanges
+// (attacker↔you and attacker↔them) can't make both sides land on the same
+// code without already knowing it in advance.
+// ---------------------------------------------------------------
+async function computeSafetyCode(myPubB64, peerPubB64) {
+  const [a, b] = [myPubB64, peerPubB64].sort();
+  const bytes = new TextEncoder().encode(`${a}|${b}`);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const num = new DataView(digest).getUint32(0) % 1000000;
+  const str = String(num).padStart(6, '0');
+  return `${str.slice(0, 3)} ${str.slice(3)}`;
 }
 
 async function encryptMessage(plaintext, key) {
@@ -2075,6 +2290,7 @@ function renderRosterList(all) {
       <span class="roster-dot ${entry.dataChannel && entry.dataChannel.readyState === 'open' ? 'online' : 'offline'}"></span>
       <span class="roster-name">${escapeHtml(entry.name)}</span>
       <span class="roster-state">${escapeHtml(peerStatusLabel(entry))}</span>
+      ${entry.safetyCode ? `<button type="button" class="roster-verify-btn ${entry.verified ? 'verified' : ''}" data-peer-id="${escapeHtml(entry.id)}" title="${entry.verified ? 'Verified — view security code' : 'View security code to verify this connection'}">${svgIcon(entry.verified ? 'shieldCheck' : 'shield')}</button>` : ''}
     </div>
   `).join('');
 }
@@ -2090,6 +2306,51 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('#roster-panel') || e.target.closest('#roster-toggle-btn')) return;
   rosterPanel.classList.add('hidden');
 });
+
+// ---------------------------------------------------------------
+// Safety-code overlay: shows the short numeric code computed in
+// computeSafetyCode() above for a given peer, with a manual "mark as
+// verified" step — this can only ever be a human judgment call (comparing
+// out-of-band), never something the app can confirm on its own.
+// ---------------------------------------------------------------
+if (rosterListEl) {
+  rosterListEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.roster-verify-btn');
+    if (!btn) return;
+    e.stopPropagation();
+    showSafetyCodeOverlay(btn.dataset.peerId);
+  });
+}
+
+function showSafetyCodeOverlay(peerId) {
+  const entry = peers.get(peerId);
+  if (!entry || !entry.safetyCode || !safetyCodeOverlay) return;
+  currentSafetyCodePeerId = peerId;
+  if (safetyCodePeerNameEl) safetyCodePeerNameEl.textContent = entry.name;
+  if (safetyCodeValueEl) safetyCodeValueEl.textContent = entry.safetyCode;
+  if (safetyCodeVerifyBtn) {
+    safetyCodeVerifyBtn.textContent = entry.verified ? 'Verified ✓' : 'Mark as verified';
+    safetyCodeVerifyBtn.disabled = entry.verified;
+  }
+  safetyCodeOverlay.classList.remove('hidden');
+}
+
+function hideSafetyCodeOverlay() {
+  if (safetyCodeOverlay) safetyCodeOverlay.classList.add('hidden');
+  currentSafetyCodePeerId = null;
+}
+
+if (safetyCodeVerifyBtn) {
+  safetyCodeVerifyBtn.onclick = () => {
+    const entry = currentSafetyCodePeerId && peers.get(currentSafetyCodePeerId);
+    if (!entry) return;
+    entry.verified = true;
+    updateRoster();
+    addSystemMessage(`You verified your connection with ${entry.name}.`);
+    hideSafetyCodeOverlay();
+  };
+}
+if (safetyCodeCloseBtn) safetyCodeCloseBtn.onclick = hideSafetyCodeOverlay;
 
 // ---------------------------------------------------------------
 // Connection method indicator: shows whether the active connection
@@ -2541,26 +2802,26 @@ function performRelayUpgrade(id) {
   }
 }
 
-// Calls/screen-share/annotation are 1:1-only (see the big comment on
-// `peers` near the top of the file) — the buttons stay visible so it's
-// clear the feature exists, but disable with an explanatory tooltip the
-// moment a 3rd person joins, rather than silently doing nothing on click.
+// Screen-share/annotation stay 1:1-only (see the big comment on `peers`
+// near the top of the file) — but both audio and video calls now work
+// across the whole mesh via the group-call flow below, up to MAX_ROOM_SIZE.
+// The buttons stay visible either way so it's clear the feature exists,
+// disabling with an explanatory tooltip only when there's genuinely no one
+// to call.
 function updateTopButtonsDisabled() {
   const busy = callPhase !== 'idle';
   const groupBusy = groupCallState !== 'idle';
   const entry = callEligiblePeer();
   const oneOnOneCallsAvailable = !!(entry && entry.dataChannel && entry.dataChannel.readyState === 'open');
   const inMesh = peers.size > 1;
-  const meshAudioAvailable = connectedPeers().length > 0;
+  const meshCallAvailable = connectedPeers().length > 0;
 
-  // Video (and screen-share/annotation) stay 1:1-only. Audio now works
-  // across the whole mesh — see the group-call section below — so it only
-  // needs SOME connected peer, not exactly one.
-  videoCallBtn.disabled = !oneOnOneCallsAvailable || busy || groupBusy || inMesh;
-  audioCallBtn.disabled = busy || groupBusy || (inMesh ? !meshAudioAvailable : !oneOnOneCallsAvailable);
+  const callsAvailable = inMesh ? meshCallAvailable : oneOnOneCallsAvailable;
+  videoCallBtn.disabled = busy || groupBusy || !callsAvailable;
+  audioCallBtn.disabled = busy || groupBusy || !callsAvailable;
 
   if (inMesh) {
-    videoCallBtn.title = 'Video calls are 1:1 only — not available with more than one other person in the room';
+    videoCallBtn.title = groupBusy ? 'Already in a call' : 'Start a video call with everyone currently in the room';
     audioCallBtn.title = groupBusy ? 'Already in a call' : 'Start an audio call with everyone currently in the room';
   } else {
     audioCallBtn.title = groupBusy ? 'Already in a call' : 'Audio call';
@@ -2613,9 +2874,18 @@ function replyQuoteHtml(replyTo) {
   return `<div class="reply-quote" data-jump="${escapeHtml(replyTo.id)}"><span class="rq-name">${escapeHtml(replyTo.name)}</span><span class="rq-text">${escapeHtml(replyTo.snippet)}</span></div>`;
 }
 
+// The three shown inline on hover (desktop) — like most chat apps, just a
+// taste of the full set, with the chevron opening the complete menu (which
+// includes the full QUICK_REACTIONS row at the top) for anything else.
+const HOVER_QUICK_REACTIONS = ['👍', '❤️', '😂'];
+
 function renderMsgActions(entry) {
+  const quickReacts = HOVER_QUICK_REACTIONS.map((emoji) =>
+    `<button type="button" class="quick-react-btn" data-id="${escapeHtml(entry.id)}" data-emoji="${escapeHtml(emoji)}" title="React with ${emoji}">${emoji}</button>`
+  ).join('');
   return `
     <span class="msg-actions">
+      ${quickReacts}
       <button type="button" class="msg-menu-btn" data-id="${escapeHtml(entry.id)}" title="Message options">${svgIcon('chevronDown')}</button>
     </span>
   `;
@@ -2736,6 +3006,21 @@ function renderMessageEntry(entry) {
         </div>
         <span class="file-error">${svgIcon('alertTriangle')} ${escapeHtml(fm.error || 'Transfer failed.')}</span>
       `;
+    } else if (fm.status === 'connection-lost') {
+      html += `
+        <div class="file-row">
+          <span class="file-icon">${svgIcon(entry.kind === 'voice' ? 'mic' : 'paperclip')}</span>
+          <div class="file-info">
+            <span class="file-name">${escapeHtml(fm.name)}</span>
+            <span class="file-size">${formatBytes(fm.size)} · ${fm.pct || 0}% transferred</span>
+          </div>
+        </div>
+        <span class="file-error">${svgIcon('alertTriangle')} ${escapeHtml(fm.error || 'Connection lost.')}</span>
+        <div class="file-offer-actions">
+          <button type="button" class="secondary-btn file-cancel-btn" data-transfer-id="${entry.id}">Cancel</button>
+          ${entry.from === 'me' ? `<button type="button" class="primary-btn file-resume-btn" data-transfer-id="${entry.id}">Resume</button>` : ''}
+        </div>
+      `;
     } else if (fm.status !== 'done') {
       html += `
         <div class="file-row">
@@ -2746,6 +3031,7 @@ function renderMessageEntry(entry) {
           </div>
         </div>
         <div class="progress-track"><div class="progress-fill" style="width:${fm.pct || 0}%"></div></div>
+        <div class="transfer-speed">${escapeHtml(fm.speedText || '')}</div>
         <div class="file-offer-actions">
           <button type="button" class="secondary-btn file-cancel-btn" data-transfer-id="${entry.id}">Cancel</button>
         </div>
@@ -2782,6 +3068,8 @@ function renderMessageEntry(entry) {
     html += metaLineHtml(entry, timeLabel);
     html += renderMsgActions(entry);
   }
+
+  if (!entry.deleted) html += reactionsRowHtml(entry);
 
   div.innerHTML = html;
   scheduleChatLogSave();
@@ -2876,6 +3164,7 @@ async function broadcastEncrypted(kind, extra, plaintext) {
 async function sendChatMessage() {
   const text = messageInput.value.trim();
   if (!text || connectedPeers().length === 0) return;
+  stopTypingBroadcast(); // don't leave "typing…" showing after the message already arrived
 
   if (editContext) {
     const id = editContext.id;
@@ -2960,6 +3249,24 @@ messagesEl.addEventListener('click', async (e) => {
   const cancelBtn = e.target.closest('.file-cancel-btn');
   if (cancelBtn) {
     cancelTransfer(cancelBtn.dataset.transferId, true);
+    return;
+  }
+
+  const resumeBtn = e.target.closest('.file-resume-btn');
+  if (resumeBtn) {
+    manuallyResumeTransfer(resumeBtn.dataset.transferId);
+    return;
+  }
+
+  const quickReactBtn = e.target.closest('.quick-react-btn');
+  if (quickReactBtn) {
+    toggleReaction(quickReactBtn.dataset.id, quickReactBtn.dataset.emoji);
+    return;
+  }
+
+  const reactionPill = e.target.closest('.reaction-pill');
+  if (reactionPill) {
+    toggleReaction(reactionPill.dataset.id, reactionPill.dataset.emoji);
     return;
   }
 
@@ -3051,9 +3358,15 @@ function openMsgMenu(entry, anchorEl, { withBackdrop = false } = {}) {
     if (bubble) { bubble.classList.add('menu-open'); openMenuBubbleEl = bubble; }
   }
 
+  const reactionBarHtml = !entry.deleted ? `
+    <div class="menu-reaction-bar">
+      ${QUICK_REACTIONS.map((emoji) => `<button type="button" class="menu-reaction-btn" data-reaction-emoji="${escapeHtml(emoji)}" title="React with ${emoji}">${emoji}</button>`).join('')}
+    </div>
+  ` : '';
+
   const menu = document.createElement('div');
   menu.className = 'delete-menu';
-  menu.innerHTML = opts.map((o) =>
+  menu.innerHTML = reactionBarHtml + opts.map((o) =>
     `<button type="button" data-menu-action="${o.action}">${svgIcon(o.icon)}${escapeHtml(o.label)}</button>`
   ).join('');
   document.body.appendChild(menu);
@@ -3079,6 +3392,12 @@ function openMsgMenu(entry, anchorEl, { withBackdrop = false } = {}) {
   }
 
   menu.addEventListener('click', (e) => {
+    const reactionBtn = e.target.closest('.menu-reaction-btn');
+    if (reactionBtn) {
+      toggleReaction(entry.id, reactionBtn.dataset.reactionEmoji);
+      closeDeleteMenu();
+      return;
+    }
     const b = e.target.closest('button[data-menu-action]');
     if (!b) return;
     const action = b.dataset.menuAction;
@@ -3130,16 +3449,268 @@ function applyEdit(id, newText) {
 }
 
 // ---------------------------------------------------------------
+// Emoji reactions — a small, low-sensitivity control signal broadcast the
+// same way message deletion already is (plain broadcastRaw, not the
+// per-pair-encrypted channel text/edits use — see broadcastRaw above).
+// Each reaction entry tracks WHO reacted (by peer id, or the string 'me'
+// for myself) rather than just a count, so toggling your own reaction off
+// again and re-rendering correctly reflects everyone's current state.
+// ---------------------------------------------------------------
+const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '🎉', '👎'];
+
+function ensureReactions(entry) {
+  if (!entry.reactions) entry.reactions = {};
+  return entry.reactions;
+}
+
+function reactorLabelFor(peerId) {
+  if (peerId === 'me') return myName;
+  const entry = peers.get(peerId);
+  return entry ? entry.name : 'Someone';
+}
+
+function reactionsRowHtml(entry) {
+  const reactions = entry.reactions;
+  if (!reactions) return '';
+  const emojis = Object.keys(reactions).filter((e) => reactions[e] && reactions[e].size > 0);
+  if (emojis.length === 0) return '';
+  return `<div class="reactions-row">${emojis.map((emoji) => {
+    const reactors = [...reactions[emoji]];
+    const mine = reactors.includes('me');
+    const title = reactors.map(reactorLabelFor).join(', ');
+    return `<button type="button" class="reaction-pill ${mine ? 'mine' : ''}" data-id="${escapeHtml(entry.id)}" data-emoji="${escapeHtml(emoji)}" title="${escapeHtml(title)}">${emoji}<span class="reaction-count">${reactors.length}</span></button>`;
+  }).join('')}</div>`;
+}
+
+// Toggles MY OWN reaction on a message (adding it if I hadn't reacted with
+// this emoji yet, removing it if I had — same "tap again to undo" gesture
+// every chat app uses) and tells the room about the change.
+function toggleReaction(id, emoji) {
+  const entry = messagesById.get(id);
+  if (!entry || entry.deleted || entry.kind === 'system') return;
+  const reactions = ensureReactions(entry);
+  const set = reactions[emoji] || (reactions[emoji] = new Set());
+  const adding = !set.has('me');
+  if (adding) set.add('me'); else set.delete('me');
+  if (set.size === 0) delete reactions[emoji];
+  renderMessageEntry(entry);
+  broadcastRaw({ kind: 'reaction', id, emoji, action: adding ? 'add' : 'remove' });
+}
+
+// Applies someone ELSE's reaction, arriving over the data channel.
+function applyRemoteReaction(fromPeerId, id, emoji, action) {
+  const entry = messagesById.get(id);
+  if (!entry || entry.deleted || entry.kind === 'system' || typeof emoji !== 'string') return;
+  const reactions = ensureReactions(entry);
+  const set = reactions[emoji] || (reactions[emoji] = new Set());
+  if (action === 'remove') {
+    set.delete(fromPeerId);
+    if (set.size === 0) delete reactions[emoji];
+  } else {
+    set.add(fromPeerId);
+  }
+  renderMessageEntry(entry);
+}
+
+// ---------------------------------------------------------------
+// Live presence: typing / recording a voice note / sharing a screen. A
+// small, low-frequency control signal broadcast the same plain way
+// reactions and deletes already are — this is genuinely free to have in a
+// P2P app (no server, no infrastructure cost) and each person's current
+// activity is just a single string, so tracking it per-peer is trivial.
+// ---------------------------------------------------------------
+const peerPresence = new Map(); // peerId -> 'typing' | 'recording' | null
+let myTypingActive = false;
+let typingStopTimer = null;
+const TYPING_IDLE_MS = 3000; // stop announcing "typing…" after this long with no further input
+
+function broadcastPresence(activity) {
+  broadcastRaw({ kind: 'presence', activity });
+}
+
+function setPeerPresence(peerId, activity) {
+  if (activity) peerPresence.set(peerId, activity);
+  else peerPresence.delete(peerId);
+  updatePresenceIndicator();
+}
+
+function updatePresenceIndicator() {
+  if (!typingIndicatorEl) return;
+  const typers = [];
+  const recorders = [];
+  for (const [pid, activity] of peerPresence) {
+    const entry = peers.get(pid);
+    const name = entry ? entry.name : null;
+    if (!name) continue;
+    if (activity === 'typing') typers.push(name);
+    else if (activity === 'recording') recorders.push(name);
+  }
+
+  let text = '';
+  if (recorders.length === 1) {
+    text = `${recorders[0]} is recording a voice message…`;
+  } else if (recorders.length > 1) {
+    text = `${recorders.join(', ')} are recording voice messages…`;
+  } else if (typers.length === 1) {
+    text = `${typers[0]} is typing…`;
+  } else if (typers.length === 2) {
+    text = `${typers.join(' and ')} are typing…`;
+  } else if (typers.length > 2) {
+    text = `${typers.length} people are typing…`;
+  } else if (remoteSharingScreen && peers.size === 1) {
+    // Screen sharing is 1:1-only (see the big comment on `peers` near the
+    // top of the file) — reuse the same call-signal it already sends
+    // rather than a new presence broadcast, since there's only ever one
+    // possible peer for this to be true about.
+    text = `${peerName} is sharing their screen…`;
+  }
+
+  typingIndicatorEl.textContent = text;
+  typingIndicatorEl.classList.toggle('hidden', !text);
+}
+
+function stopTypingBroadcast() {
+  clearTimeout(typingStopTimer);
+  typingStopTimer = null;
+  if (myTypingActive) {
+    myTypingActive = false;
+    broadcastPresence(null);
+  }
+}
+
+messageInput.addEventListener('input', () => {
+  if (messageInput.value.trim().length === 0) {
+    stopTypingBroadcast();
+    return;
+  }
+  if (!myTypingActive) {
+    myTypingActive = true;
+    broadcastPresence('typing');
+  }
+  clearTimeout(typingStopTimer);
+  typingStopTimer = setTimeout(stopTypingBroadcast, TYPING_IDLE_MS);
+});
+
+// ---------------------------------------------------------------
 // File & voice message transfer (chunked, AES-GCM encrypted)
 // ---------------------------------------------------------------
 attachBtn.onclick = () => fileInput.click();
 
-fileInput.onchange = async () => {
-  const file = fileInput.files[0];
+fileInput.onchange = () => {
+  queueAttachmentFiles(fileInput.files);
   fileInput.value = '';
-  if (!file) return;
-  await beginFileTransfer(file, 'file');
 };
+
+// ---------------------------------------------------------------
+// Attachment preview: selecting, dropping, or pasting a file shows what
+// you're about to send first (image/video/audio preview, or a file card
+// for anything else) instead of it going straight out. Multiple files
+// (a multi-select or a multi-file drop) are previewed and sent one at a
+// time, in order, rather than all landing on the recipient at once.
+// ---------------------------------------------------------------
+let pendingAttachmentFile = null;
+let pendingAttachmentPreviewUrl = null;
+const attachmentQueue = [];
+
+function queueAttachmentFiles(fileList) {
+  const files = [...fileList].filter(Boolean);
+  if (files.length === 0) return;
+  if (connectedPeers().length === 0) {
+    addSystemMessage('Cannot send — not connected.');
+    return;
+  }
+  attachmentQueue.push(...files);
+  if (!pendingAttachmentFile) advanceAttachmentQueue();
+}
+
+function advanceAttachmentQueue() {
+  const next = attachmentQueue.shift();
+  if (next) showAttachmentPreview(next);
+}
+
+function showAttachmentPreview(file) {
+  pendingAttachmentFile = file;
+  pendingAttachmentPreviewUrl = URL.createObjectURL(file);
+  const mime = file.type || '';
+
+  let bodyHtml;
+  if (mime.startsWith('image/')) {
+    bodyHtml = `<img src="${pendingAttachmentPreviewUrl}" alt="${escapeHtml(file.name)}" />`;
+  } else if (mime.startsWith('video/')) {
+    bodyHtml = `<video src="${pendingAttachmentPreviewUrl}" controls></video>`;
+  } else if (mime.startsWith('audio/')) {
+    bodyHtml = `<audio src="${pendingAttachmentPreviewUrl}" controls></audio>`;
+  } else {
+    const icon = mime === 'application/pdf' ? 'fileText' : (mime.startsWith('video/') ? 'film' : 'paperclip');
+    bodyHtml = `<div class="attachment-preview-filecard">${svgIcon(icon)}<div class="file-info"><span class="file-name">${escapeHtml(file.name)}</span></div></div>`;
+  }
+  attachmentPreviewBody.innerHTML = bodyHtml;
+  attachmentPreviewNameEl.textContent = file.name;
+  attachmentPreviewSizeEl.textContent = formatBytes(file.size);
+  attachmentPreviewOverlay.classList.remove('hidden');
+}
+
+function hideAttachmentPreview() {
+  attachmentPreviewOverlay.classList.add('hidden');
+  attachmentPreviewBody.innerHTML = '';
+  if (pendingAttachmentPreviewUrl) { URL.revokeObjectURL(pendingAttachmentPreviewUrl); pendingAttachmentPreviewUrl = null; }
+  pendingAttachmentFile = null;
+  advanceAttachmentQueue();
+}
+
+// Cancelling/closing skips just THIS file and moves on to the next queued
+// one, if any — dropping 5 photos and backing out of one shouldn't also
+// silently discard the other 4.
+if (attachmentPreviewCloseBtn) attachmentPreviewCloseBtn.onclick = () => hideAttachmentPreview();
+if (attachmentPreviewCancelBtn) attachmentPreviewCancelBtn.onclick = () => hideAttachmentPreview();
+if (attachmentPreviewSendBtn) attachmentPreviewSendBtn.onclick = async () => {
+  const file = pendingAttachmentFile;
+  hideAttachmentPreview();
+  if (file) await beginFileTransfer(file, 'file');
+};
+
+// --- Desktop drag-and-drop: drop a file anywhere on the page to send it,
+// same preview flow as picking one with the attach button. ---
+let dragDepth = 0; // dragenter/dragleave fire on every child element too — a
+                    // depth counter (rather than a boolean) is what keeps
+                    // the overlay from flickering closed while dragging
+                    // over a child element inside the drop target.
+
+function dragEventHasFiles(e) {
+  return e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+}
+
+document.addEventListener('dragenter', (e) => {
+  if (!isOnline || mainScreen.classList.contains('hidden') || !dragEventHasFiles(e)) return;
+  dragDepth++;
+  dropZoneOverlay.classList.remove('hidden');
+});
+document.addEventListener('dragover', (e) => {
+  if (!isOnline || mainScreen.classList.contains('hidden') || !dragEventHasFiles(e)) return;
+  e.preventDefault(); // required for 'drop' to fire at all
+});
+document.addEventListener('dragleave', () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) dropZoneOverlay.classList.add('hidden');
+});
+document.addEventListener('drop', (e) => {
+  dragDepth = 0;
+  dropZoneOverlay.classList.add('hidden');
+  if (!isOnline || mainScreen.classList.contains('hidden') || !dragEventHasFiles(e)) return;
+  e.preventDefault();
+  queueAttachmentFiles(e.dataTransfer.files);
+});
+
+// --- Paste an image (or any file) directly into the chat ---
+document.addEventListener('paste', (e) => {
+  if (!isOnline || mainScreen.classList.contains('hidden')) return;
+  const items = e.clipboardData && e.clipboardData.items;
+  if (!items) return;
+  const files = [...items].filter((it) => it.kind === 'file').map((it) => it.getAsFile()).filter(Boolean);
+  if (files.length === 0) return;
+  e.preventDefault();
+  queueAttachmentFiles(files);
+});
 
 voiceBtn.onclick = async () => {
   if (mediaRecorder && mediaRecorder.state === 'recording') return;
@@ -3163,6 +3734,7 @@ voiceBtn.onclick = async () => {
   mediaRecorder = chosenMime ? new MediaRecorder(recordingStream, { mimeType: chosenMime }) : new MediaRecorder(recordingStream);
   mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
   mediaRecorder.onstop = async () => {
+    broadcastPresence(null);
     recordingStream.getTracks().forEach((t) => t.stop());
     recordingBanner.classList.add('hidden');
     voiceBtn.classList.remove('recording');
@@ -3174,6 +3746,7 @@ voiceBtn.onclick = async () => {
     await beginFileTransfer(file, 'voice');
   };
   mediaRecorder.start();
+  broadcastPresence('recording');
   voiceBtn.classList.add('recording');
   recordingBanner.classList.remove('hidden');
 };
@@ -3188,6 +3761,7 @@ function cancelRecording() {
   if (mediaRecorder && mediaRecorder.state === 'recording') {
     recordedChunks = [];
     mediaRecorder.onstop = () => {
+      broadcastPresence(null);
       recordingStream.getTracks().forEach((t) => t.stop());
       recordingBanner.classList.add('hidden');
       voiceBtn.classList.remove('recording');
@@ -3207,7 +3781,14 @@ function addTransferMessage({ id, kind, name, size, outgoing, fromId, fromName, 
     replyTo: replyTo || null,
     edited: false,
     deleted: false,
-    fileMeta: { name, size, mime: null, url: null, status: status || (outgoing ? 'sending' : 'receiving'), pct: 0, error: null },
+    fileMeta: {
+      name, size, mime: null, url: null, status: status || (outgoing ? 'sending' : 'receiving'), pct: 0, error: null,
+      // Set lazily on the first real progress update (see
+      // updateTransferProgress) — bytes/sec and ETA are computed as a
+      // since-start average, which self-smooths the usual per-chunk noise
+      // without needing a rolling window.
+      speedStartTime: null, speedStartPct: 0, speedText: '',
+    },
   };
   messagesById.set(id, entry);
   chatLog.push(entry);
@@ -3231,18 +3812,96 @@ function setTransferFailed(id, message) {
   renderMessageEntry(entry);
 }
 
+// Mid-transfer network blip, not a real failure — the file/partial data is
+// still held onto (see failTransfersForPeer's transient branch and
+// transmitFileToPeer's resumableOutgoingTransfers bookkeeping), so this is
+// shown as "paused", not "failed", with a way to pick back up. See
+// attemptResumeTransfersWith() for how the automatic resume actually fires.
+function setTransferConnectionLost(id, message) {
+  const entry = messagesById.get(id);
+  if (!entry || !entry.fileMeta) return;
+  entry.fileMeta.status = 'connection-lost';
+  entry.fileMeta.error = message;
+  renderMessageEntry(entry);
+}
+
+// Manual "Resume" click on a connection-lost bubble — only meaningful on
+// the sending side, since only the sender holds the actual file to push
+// more bytes from. Re-asks the receiver how much it already has, in case
+// the automatic resume (triggered by the 'key' re-exchange on reconnect)
+// missed this one for some reason, or the user just wants to retry now.
+function manuallyResumeTransfer(transferId) {
+  const record = resumableOutgoingTransfers.get(transferId);
+  if (!record) return;
+  const peerEntry = peers.get(record.toId);
+  const dc = peerEntry && peerEntry.dataChannel;
+  if (!dc || dc.readyState !== 'open') {
+    addSystemMessage("Still disconnected — this will resume automatically once they're back.");
+    return;
+  }
+  dc.send(JSON.stringify({ kind: 'file-resume-query', transferId }));
+}
+
+// Formats a byte count into a human "X.X MB/s"-style rate string — same
+// units/rounding as formatBytes(), just labeled as a rate.
+function formatByteRate(bytesPerSec) {
+  return `${formatBytes(bytesPerSec)}/s`;
+}
+
+function formatDuration(totalSeconds) {
+  const s = Math.max(0, Math.round(totalSeconds));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const remS = s % 60;
+  if (m < 60) return `${m}m ${String(remS).padStart(2, '0')}s`;
+  const h = Math.floor(m / 60);
+  const remM = m % 60;
+  return `${h}h ${String(remM).padStart(2, '0')}m`;
+}
+
+// Bytes-so-far / total, current rate, and ETA — computed as a since-the-
+// transfer-started average rather than an instant/rolling rate, which
+// self-smooths the normal chunk-to-chunk noise without needing to track a
+// window of recent samples.
+function updateTransferSpeedText(fm, now) {
+  if (fm.speedStartTime == null) return;
+  const elapsedSec = (now - fm.speedStartTime) / 1000;
+  const bytesSoFar = fm.size * (fm.pct / 100);
+  if (elapsedSec < 0.5) {
+    // Too little data yet for a stable rate — still show progress so far.
+    fm.speedText = `${formatBytes(bytesSoFar)} / ${formatBytes(fm.size)} · ${fm.pct}%`;
+    return;
+  }
+  const bytesSinceStart = fm.size * ((fm.pct - fm.speedStartPct) / 100);
+  const bytesPerSec = bytesSinceStart / elapsedSec;
+  if (!isFinite(bytesPerSec) || bytesPerSec <= 0) {
+    fm.speedText = `${formatBytes(bytesSoFar)} / ${formatBytes(fm.size)} · ${fm.pct}%`;
+    return;
+  }
+  const etaSec = (fm.size - bytesSoFar) / bytesPerSec;
+  fm.speedText = `${formatBytes(bytesSoFar)} / ${formatBytes(fm.size)} · ${fm.pct}%  ·  ${formatByteRate(bytesPerSec)}  ·  ETA ${formatDuration(etaSec)}`;
+}
+
 function updateTransferProgress(id, pct) {
   const entry = messagesById.get(id);
+  let speedText = '';
   if (entry && entry.fileMeta) {
     if (entry.fileMeta.pct === pct) return; // skip redundant DOM writes — a
     // 2GB file at 16KB/chunk is ~131k chunks, but the percentage only has
     // 101 possible values, so this cuts DOM updates by ~1000x.
-    entry.fileMeta.pct = pct;
+    const fm = entry.fileMeta;
+    const now = Date.now();
+    if (fm.speedStartTime == null) { fm.speedStartTime = now; fm.speedStartPct = pct; }
+    fm.pct = pct;
+    updateTransferSpeedText(fm, now);
+    speedText = fm.speedText;
   }
   const div = document.getElementById('msg-' + id);
   if (!div) return;
   const fill = div.querySelector('.progress-fill');
   if (fill) fill.style.width = pct + '%';
+  const speedEl = div.querySelector('.transfer-speed');
+  if (speedEl) speedEl.textContent = speedText;
 }
 
 function finalizeTransfer(id, url, mime, opts) {
@@ -3331,13 +3990,21 @@ function cancelTransfer(transferId, initiatedByMe) {
   const pending = pendingOutgoingFiles.get(transferId);
   pendingOutgoingFiles.delete(transferId);
   pendingDiskWriters.delete(transferId);
+  // Also drop any resumable-send bookkeeping — otherwise a cancel on a
+  // connection-lost outgoing transfer (which isn't actively looping in
+  // transmitFileToPeer right now, so cancelledTransfers alone wouldn't stop
+  // anything) would leave a stale record that a later reconnect could try
+  // to resume anyway.
+  const resumable = resumableOutgoingTransfers.get(transferId);
+  resumableOutgoingTransfers.delete(transferId);
 
   if (initiatedByMe) {
     // Who do we even tell? Either the specific peer who sent us this
     // (incoming), or the specific peer we offered it to (outgoing
-    // large-file) — a group (small-file) send doesn't offer per-peer
-    // cancellation once it's started.
-    const toId = incoming ? incoming.fromId : (pending ? pending.toId : null);
+    // large-file, whether still pending or mid-send/connection-lost) — a
+    // group (small-file) send doesn't offer per-peer cancellation once
+    // it's started.
+    const toId = incoming ? incoming.fromId : (pending ? pending.toId : (resumable ? resumable.toId : null));
     const target = toId && peers.get(toId);
     if (target && target.dataChannel && target.dataChannel.readyState === 'open') {
       target.dataChannel.send(JSON.stringify({ kind: 'file-cancel', transferId }));
@@ -3412,7 +4079,7 @@ async function beginFileTransfer(file, fileKind) {
 // transfer (see pickFileChunkSizeFor()) based on what this specific
 // connection can actually handle — a different, unrelated peer might get a
 // different chunk size for the very same file.
-async function transmitFileToPeer(toId, wireId, file, fileKind, replyTo, { onProgress, onDone, onError }) {
+async function transmitFileToPeer(toId, wireId, file, fileKind, replyTo, { onProgress, onDone, onError, startIndex = 0, resumable = false }) {
   try {
     const entry = peers.get(toId);
     if (!entry || !entry.dataChannel || entry.dataChannel.readyState !== 'open' || !entry.sharedKey) {
@@ -3423,16 +4090,38 @@ async function transmitFileToPeer(toId, wireId, file, fileKind, replyTo, { onPro
 
     const chunkSize = pickFileChunkSizeFor(entry);
     const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
-    dc.send(JSON.stringify({
-      kind: 'file-meta',
-      transferId: wireId,
-      fileKind,
-      name: file.name,
-      mime: file.type || (fileKind === 'voice' ? 'audio/webm' : 'application/octet-stream'),
-      size: file.size,
-      totalChunks,
-      replyTo,
-    }));
+
+    // Keep enough state around to resume this exact transfer later if the
+    // connection drops mid-send — see handleOutgoingTransferError() and
+    // attemptResumeTransfersWith(). Only large (already-accepted) sends opt
+    // into this; the small-file group-broadcast path stays simple, since
+    // restarting one of those from scratch is cheap either way.
+    let record = resumableOutgoingTransfers.get(wireId);
+    if (resumable) {
+      if (!record) {
+        record = { file, fileKind, replyTo, toId, chunkSize, totalChunks, sentChunks: startIndex, name: file.name, size: file.size };
+        resumableOutgoingTransfers.set(wireId, record);
+      } else {
+        record.sentChunks = startIndex;
+      }
+    }
+
+    // A resume picks up mid-stream on the SAME transferId the receiver
+    // already has a bubble/partial-data for — resending file-meta would
+    // make the receiver reset its progress back to zero, wiping what it
+    // already has (see the file-meta handler's guard for this).
+    if (startIndex === 0) {
+      dc.send(JSON.stringify({
+        kind: 'file-meta',
+        transferId: wireId,
+        fileKind,
+        name: file.name,
+        mime: file.type || (fileKind === 'voice' ? 'audio/webm' : 'application/octet-stream'),
+        size: file.size,
+        totalChunks,
+        replyTo,
+      }));
+    }
 
     // Keep the outgoing buffer able to hold a handful of chunks at once —
     // scaling this with the chosen chunk size means bigger chunks (fast,
@@ -3440,10 +4129,11 @@ async function transmitFileToPeer(toId, wireId, file, fileKind, replyTo, { onPro
     // literally every single one.
     dc.bufferedAmountLowThreshold = Math.max(BUFFERED_AMOUNT_LOW_THRESHOLD, chunkSize * 4);
 
-    for (let i = 0; i < totalChunks; i++) {
+    for (let i = startIndex; i < totalChunks; i++) {
       if (cancelledTransfers.has(wireId)) {
         // cancelTransfer() already set the UI/state for this — just stop.
         cancelledTransfers.delete(wireId);
+        resumableOutgoingTransfers.delete(wireId);
         return;
       }
 
@@ -3458,12 +4148,14 @@ async function transmitFileToPeer(toId, wireId, file, fileKind, replyTo, { onPro
       if (dc.readyState !== 'open') throw new Error('connection lost mid-transfer');
 
       dc.send(buildChunkFrame(wireId, i, iv, cipherChunk));
+      if (record) record.sentChunks = i + 1;
       onProgress(Math.round(((i + 1) / totalChunks) * 100));
     }
 
-    if (cancelledTransfers.has(wireId)) { cancelledTransfers.delete(wireId); return; }
+    if (cancelledTransfers.has(wireId)) { cancelledTransfers.delete(wireId); resumableOutgoingTransfers.delete(wireId); return; }
 
     dc.send(JSON.stringify({ kind: 'file-end', transferId: wireId }));
+    resumableOutgoingTransfers.delete(wireId);
     onDone();
   } catch (err) {
     console.error('file send failed', err);
@@ -3475,13 +4167,48 @@ async function transmitFileToPeer(toId, wireId, file, fileKind, replyTo, { onPro
 // bubble id here (each recipient already got their own independent bubble
 // back in beginFileTransfer, since large sends need per-recipient
 // accept/decline anyway).
-async function sendFileDirectToPeer(transferId, toId, file, fileKind, replyTo) {
+async function sendFileDirectToPeer(transferId, toId, file, fileKind, replyTo, startIndex = 0) {
   setTransferStatus(transferId, 'sending');
   await transmitFileToPeer(toId, transferId, file, fileKind, replyTo, {
     onProgress: (pct) => updateTransferProgress(transferId, pct),
     onDone: () => finalizeTransfer(transferId, URL.createObjectURL(file), file.type),
-    onError: (err) => setTransferFailed(transferId, `Couldn't send this file${err && err.message ? ' — ' + err.message : '.'}`),
+    onError: (err) => handleOutgoingTransferError(transferId, toId, err),
+    startIndex,
+    resumable: true,
   });
+}
+
+// A large-file send's dc.send() just threw — either genuinely gone (they
+// left the room entirely) or just mid-reconnect (peers.has still true,
+// just no live data channel right now). The former is a real failure; the
+// latter keeps the file reference around and shows "connection lost,
+// will resume" instead, since attemptResumeTransfersWith() will pick this
+// back up automatically the moment they're back.
+function handleOutgoingTransferError(transferId, toId, err) {
+  const stillTracked = resumableOutgoingTransfers.has(transferId);
+  if (peers.has(toId) && stillTracked) {
+    setTransferConnectionLost(transferId, "Connection lost — will resume automatically once they're back.");
+  } else {
+    resumableOutgoingTransfers.delete(transferId);
+    setTransferFailed(transferId, `Couldn't send this file${err && err.message ? ' — ' + err.message : '.'}`);
+  }
+}
+
+// Called once a peer's data channel is back up and keys have been
+// re-exchanged (see the 'key' handler in attachDataChannel) — asks that
+// peer about any large transfer we were mid-send on when the connection
+// dropped, so it can resume from wherever they actually got to instead of
+// restarting from zero. The receiver side needs no equivalent call here:
+// it just waits, since only the sender can push more bytes (see
+// file-resume-query/file-resume-ack above).
+function attemptResumeTransfersWith(peerId) {
+  const peerEntry = peers.get(peerId);
+  const dc = peerEntry && peerEntry.dataChannel;
+  if (!dc || dc.readyState !== 'open') return;
+  for (const [transferId, record] of resumableOutgoingTransfers) {
+    if (record.toId !== peerId) continue;
+    dc.send(JSON.stringify({ kind: 'file-resume-query', transferId }));
+  }
 }
 
 // Small-file (no consent needed) send as part of a group broadcast — all
@@ -3519,27 +4246,58 @@ function updateGroupSubProgress(groupId, peerId, status, pct) {
 // end-of-room) — marks anything mid-flight involving that peer as failed
 // so the UI doesn't sit there forever showing a spinner for a connection
 // that no longer exists.
-function failTransfersForPeer(id, message) {
+function failTransfersForPeer(id, message, { permanent = false } = {}) {
   // Incoming transfers we were receiving from this peer.
   for (const [transferId, incoming] of incomingTransfers) {
     if (incoming.fromId !== id) continue;
-    if (incoming.writer) incoming.writer.abort().catch(() => {});
-    incomingTransfers.delete(transferId);
-    setTransferFailed(transferId, message);
+    if (permanent) {
+      if (incoming.writer) incoming.writer.abort().catch(() => {});
+      incomingTransfers.delete(transferId);
+      setTransferFailed(transferId, message);
+    } else {
+      // Just a reconnect in progress (see teardownPeerConnection) — keep
+      // the partial data exactly as-is (disk writer stays open, in-memory
+      // chunks stay put) so the sender can pick up from where this left
+      // off once they're back, instead of losing everything already
+      // received over what might be a brief blip. See
+      // attemptResumeTransfersWith() for the other half of this.
+      setTransferConnectionLost(transferId, "Connection lost — waiting to resume…");
+    }
   }
 
   // Outgoing large-file offers/sends we had pending to this peer.
   for (const [transferId, pending] of pendingOutgoingFiles) {
     if (pending.toId !== id) continue;
-    pendingOutgoingFiles.delete(transferId);
-    setTransferFailed(transferId, message);
+    if (permanent) {
+      pendingOutgoingFiles.delete(transferId);
+      setTransferFailed(transferId, message);
+    }
+    // Not yet accepted — no bytes have moved either way, so there's
+    // nothing to "lose" by just leaving the offer pending through a
+    // transient reconnect; they can still accept/decline once they're back.
   }
 
-  // This peer's slice of any in-flight group (small-file) sends.
+  // This peer's slice of any in-flight group (small-file) sends — these
+  // stay under LARGE_FILE_THRESHOLD by definition, so restarting one from
+  // scratch is cheap; not worth the added complexity of making resumable.
   for (const [groupId, group] of outgoingGroupTransfers) {
     const sub = group.subs.get(id);
     if (!sub || sub.status === 'done' || sub.status === 'failed') continue;
     updateGroupSubProgress(groupId, id, 'failed', 0);
+  }
+
+  // Actively-sending large-file transfers to this peer. transmitFileToPeer's
+  // own catch block normally handles a mid-send drop via
+  // handleOutgoingTransferError() the moment dc.send() actually throws
+  // (checking peers.has(toId) itself to decide resumable-later vs gone for
+  // good) — but a permanent departure should immediately show as failed
+  // rather than waiting on that to happen to fire.
+  if (permanent) {
+    for (const [transferId, record] of resumableOutgoingTransfers) {
+      if (record.toId !== id) continue;
+      resumableOutgoingTransfers.delete(transferId);
+      setTransferFailed(transferId, message);
+    }
   }
 }
 
@@ -3550,8 +4308,8 @@ function failTransfersForPeer(id, message) {
 // Audio call routes to the group-call flow once there's more than one
 // other person in the room; video stays 1:1-only either way (already
 // enforced by updateTopButtonsDisabled() disabling it whenever peers.size > 1).
-audioCallBtn.onclick = () => { if (peers.size > 1) sendGroupCallInvite(); else sendCallInvite('audio'); };
-videoCallBtn.onclick = () => sendCallInvite('video');
+audioCallBtn.onclick = () => { if (peers.size > 1) sendGroupCallInvite('audio'); else sendCallInvite('audio'); };
+videoCallBtn.onclick = () => { if (peers.size > 1) sendGroupCallInvite('video'); else sendCallInvite('video'); };
 
 function sendCallInvite(type) {
   if (!pc || callPhase !== 'idle') return;
@@ -3621,6 +4379,49 @@ panelScreenBtn.onclick = toggleScreenShare;
 if (toggleMicBtn) toggleMicBtn.onclick = () => toggleMic();
 if (toggleCamBtn) toggleCamBtn.onclick = () => toggleCamera();
 if (audioToggleMicBtn) audioToggleMicBtn.onclick = () => toggleMic();
+
+// Overflow "more" menu for the call control bars (1:1 and group video) —
+// keeps switch-camera/annotate/pop-out out of the main button row so it
+// never has to grow past a handful of always-relevant buttons. Wires up
+// open/close behavior only; each item inside keeps whatever click handler
+// it already had elsewhere (this just also closes the menu afterwards).
+function setupCallMoreMenu(btn, menu, clipAncestor) {
+  if (!btn || !menu) return;
+  const close = () => {
+    menu.classList.add('hidden');
+    btn.classList.remove('menu-open');
+    // See the open() comment below for why this exists.
+    if (clipAncestor) clipAncestor.classList.remove('has-open-menu');
+  };
+  const open = () => {
+    menu.classList.remove('hidden');
+    btn.classList.add('menu-open');
+    // The menu opens UPWARD from a button that now lives in the bottom
+    // control bar, but the floating call panel clips overflow to keep its
+    // video content's corners rounded — on a short panel (the small
+    // desktop window, or a landscape phone) that clip boundary sits close
+    // enough to the bar that the top of a 4-5 item menu was getting cut
+    // off. Suspending the clip only while a menu is actually open avoids
+    // that; the trade-off is the video's corners can look square for the
+    // instant the menu is up, which is far less noticeable than losing
+    // menu items.
+    if (clipAncestor) clipAncestor.classList.add('has-open-menu');
+  };
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    if (menu.classList.contains('hidden')) open(); else close();
+  };
+  // Any actual action inside the menu (switch camera, draw, pop out, ...)
+  // should close it right after, same as tapping outside would.
+  menu.addEventListener('click', (e) => { if (e.target.closest('button')) close(); });
+  document.addEventListener('click', (e) => {
+    if (!menu.classList.contains('hidden') && !menu.contains(e.target) && e.target !== btn) close();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  return close;
+}
+const closeCallMoreMenu = setupCallMoreMenu(callMoreBtn, callMoreMenu, videoArea);
+const closeGroupCallMoreMenu = setupCallMoreMenu(groupCallMoreBtn, groupCallMoreMenu, groupVideoArea);
 
 // True Fullscreen API request for mobile — this is what actually hides the
 // browser's address bar (the CSS "full mobile view" alone just fills the
@@ -3695,19 +4496,29 @@ fullscreenBtn.onclick = async () => {
 };
 
 document.addEventListener('fullscreenchange', () => {
-  setIcon(fullscreenBtn, document.fullscreenElement ? 'minimize' : 'maximize');
+  setBtnIcon(fullscreenBtn, document.fullscreenElement ? 'minimize' : 'maximize');
   fullscreenBtn.title = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
   if (!document.fullscreenElement && screen.orientation && screen.orientation.unlock) {
     try { screen.orientation.unlock(); } catch {}
   }
   if (annotationTargetTile()) setTimeout(resizeAnnotationCanvas, 50);
+  if (groupVideoFullscreenBtn) {
+    const isGvFullscreen = document.fullscreenElement === groupVideoArea;
+    setBtnIcon(groupVideoFullscreenBtn, isGvFullscreen ? 'minimize' : 'maximize');
+    groupVideoFullscreenBtn.title = isGvFullscreen ? 'Exit fullscreen' : 'Fullscreen';
+  }
 });
 
 function showVideoArea(opts = {}) {
   const wasHidden = videoArea.classList.contains('hidden');
   isAudioOnlyCall = false;
   audioCallBar.classList.add('hidden');
-  stopCallTimer();
+  // Don't reset an already-running timer — this also runs when an audio
+  // call gets upgraded to video mid-call (see requestUpgradedMedia), and
+  // resetting it there used to both lose the elapsed time AND leave the
+  // call with no visible timer at all afterwards, since only the (now
+  // hidden) audio bar's timer was ever being kept up to date.
+  if (!callStartTime) startCallTimer();
   videoArea.classList.remove('hidden');
   if (!wasHidden) {
     updateVideoLayout();
@@ -3720,21 +4531,39 @@ function showVideoArea(opts = {}) {
 }
 function hideVideoArea() {
   videoArea.classList.add('hidden');
-  videoArea.classList.remove('mobile-minimized');
+  videoArea.classList.remove('mobile-minimized', 'desktop-minimized');
   if (document.fullscreenElement) document.exitFullscreen();
   closePip();
+  if (closeCallMoreMenu) closeCallMoreMenu();
 }
 
 function setMobileMinimized(minimized) {
   videoArea.classList.toggle('mobile-minimized', minimized);
   videoArea.style.left = videoArea.style.top = videoArea.style.right = videoArea.style.bottom = '';
   if (mobileCallMQ.matches) {
-    setIcon(fullscreenBtn, minimized ? 'chevronUp' : 'chevronDown');
+    setBtnIcon(fullscreenBtn, minimized ? 'chevronUp' : 'chevronDown');
     fullscreenBtn.title = minimized ? 'Expand call' : 'Minimize call';
   } else {
-    setIcon(fullscreenBtn, 'maximize');
+    setBtnIcon(fullscreenBtn, 'maximize');
     fullscreenBtn.title = 'Fullscreen';
   }
+}
+
+// --- Desktop: "Minimize" (in the more-menu) shrinks the already-floating
+// panel into a small Discord-style pop-out instead of hiding the call.
+// Dragging it around reuses the existing header pointer handlers below
+// unchanged (they don't care whether the panel is minimized); clicking
+// the video body (not the header/close bubble) expands it back. ---
+function setDesktopMinimized(minimized) {
+  if (mobileCallMQ.matches) return; // mobile has its own bubble, not this
+  videoArea.classList.toggle('desktop-minimized', minimized);
+  videoArea.style.left = videoArea.style.top = videoArea.style.right = videoArea.style.bottom = '';
+}
+if (desktopMinimizeBtn) {
+  desktopMinimizeBtn.onclick = () => {
+    setDesktopMinimized(true);
+    if (closeCallMoreMenu) closeCallMoreMenu();
+  };
 }
 
 // --- Mobile: the minimized call bubble is draggable, and tapping it
@@ -3901,6 +4730,10 @@ function applyMainPipRoles() {
 }
 
 videoStageEl.addEventListener('click', (e) => {
+  if (videoArea.classList.contains('desktop-minimized')) {
+    setDesktopMinimized(false);
+    return;
+  }
   const tile = e.target.closest('.video-tile.is-pip');
   if (!tile) return;
   if (mobileCallMQ.matches && pipMoved) { pipMoved = false; return; }
@@ -3952,7 +4785,7 @@ popoutBtn.onclick = async () => {
   videoArea.classList.add('in-pip');
   videoArea.style.left = videoArea.style.top = videoArea.style.right = '';
   pipWindow.document.body.appendChild(videoArea);
-  setIcon(popoutBtn, 'minimize');
+  setBtnIcon(popoutBtn, 'minimize');
   popoutBtn.title = 'Bring back into the page';
 
   pipWindow.addEventListener('pagehide', () => closePip());
@@ -3964,7 +4797,7 @@ function closePip() {
   pipWindow = null;
   videoArea.classList.remove('in-pip');
   if (pipHomeParent) pipHomeParent.insertBefore(videoArea, pipHomeNextSibling);
-  setIcon(popoutBtn, 'pip');
+  setBtnIcon(popoutBtn, 'pip');
   popoutBtn.title = 'Open in a separate window';
 }
 
@@ -3983,7 +4816,7 @@ function openFallbackPopout() {
   videoArea.style.left = videoArea.style.top = videoArea.style.right = '';
   w.document.body.appendChild(videoArea);
   pipWindow = w;
-  setIcon(popoutBtn, 'minimize');
+  setBtnIcon(popoutBtn, 'minimize');
   popoutBtn.title = 'Bring back into the page';
   w.addEventListener('beforeunload', () => closePip());
 }
@@ -4112,9 +4945,11 @@ function handleRemoteCallSignal(action) {
     addSystemMessage(`${peerName} started sharing their screen.`);
     remoteSharingScreen = true;
     updateVideoLayout();
+    updatePresenceIndicator();
   } else if (action === 'screen-end') {
     remoteSharingScreen = false;
     updateVideoLayout();
+    updatePresenceIndicator();
     if (remoteScreenAudioEl) remoteScreenAudioEl.srcObject = null;
     if (!inCall) hideVideoArea();
   } else if (action === 'mute') {
@@ -4149,14 +4984,21 @@ function stopCallTimer() {
   callTimerInterval = null;
   callStartTime = null;
   audioCallTimerEl.textContent = '00:00';
+  if (callPanelTimerEl) callPanelTimerEl.textContent = '00:00';
 }
 
+// Both the audio-call bar and the video call panel show the same running
+// duration — whichever one is actually visible depends on call type, but
+// keeping both text nodes in sync means switching between them (e.g. an
+// audio call upgraded to video) never has to re-derive or restart anything.
 function updateCallTimer() {
   if (!callStartTime) return;
   const secs = Math.floor((Date.now() - callStartTime) / 1000);
   const mm = String(Math.floor(secs / 60)).padStart(2, '0');
   const ss = String(secs % 60).padStart(2, '0');
-  audioCallTimerEl.textContent = `${mm}:${ss}`;
+  const text = `${mm}:${ss}`;
+  audioCallTimerEl.textContent = text;
+  if (callPanelTimerEl) callPanelTimerEl.textContent = text;
 }
 
 // ---------------------------------------------------------------
@@ -4326,6 +5168,7 @@ function endCall(notifyPeer = true) {
   remoteVideo.srcObject = null;
   if (remoteScreenAudioEl) remoteScreenAudioEl.srcObject = null;
   remoteSharingScreen = false;
+  updatePresenceIndicator();
   if (toggleMicBtn) { setIcon(toggleMicBtn, 'mic'); toggleMicBtn.title = 'Mute/Unmute'; }
   if (toggleCamBtn) { setIcon(toggleCamBtn, 'video'); toggleCamBtn.title = 'Camera on/off'; }
   if (audioToggleMicBtn) { setIcon(audioToggleMicBtn, 'mic'); audioToggleMicBtn.title = 'Mute/Unmute'; }
@@ -4374,16 +5217,35 @@ function updateLocalMediaButtons() {
 let groupCallState = 'idle'; // 'idle' | 'ringing-in' | 'active'
 let groupCallId = null;
 let groupCallInviterId = null; // set only while ringing-in — who invited me
+let groupCallType = 'audio'; // 'audio' | 'video' — decided by whoever starts the call
 const groupCallParticipants = new Map(); // peerId -> 'ringing' | 'in' | 'declined'
-let groupCallLocalStream = null; // mic-only capture — independent of the 1:1 call's `localStream`
-const groupCallAudioEls = new Map(); // peerId -> hidden <audio> element playing their voice
-const groupCallTracksAdded = new Set(); // peerIds we've already added our mic track to, this call
+let groupCallLocalStream = null; // mic (+ camera, for video calls) — independent of the 1:1 call's `localStream`
+const groupCallAudioEls = new Map(); // peerId -> hidden <audio> element playing their voice (audio calls)
+const groupVideoTiles = new Map(); // peerId (or 'self') -> grid tile element (video calls)
+const groupRemoteMediaState = new Map(); // peerId -> { muted, camOff } — for the tile overlays
+const groupCallTracksAdded = new Set(); // peerIds we've already added our track(s) to, this call
 let groupCallMuted = false;
+let groupCameraOff = false;
+let groupCallCurrentFacingMode = 'user';
+let groupSwitchingCamera = false;
 let groupCallStartTime = null;
 let groupCallTimerInterval = null;
 
-function broadcastGroupCallSignal(action) {
-  broadcastRaw({ kind: 'group-call', action, callId: groupCallId });
+// --- Active-speaker detection (video calls only) ---
+// One shared AudioContext + one AnalyserNode per participant (self included).
+// A single rAF loop polls everyone's level, picks the loudest non-muted
+// participant, and toggles a CSS highlight class on their tile — same idea
+// as Meet's speaking-indicator, done client-side per-peer since there's no
+// server mixing anything here.
+let groupAudioCtx = null;
+const groupSpeakerAnalysers = new Map(); // id -> { analyser, source, data }
+let activeSpeakerRAF = null;
+let currentActiveSpeakerId = null;
+const ACTIVE_SPEAKER_THRESHOLD = 12; // 0-255 scale; below this = "silence"
+let lastActiveSpeakerPoll = 0;
+
+function broadcastGroupCallSignal(action, extra = {}) {
+  broadcastRaw({ kind: 'group-call', action, callId: groupCallId, ...extra });
 }
 
 function sendGroupCallSignalTo(id, action, callId) {
@@ -4394,9 +5256,20 @@ function sendGroupCallSignalTo(id, action, callId) {
 }
 
 // Routes one peer's incoming media track to their own hidden <audio>
-// element — called from setupPeerConnection()'s ontrack handler whenever
-// peers.size > 1, since video/screen-share tracks never occur in that case.
+// element (audio calls) or their own grid tile's <video> (video calls) —
+// called from setupPeerConnection()'s ontrack handler whenever
+// peers.size > 1, since 1:1 video/screen-share never add a track in that case.
 function routeGroupCallTrack(id, track, stream) {
+  if (groupCallType === 'video') {
+    const fromEntry = peers.get(id);
+    const tile = ensureGroupVideoTile(id, fromEntry ? fromEntry.name : 'Someone');
+    const videoEl = tile.querySelector('video');
+    if (videoEl && videoEl.srcObject !== stream) {
+      videoEl.srcObject = stream;
+      attachSpeakerAnalyser(id, stream);
+    }
+    return;
+  }
   if (track.kind !== 'audio') return; // shouldn't happen — video/screen-share are 1:1-only
   let el = groupCallAudioEls.get(id);
   if (!el) {
@@ -4412,20 +5285,225 @@ function routeGroupCallTrack(id, track, stream) {
 
 function teardownGroupCallAudioWith(id) {
   const el = groupCallAudioEls.get(id);
-  if (!el) return;
-  try { el.pause(); el.srcObject = null; el.remove(); } catch {}
-  groupCallAudioEls.delete(id);
+  if (el) {
+    try { el.pause(); el.srcObject = null; el.remove(); } catch {}
+    groupCallAudioEls.delete(id);
+  }
+  removeGroupVideoTile(id);
+  groupRemoteMediaState.delete(id);
+  detachSpeakerAnalyser(id);
 }
 
-// Adds our mic track to one specific peer's connection, once both of us
-// are actually "in" the call — safe to call speculatively any time we
-// learn either fact changed; it no-ops if we're not ready or already done.
+function ensureGroupAudioCtx() {
+  if (groupAudioCtx && groupAudioCtx.state !== 'closed') return groupAudioCtx;
+  try {
+    groupAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  } catch {
+    groupAudioCtx = null;
+  }
+  return groupAudioCtx;
+}
+
+// Hooks up a level-analyser for one participant's stream (self or remote).
+// Safe to call more than once for the same id — it just replaces whatever
+// was there, which happens naturally on camera/mic renegotiation.
+function attachSpeakerAnalyser(id, stream) {
+  if (!stream) return;
+  const audioTracks = stream.getAudioTracks ? stream.getAudioTracks() : [];
+  if (!audioTracks.length) return;
+  const ctx = ensureGroupAudioCtx();
+  if (!ctx) return;
+  detachSpeakerAnalyser(id);
+  try {
+    const source = ctx.createMediaStreamSource(new MediaStream([audioTracks[0]]));
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.smoothingTimeConstant = 0.6;
+    source.connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    groupSpeakerAnalysers.set(id, { analyser, source, data });
+  } catch {
+    // Some browsers throw if the track is already attached elsewhere —
+    // active-speaker highlighting is a nice-to-have, so just skip it.
+  }
+  if (!activeSpeakerRAF) activeSpeakerRAF = requestAnimationFrame(pollActiveSpeaker);
+}
+
+function detachSpeakerAnalyser(id) {
+  const entry = groupSpeakerAnalysers.get(id);
+  if (!entry) return;
+  try { entry.source.disconnect(); } catch {}
+  try { entry.analyser.disconnect(); } catch {}
+  groupSpeakerAnalysers.delete(id);
+  if (currentActiveSpeakerId === id) {
+    const prevTile = groupVideoTiles.get(id);
+    if (prevTile) prevTile.classList.remove('active-speaker');
+    currentActiveSpeakerId = null;
+  }
+}
+
+function detachAllSpeakerAnalysers() {
+  for (const id of [...groupSpeakerAnalysers.keys()]) detachSpeakerAnalyser(id);
+  if (activeSpeakerRAF) { cancelAnimationFrame(activeSpeakerRAF); activeSpeakerRAF = null; }
+  if (groupAudioCtx && groupAudioCtx.state !== 'closed') { try { groupAudioCtx.close(); } catch {} }
+  groupAudioCtx = null;
+  currentActiveSpeakerId = null;
+}
+
+function computeLevel(entry) {
+  entry.analyser.getByteFrequencyData(entry.data);
+  let sum = 0;
+  for (let i = 0; i < entry.data.length; i++) sum += entry.data[i];
+  return sum / entry.data.length;
+}
+
+// Throttled (~140ms) loudest-speaker poll — runs continuously while any
+// analyser is attached, independent of the grid render cycle.
+function pollActiveSpeaker(ts) {
+  activeSpeakerRAF = requestAnimationFrame(pollActiveSpeaker);
+  if (groupSpeakerAnalysers.size === 0) return;
+  if (ts - lastActiveSpeakerPoll < 140) return;
+  lastActiveSpeakerPoll = ts;
+  let loudestId = null;
+  let loudestLevel = ACTIVE_SPEAKER_THRESHOLD;
+  for (const [id, entry] of groupSpeakerAnalysers) {
+    const isSelf = id === 'self';
+    const muted = isSelf ? groupCallMuted : !!(groupRemoteMediaState.get(id) || {}).muted;
+    if (muted) continue;
+    const level = computeLevel(entry);
+    if (level > loudestLevel) { loudestLevel = level; loudestId = id; }
+  }
+  if (loudestId === currentActiveSpeakerId) return;
+  if (currentActiveSpeakerId) {
+    const prevTile = groupVideoTiles.get(currentActiveSpeakerId);
+    if (prevTile) prevTile.classList.remove('active-speaker');
+  }
+  currentActiveSpeakerId = loudestId;
+  if (loudestId) {
+    const tile = groupVideoTiles.get(loudestId);
+    if (tile) tile.classList.add('active-speaker');
+  }
+  updateGroupBubbleRoles();
+}
+
+// --- Video grid tile management (video calls only) ---
+// Keeps #group-video-grid's data-count attribute in sync with however many
+// tiles actually exist right now — the Meet-style 2/3/4/5 layouts in
+// style.css key entirely off this attribute (anything outside that range
+// falls through to the plain auto-fit grid, which is the right fallback
+// for 0/1/6+ tiles anyway).
+function updateGroupGridLayout() {
+  if (!groupVideoGrid) return;
+  const count = groupVideoTiles.size;
+  if (count >= 2 && count <= 5) groupVideoGrid.dataset.count = String(count);
+  else delete groupVideoGrid.dataset.count;
+}
+
+// Picks which tile is "the main view" vs. "the self-view overlay" when the
+// group call panel is minimized to a bubble/pop-out — the full grid can't
+// fit there, so (Meet-style) we show one participant big and your own
+// camera small, same as the 1:1 call's bubble. Whoever's currently talking
+// wins; failing that, the first non-self participant; failing even that
+// (you're alone / audio call), self just becomes the main view too.
+function updateGroupBubbleRoles() {
+  for (const tile of groupVideoTiles.values()) tile.classList.remove('bubble-main', 'bubble-self');
+  let mainId = null;
+  if (currentActiveSpeakerId && currentActiveSpeakerId !== 'self' && groupVideoTiles.has(currentActiveSpeakerId)) {
+    mainId = currentActiveSpeakerId;
+  } else {
+    for (const id of groupVideoTiles.keys()) { if (id !== 'self') { mainId = id; break; } }
+  }
+  if (!mainId) mainId = groupVideoTiles.has('self') ? 'self' : null;
+  const mainTile = mainId ? groupVideoTiles.get(mainId) : null;
+  if (mainTile) mainTile.classList.add('bubble-main');
+  const selfTile = groupVideoTiles.get('self');
+  if (selfTile && selfTile !== mainTile) selfTile.classList.add('bubble-self');
+}
+
+function ensureGroupVideoTile(id, name) {
+  if (!groupVideoGrid) return null;
+  let tile = groupVideoTiles.get(id);
+  if (tile) return tile;
+  tile = document.createElement('div');
+  tile.className = 'video-tile gv-tile tile-entering';
+  tile.dataset.peerId = id;
+  const video = document.createElement('video');
+  video.autoplay = true;
+  video.playsInline = true;
+  if (id === 'self') {
+    video.muted = true; // never play our own mic back to ourselves
+    tile.classList.add('local');
+  }
+  const displayName = id === 'self' ? 'You' : (name || 'Someone');
+  const label = document.createElement('span');
+  label.className = 'video-label';
+  const micIcon = document.createElement('span');
+  micIcon.className = 'gv-tile-mic-icon';
+  micIcon.innerHTML = svgIcon('micOff');
+  const nameSpan = document.createElement('span');
+  nameSpan.className = 'gv-tile-name';
+  nameSpan.textContent = displayName;
+  label.appendChild(micIcon);
+  label.appendChild(nameSpan);
+  // Camera-off placeholder — a Meet-style initial-letter avatar circle
+  // instead of dimming the (blank) video frame with text over it.
+  const avatar = document.createElement('div');
+  avatar.className = 'gv-tile-avatar';
+  const avatarCircle = document.createElement('span');
+  avatarCircle.className = 'gv-tile-avatar-circle';
+  avatarCircle.textContent = (displayName.trim()[0] || '?').toUpperCase();
+  avatar.appendChild(avatarCircle);
+  tile.appendChild(video);
+  tile.appendChild(label);
+  tile.appendChild(avatar);
+  groupVideoGrid.appendChild(tile);
+  groupVideoTiles.set(id, tile);
+  updateGroupGridLayout();
+  updateGroupBubbleRoles();
+  // Let the "entering" state actually apply (opacity/scale from) before
+  // removing it next frame, so the transition to the resting state has
+  // something to animate from instead of both happening in one paint.
+  requestAnimationFrame(() => requestAnimationFrame(() => tile.classList.remove('tile-entering')));
+  return tile;
+}
+function removeGroupVideoTile(id) {
+  const tile = groupVideoTiles.get(id);
+  if (!tile) return;
+  const video = tile.querySelector('video');
+  if (video) { try { video.pause(); video.srcObject = null; } catch {} }
+  groupVideoTiles.delete(id);
+  // Fade the tile out instead of yanking it away instantly — matches the
+  // fade-in on join and softens the grid reflow when someone leaves. The
+  // data-count update (and the grid-area reshuffle it triggers) waits
+  // until the fade actually finishes and the tile is really gone, so the
+  // still-fading tile doesn't end up mismatched against a layout sized
+  // for one fewer tile than is currently in the DOM.
+  tile.classList.add('tile-leaving');
+  setTimeout(() => { tile.remove(); updateGroupGridLayout(); updateGroupBubbleRoles(); }, 220);
+}
+function clearAllGroupVideoTiles() {
+  for (const id of [...groupVideoTiles.keys()]) removeGroupVideoTile(id);
+  groupRemoteMediaState.clear();
+}
+function updateGroupVideoTileState(id) {
+  const tile = groupVideoTiles.get(id);
+  if (!tile) return;
+  const state = groupRemoteMediaState.get(id) || {};
+  tile.classList.toggle('muted', !!state.muted);
+  tile.classList.toggle('video-off', !!state.camOff);
+}
+
+// Adds our track(s) to one specific peer's connection, once both of us are
+// actually "in" the call — safe to call speculatively any time we learn
+// either fact changed; it no-ops if we're not ready or already done. Adds
+// every track in our local stream (mic-only for audio calls, mic+camera
+// for video calls) so this one function covers both call types.
 function maybeConnectGroupCallAudioTo(id) {
   if (groupCallState !== 'active' || !groupCallLocalStream) return;
   if (groupCallTracksAdded.has(id)) return;
   const entry = peers.get(id);
   if (!entry || !entry.pc) return;
-  groupCallLocalStream.getAudioTracks().forEach((track) => entry.pc.addTrack(track, groupCallLocalStream));
+  groupCallLocalStream.getTracks().forEach((track) => entry.pc.addTrack(track, groupCallLocalStream));
   groupCallTracksAdded.add(id);
 }
 
@@ -4442,9 +5520,14 @@ function resetGroupCallState() {
   groupCallState = 'idle';
   groupCallId = null;
   groupCallInviterId = null;
+  groupCallType = 'audio';
   groupCallParticipants.clear();
   groupCallMuted = false;
+  groupCameraOff = false;
+  groupCallCurrentFacingMode = 'user';
   if (groupCallMuteBtn) { setIcon(groupCallMuteBtn, 'mic'); groupCallMuteBtn.classList.remove('active'); groupCallMuteBtn.title = 'Mute'; }
+  if (groupToggleMicBtn) { setIcon(groupToggleMicBtn, 'mic'); groupToggleMicBtn.classList.remove('active'); groupToggleMicBtn.title = 'Mute/Unmute'; }
+  if (groupToggleCamBtn) { setIcon(groupToggleCamBtn, 'video'); groupToggleCamBtn.classList.remove('active'); groupToggleCamBtn.title = 'Camera on/off'; }
 }
 
 function startGroupCallTimer() {
@@ -4458,29 +5541,39 @@ function stopGroupCallTimer() {
   groupCallStartTime = null;
 }
 function updateGroupCallTimer() {
-  if (!groupCallStartTime || !groupCallTimerEl) return;
+  if (!groupCallStartTime) return;
   const secs = Math.floor((Date.now() - groupCallStartTime) / 1000);
   const mm = String(Math.floor(secs / 60)).padStart(2, '0');
   const ss = String(secs % 60).padStart(2, '0');
-  groupCallTimerEl.textContent = `${mm}:${ss}`;
+  const text = `${mm}:${ss}`;
+  if (groupCallTimerEl) groupCallTimerEl.textContent = text;
+  if (groupVideoTimerEl) groupVideoTimerEl.textContent = text;
 }
 
-function showGroupCallInviteUI(fromName) {
+function showGroupCallInviteUI(fromName, type) {
   if (!groupCallInviteOverlay) return;
   groupInvitePeerName.textContent = fromName;
+  if (groupInviteIcon) setIcon(groupInviteIcon, type === 'video' ? 'video' : 'phone');
+  if (groupInviteStatusText) groupInviteStatusText.textContent = `Incoming group ${type === 'video' ? 'video' : 'audio'} call`;
   groupCallInviteOverlay.classList.remove('hidden');
 }
 function hideGroupCallInviteUI() {
   if (groupCallInviteOverlay) groupCallInviteOverlay.classList.add('hidden');
 }
 function showGroupCallUI() {
-  if (groupCallBar) groupCallBar.classList.remove('hidden');
+  if (groupCallType === 'video') {
+    showGroupVideoUI();
+  } else if (groupCallBar) {
+    groupCallBar.classList.remove('hidden');
+  }
   startGroupCallTimer();
   updateGroupCallBarUI();
 }
 function hideGroupCallUI() {
   if (groupCallBar) groupCallBar.classList.add('hidden');
+  hideGroupVideoUI();
   stopGroupCallTimer();
+  detachAllSpeakerAnalysers();
 }
 function updateGroupCallBarUI() {
   if (!groupCallBar) return;
@@ -4489,6 +5582,72 @@ function updateGroupCallBarUI() {
     .map(([pid]) => (peers.get(pid) ? peers.get(pid).name : 'Someone'));
   if (groupCallRosterEl) groupCallRosterEl.textContent = names.length ? names.join(', ') : 'Waiting for others…';
   if (groupCallLabelEl) groupCallLabelEl.textContent = `Audio call (${names.length + 1})`;
+}
+
+// --- Group video panel: show/hide, fullscreen, mobile minimize bubble —
+// same patterns as the 1:1 #video-area panel (see showVideoArea() etc.
+// above), kept as its own small set of functions on a separate element. ---
+function showGroupVideoUI() {
+  if (!groupVideoArea) return;
+  const wasHidden = groupVideoArea.classList.contains('hidden');
+  groupVideoArea.classList.remove('hidden');
+  if (wasHidden) setGroupVideoMobileMinimized(mobileCallMQ.matches);
+  updateGroupSwitchCameraVisibility();
+}
+function hideGroupVideoUI() {
+  if (!groupVideoArea || groupVideoArea.classList.contains('hidden')) return;
+  groupVideoArea.classList.add('hidden');
+  groupVideoArea.classList.remove('mobile-minimized', 'desktop-minimized');
+  if (document.fullscreenElement === groupVideoArea) document.exitFullscreen().catch(() => {});
+  clearAllGroupVideoTiles();
+  if (closeGroupCallMoreMenu) closeGroupCallMoreMenu();
+}
+
+// Desktop "Minimize" — same Discord-style pop-out idea as the 1:1 panel's
+// setDesktopMinimized(); dragging still goes through the existing
+// groupVideoHeader pointer handlers below, click-to-expand is wired on
+// #group-video-grid further down.
+function setGroupDesktopMinimized(minimized) {
+  if (!groupVideoArea || mobileCallMQ.matches) return;
+  groupVideoArea.classList.toggle('desktop-minimized', minimized);
+  groupVideoArea.style.left = groupVideoArea.style.top = groupVideoArea.style.right = groupVideoArea.style.bottom = '';
+  if (minimized) updateGroupBubbleRoles();
+}
+if (groupDesktopMinimizeBtn) {
+  groupDesktopMinimizeBtn.onclick = () => {
+    setGroupDesktopMinimized(true);
+    if (closeGroupCallMoreMenu) closeGroupCallMoreMenu();
+  };
+}
+function setGroupVideoMobileMinimized(minimized) {
+  if (!groupVideoArea) return;
+  groupVideoArea.classList.toggle('mobile-minimized', minimized);
+  groupVideoArea.style.left = groupVideoArea.style.top = groupVideoArea.style.right = groupVideoArea.style.bottom = '';
+  if (minimized) updateGroupBubbleRoles();
+  if (!groupVideoFullscreenBtn) return;
+  if (mobileCallMQ.matches) {
+    setBtnIcon(groupVideoFullscreenBtn, minimized ? 'chevronUp' : 'chevronDown');
+    groupVideoFullscreenBtn.title = minimized ? 'Expand call' : 'Minimize call';
+  } else {
+    setBtnIcon(groupVideoFullscreenBtn, 'maximize');
+    groupVideoFullscreenBtn.title = 'Fullscreen';
+  }
+}
+function requestGroupVideoMobileFullscreen() {
+  const targetVisible = groupVideoArea.requestFullscreen && !groupVideoArea.classList.contains('hidden');
+  const el = targetVisible ? groupVideoArea : document.documentElement;
+  return el.requestFullscreen({ navigationUI: 'hide' });
+}
+function attemptGroupVideoMobileFullscreen() {
+  if (!mobileCallMQ.matches || document.fullscreenElement) return;
+  try {
+    requestGroupVideoMobileFullscreen().catch(() => {});
+  } catch {}
+}
+function updateGroupSwitchCameraVisibility() {
+  if (!groupSwitchCameraBtn) return;
+  const hasVideo = !!(groupCallLocalStream && groupCallLocalStream.getVideoTracks().length > 0);
+  groupSwitchCameraBtn.classList.toggle('hidden', !(mobileCallMQ.matches && hasVideo));
 }
 
 // Whoever's left once everyone else has declined or hung up has no one to
@@ -4506,7 +5665,8 @@ function leaveGroupCall(notifyOthers = true) {
   if (groupCallState === 'idle') return;
   if (notifyOthers) broadcastGroupCallSignal('leave');
   for (const id of groupCallTracksAdded) removeGroupCallSendersFrom(id);
-  for (const id of [...groupCallAudioEls.keys()]) teardownGroupCallAudioWith(id);
+  const allMediaIds = new Set([...groupCallAudioEls.keys(), ...groupVideoTiles.keys()]);
+  for (const id of allMediaIds) teardownGroupCallAudioWith(id);
   groupCallTracksAdded.clear();
   if (groupCallLocalStream) { groupCallLocalStream.getTracks().forEach((t) => t.stop()); groupCallLocalStream = null; }
   hideGroupCallUI();
@@ -4525,9 +5685,9 @@ async function acceptGroupCall() {
   if (groupCallState !== 'ringing-in') return;
   hideGroupCallInviteUI();
   try {
-    groupCallLocalStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    groupCallLocalStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: groupCallType === 'video' });
   } catch (err) {
-    addSystemMessage('Could not access microphone: ' + err.message);
+    addSystemMessage('Could not access microphone' + (groupCallType === 'video' ? '/camera' : '') + ': ' + err.message);
     broadcastGroupCallSignal('decline');
     resetGroupCallState();
     return;
@@ -4538,6 +5698,13 @@ async function acceptGroupCall() {
   // already marked 'in' in our map from those broadcasts arriving earlier.
   groupCallParticipants.set(groupCallInviterId, 'in');
   broadcastGroupCallSignal('accept');
+  if (groupCallType === 'video') {
+    const selfTile = ensureGroupVideoTile('self', 'You');
+    if (selfTile) selfTile.querySelector('video').srcObject = groupCallLocalStream;
+    attachSpeakerAnalyser('self', groupCallLocalStream);
+    const inviterEntry = peers.get(groupCallInviterId);
+    ensureGroupVideoTile(groupCallInviterId, inviterEntry ? inviterEntry.name : 'Someone');
+  }
   for (const [pid, status] of groupCallParticipants) {
     if (status === 'in') maybeConnectGroupCallAudioTo(pid);
   }
@@ -4545,33 +5712,111 @@ async function acceptGroupCall() {
   updateTopButtonsDisabled();
 }
 
-async function sendGroupCallInvite() {
+async function sendGroupCallInvite(type = 'audio') {
   if (groupCallState !== 'idle' || callPhase !== 'idle') return;
   const targets = connectedPeers();
   if (targets.length === 0) return;
   try {
-    groupCallLocalStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    groupCallLocalStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === 'video' });
   } catch (err) {
-    addSystemMessage('Could not access microphone: ' + err.message);
+    addSystemMessage('Could not access microphone' + (type === 'video' ? '/camera' : '') + ': ' + err.message);
     return;
   }
+  groupCallType = type;
+  groupCallCurrentFacingMode = 'user';
   groupCallId = genTransferId();
   groupCallState = 'active';
   groupCallParticipants.clear();
   targets.forEach((t) => groupCallParticipants.set(t.id, 'ringing'));
-  broadcastGroupCallSignal('invite');
+  broadcastGroupCallSignal('invite', { callType: type });
+  if (type === 'video') {
+    const selfTile = ensureGroupVideoTile('self', 'You');
+    if (selfTile) selfTile.querySelector('video').srcObject = groupCallLocalStream;
+    attachSpeakerAnalyser('self', groupCallLocalStream);
+  }
   showGroupCallUI();
   updateTopButtonsDisabled();
-  addSystemMessage('Audio call started.');
+  addSystemMessage(type === 'video' ? 'Video call started.' : 'Audio call started.');
 }
 
 function toggleGroupCallMute() {
-  if (!groupCallLocalStream || !groupCallMuteBtn) return;
+  if (!groupCallLocalStream) return;
+  const audioTracks = groupCallLocalStream.getAudioTracks();
+  if (!audioTracks.length) return;
   groupCallMuted = !groupCallMuted;
-  groupCallLocalStream.getAudioTracks().forEach((t) => { t.enabled = !groupCallMuted; });
-  setIcon(groupCallMuteBtn, groupCallMuted ? 'micOff' : 'mic');
-  groupCallMuteBtn.classList.toggle('active', groupCallMuted);
-  groupCallMuteBtn.title = groupCallMuted ? 'Unmute' : 'Mute';
+  audioTracks.forEach((t) => { t.enabled = !groupCallMuted; });
+  [groupCallMuteBtn, groupToggleMicBtn].forEach((btn) => {
+    if (!btn) return;
+    setIcon(btn, groupCallMuted ? 'micOff' : 'mic');
+    btn.classList.toggle('active', groupCallMuted);
+    btn.title = groupCallMuted ? 'Unmute' : 'Mute';
+  });
+  const selfTile = groupVideoTiles.get('self');
+  if (selfTile) selfTile.classList.toggle('muted', groupCallMuted);
+  broadcastGroupCallSignal(groupCallMuted ? 'mute' : 'unmute');
+}
+
+function toggleGroupCallCamera() {
+  if (!groupCallLocalStream) return;
+  const videoTracks = groupCallLocalStream.getVideoTracks();
+  if (!videoTracks.length) return;
+  const camTrack = videoTracks[0];
+  camTrack.enabled = !camTrack.enabled;
+  groupCameraOff = !camTrack.enabled;
+  if (groupToggleCamBtn) {
+    setIcon(groupToggleCamBtn, groupCameraOff ? 'videoOff' : 'video');
+    groupToggleCamBtn.classList.toggle('active', groupCameraOff);
+    groupToggleCamBtn.title = groupCameraOff ? 'Turn camera on' : 'Turn camera off';
+  }
+  const selfTile = groupVideoTiles.get('self');
+  if (selfTile) selfTile.classList.toggle('video-off', groupCameraOff);
+  broadcastGroupCallSignal(groupCameraOff ? 'cam-off' : 'cam-on');
+}
+
+// Switch between a phone's front and rear camera mid-call — same
+// replaceTrack technique as the 1:1 switchCamera(), applied to every peer
+// connection we've already sent our video to instead of just one.
+async function switchGroupVideoCamera() {
+  if (!groupCallLocalStream || groupSwitchingCamera) return;
+  const oldTrack = groupCallLocalStream.getVideoTracks()[0];
+  if (!oldTrack) return;
+  const wantedFacingMode = groupCallCurrentFacingMode === 'user' ? 'environment' : 'user';
+  groupSwitchingCamera = true;
+  if (groupSwitchCameraBtn) groupSwitchCameraBtn.disabled = true;
+  try {
+    let newStream;
+    try {
+      newStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { exact: wantedFacingMode } },
+        audio: false,
+      });
+    } catch {
+      newStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: wantedFacingMode },
+        audio: false,
+      });
+    }
+    const newTrack = newStream.getVideoTracks()[0];
+    newTrack.enabled = oldTrack.enabled;
+    for (const id of groupCallTracksAdded) {
+      const entry = peers.get(id);
+      if (!entry || !entry.pc) continue;
+      const sender = entry.pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+      if (sender) await sender.replaceTrack(newTrack);
+    }
+    groupCallLocalStream.removeTrack(oldTrack);
+    oldTrack.stop();
+    groupCallLocalStream.addTrack(newTrack);
+    const selfTile = groupVideoTiles.get('self');
+    if (selfTile) selfTile.querySelector('video').srcObject = groupCallLocalStream;
+    groupCallCurrentFacingMode = wantedFacingMode;
+    addSystemMessage(`Switched to the ${wantedFacingMode === 'environment' ? 'rear' : 'front'} camera.`);
+  } catch (err) {
+    addSystemMessage("Couldn't switch camera: " + (err && err.message ? err.message : err));
+  } finally {
+    groupSwitchingCamera = false;
+    if (groupSwitchCameraBtn) groupSwitchCameraBtn.disabled = false;
+  }
 }
 
 function handleGroupCallSignal(fromId, payload) {
@@ -4588,9 +5833,10 @@ function handleGroupCallSignal(fromId, payload) {
     }
     groupCallId = callId;
     groupCallInviterId = fromId;
+    groupCallType = payload.callType === 'video' ? 'video' : 'audio';
     groupCallState = 'ringing-in';
     groupCallParticipants.clear();
-    showGroupCallInviteUI(fromEntry.name);
+    showGroupCallInviteUI(fromEntry.name, groupCallType);
     return;
   }
 
@@ -4601,13 +5847,30 @@ function handleGroupCallSignal(fromId, payload) {
 
   if (action === 'accept') {
     groupCallParticipants.set(fromId, 'in');
-    if (groupCallState === 'active') maybeConnectGroupCallAudioTo(fromId);
+    if (groupCallState === 'active') {
+      maybeConnectGroupCallAudioTo(fromId);
+      if (groupCallType === 'video') ensureGroupVideoTile(fromId, fromEntry.name);
+    }
     updateGroupCallBarUI();
     return;
   }
   if (action === 'decline') {
     groupCallParticipants.set(fromId, 'declined');
     updateGroupCallBarUI();
+    return;
+  }
+  if (action === 'mute' || action === 'unmute') {
+    const st = groupRemoteMediaState.get(fromId) || {};
+    st.muted = action === 'mute';
+    groupRemoteMediaState.set(fromId, st);
+    updateGroupVideoTileState(fromId);
+    return;
+  }
+  if (action === 'cam-on' || action === 'cam-off') {
+    const st = groupRemoteMediaState.get(fromId) || {};
+    st.camOff = action === 'cam-off';
+    groupRemoteMediaState.set(fromId, st);
+    updateGroupVideoTileState(fromId);
     return;
   }
   if (action === 'leave') {
@@ -4627,10 +5890,119 @@ function handleGroupCallSignal(fromId, payload) {
   }
 }
 
-groupInviteAcceptBtn.onclick = () => acceptGroupCall();
+groupInviteAcceptBtn.onclick = () => {
+  if (groupCallType === 'video') attemptGroupVideoMobileFullscreen(); // must run before any `await` inside acceptGroupCall
+  acceptGroupCall();
+};
 groupInviteDeclineBtn.onclick = () => declineGroupCall();
 groupCallMuteBtn.onclick = () => toggleGroupCallMute();
 groupCallLeaveBtn.onclick = () => leaveGroupCall(true);
+if (groupToggleMicBtn) groupToggleMicBtn.onclick = () => toggleGroupCallMute();
+if (groupToggleCamBtn) groupToggleCamBtn.onclick = () => toggleGroupCallCamera();
+if (groupSwitchCameraBtn) groupSwitchCameraBtn.onclick = () => switchGroupVideoCamera();
+if (groupVideoLeaveBtn) groupVideoLeaveBtn.onclick = () => leaveGroupCall(true);
+if (groupVideoBubbleCloseBtn) groupVideoBubbleCloseBtn.onclick = (e) => { e.stopPropagation(); leaveGroupCall(true); };
+
+if (groupVideoFullscreenBtn) groupVideoFullscreenBtn.onclick = async () => {
+  if (mobileCallMQ.matches) {
+    try {
+      if (!document.fullscreenElement) {
+        await requestGroupVideoMobileFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+      return;
+    } catch {
+      setGroupVideoMobileMinimized(!groupVideoArea.classList.contains('mobile-minimized'));
+      return;
+    }
+  }
+  if (!document.fullscreenElement) {
+    groupVideoArea.requestFullscreen().catch(() => {});
+  } else {
+    document.exitFullscreen();
+  }
+};
+
+// --- Mobile: drag the minimized group-call bubble; tap (without dragging)
+// expands it back to the full-screen view. Same pattern as the 1:1 call's
+// bubble drag handlers above, applied to the separate #group-video-area. ---
+if (groupVideoArea) {
+  let gvBubbleDragging = false, gvBubbleMoved = false, gvBubbleOffsetX = 0, gvBubbleOffsetY = 0;
+
+  groupVideoArea.addEventListener('pointerdown', (e) => {
+    if (!mobileCallMQ.matches || !groupVideoArea.classList.contains('mobile-minimized')) return;
+    if (e.target.closest('.bubble-close')) return;
+    gvBubbleDragging = true;
+    gvBubbleMoved = false;
+    const rect = groupVideoArea.getBoundingClientRect();
+    gvBubbleOffsetX = e.clientX - rect.left;
+    gvBubbleOffsetY = e.clientY - rect.top;
+    groupVideoArea.style.right = 'auto';
+    groupVideoArea.style.bottom = 'auto';
+    groupVideoArea.style.left = rect.left + 'px';
+    groupVideoArea.style.top = rect.top + 'px';
+    groupVideoArea.setPointerCapture(e.pointerId);
+  });
+
+  groupVideoArea.addEventListener('pointermove', (e) => {
+    if (!gvBubbleDragging) return;
+    const dx = Math.abs(e.clientX - (parseFloat(groupVideoArea.style.left) + gvBubbleOffsetX));
+    const dy = Math.abs(e.clientY - (parseFloat(groupVideoArea.style.top) + gvBubbleOffsetY));
+    if (dx > 8 || dy > 8) gvBubbleMoved = true;
+    const maxX = window.innerWidth - groupVideoArea.offsetWidth;
+    const maxY = window.innerHeight - groupVideoArea.offsetHeight;
+    const x = Math.min(Math.max(0, e.clientX - gvBubbleOffsetX), Math.max(0, maxX));
+    const y = Math.min(Math.max(0, e.clientY - gvBubbleOffsetY), Math.max(0, maxY));
+    groupVideoArea.style.left = x + 'px';
+    groupVideoArea.style.top = y + 'px';
+  });
+
+  groupVideoArea.addEventListener('pointerup', (e) => {
+    if (!gvBubbleDragging) return;
+    gvBubbleDragging = false;
+    if (!gvBubbleMoved && !e.target.closest('.bubble-close')) {
+      setGroupVideoMobileMinimized(false);
+      attemptGroupVideoMobileFullscreen();
+    }
+  });
+  groupVideoArea.addEventListener('pointercancel', () => { gvBubbleDragging = false; });
+}
+
+// --- Desktop: drag the floating group-call panel anywhere on screen ---
+if (groupVideoHeader) {
+  let gvDragging = false, gvDragOffsetX = 0, gvDragOffsetY = 0;
+  groupVideoHeader.addEventListener('pointerdown', (e) => {
+    if (mobileCallMQ.matches) return;
+    if (e.target.closest('button')) return;
+    if (document.fullscreenElement) return;
+    gvDragging = true;
+    const rect = groupVideoArea.getBoundingClientRect();
+    gvDragOffsetX = e.clientX - rect.left;
+    gvDragOffsetY = e.clientY - rect.top;
+    groupVideoArea.style.right = 'auto';
+    groupVideoArea.style.left = rect.left + 'px';
+    groupVideoArea.style.top = rect.top + 'px';
+    groupVideoHeader.setPointerCapture(e.pointerId);
+  });
+  groupVideoHeader.addEventListener('pointermove', (e) => {
+    if (!gvDragging) return;
+    const maxX = window.innerWidth - groupVideoArea.offsetWidth;
+    const maxY = window.innerHeight - groupVideoArea.offsetHeight;
+    const x = Math.min(Math.max(0, e.clientX - gvDragOffsetX), Math.max(0, maxX));
+    const y = Math.min(Math.max(0, e.clientY - gvDragOffsetY), Math.max(0, maxY));
+    groupVideoArea.style.left = x + 'px';
+    groupVideoArea.style.top = y + 'px';
+  });
+  ['pointerup', 'pointercancel'].forEach((evt) => {
+    groupVideoHeader.addEventListener(evt, () => { gvDragging = false; });
+  });
+}
+if (groupVideoGrid) {
+  groupVideoGrid.addEventListener('click', () => {
+    if (groupVideoArea.classList.contains('desktop-minimized')) setGroupDesktopMinimized(false);
+  });
+}
 
 // Switching between front/rear camera only makes sense on a phone, with an
 // actual camera track active (not screen sharing, which replaces the

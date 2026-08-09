@@ -45,13 +45,20 @@ world.
 **Messaging**
 - End-to-end encrypted text chat (ECDH key exchange + AES-256-GCM), on top
   of WebRTC's own transport encryption
+- A short numeric safety code, derived from both sides' keys, lets you
+  verify out-of-band (voice, in person, another app) that no one — not
+  even a compromised signaling server — is sitting in the middle
 - Reply, edit, and delete (for yourself, or for everyone)
+- Emoji reactions, with a desktop hover toolbar and a mobile long-press menu
+- Typing, recording, and screen-sharing indicators, peer-to-peer
 - Voice notes, with automatic codec fallback across browsers
 - Local `.zip` chat backup — nothing is ever stored server-side
 
 **Rooms, up to 5 people**
 - Full mesh: everyone holds a direct encrypted connection to everyone else
   — no relay-through-host, no single point of failure
+- High-entropy, cryptographically-generated room codes, plus rate limiting
+  on room creation, joins, and connections to resist guessing/abuse
 - One-click invite link, or a QR code for scanning it in directly
 - Optional host approval, or let anyone with the link join instantly
 - Display names are letters-only and must be unique within a room
@@ -59,9 +66,9 @@ world.
 
 **Calls and sharing**
 - 1:1 audio and video calls
-- Group audio calls: ring everyone currently in the room, each person
-  accepts or declines individually, full mesh audio between everyone who
-  joins (video stays 1:1 for now)
+- Group audio and video calls (up to 5 people): ring everyone currently in
+  the room, each person accepts or declines individually, full mesh
+  audio/video between everyone who joins
 - Screen sharing with system/tab audio included automatically
 - Draw or point directly on a shared screen, live, for both sides to see
 
@@ -138,11 +145,13 @@ to try it out.
 - **1:1 calls**: either person can start an audio or video call at any
   time; either side can end it, notifying the other and closing their
   call UI too.
-- **Group audio calls** (3+ people in the room): starting a call rings
-  everyone currently connected. Each person independently accepts or
-  declines — there's no "host" of the call, and audio flows directly
-  between every pair of people who've joined, mesh-style. Video calls
-  stay 1:1 only.
+- **Group audio and video calls** (3+ people in the room): starting either
+  type of call rings everyone currently connected. Each person
+  independently accepts or declines — there's no "host" of the call, and
+  audio/video flows directly between every pair of people who've joined,
+  mesh-style, up to the 5-person room limit. A responsive grid shows
+  everyone's video; mic-mute and camera-off are shown live on each
+  person's tile.
 - Screen sharing always includes your system/tab audio alongside the
   video, automatically. Requires a desktop browser (most mobile browsers
   don't expose a screen-capture API to the page).
@@ -175,6 +184,13 @@ half-empty pad just because they weren't there when it started.
   with combined progress.
 - Larger files are offered individually to each recipient, who can accept
   or decline — no one is forced to receive something they didn't agree to.
+- Add files by picking them, dragging them in, or pasting an image
+  straight into the chat; anything you send gets a preview first, so
+  nothing goes out until you confirm it.
+- Transfer progress shows live speed and an ETA, not just a percentage.
+- If a large transfer's connection drops mid-flight, it pauses instead of
+  failing — resuming automatically (or via a Resume button) from wherever
+  it left off once the connection is back, rather than restarting from zero.
 - On desktop Chrome/Edge, accepted files can be written straight to disk
   as they arrive, with no practical size limit. Elsewhere, incoming files
   are capped at 500MB (held in memory); in-session media is auto-trimmed
@@ -286,8 +302,8 @@ the site.
 - Up to 5 people per room — a genuine full mesh gets expensive fast
   beyond that (every person holds a direct connection to every other
   person).
-- Video calls and screen sharing are 1:1 only; group calls are audio-only
-  for now.
+- Screen sharing stays 1:1 only; audio and video calls both support the
+  full mesh (up to 5 people).
 - No offline message delivery and no message history across a full page
   reload — this is intentionally pure P2P with nothing stored server-side.
   (A dropped *connection* auto-reconnects; a closed tab starts a fresh

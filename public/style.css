@@ -519,6 +519,13 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   box-shadow: 0 12px 40px rgba(0,0,0,0.55);
   border: 1px solid #2a323e;
 }
+/* The "more" menu opens upward out of the bottom control bar (see
+   .call-bottom-bar) — on a short panel that can mean it needs more room
+   than fits inside this panel's own rounded/clipped bounds. Suspending
+   the clip only while a menu is open (see setupCallMoreMenu in client.js)
+   trades a momentarily-square corner for never silently cutting off menu
+   items. */
+#video-area.has-open-menu, #group-video-area.has-open-menu { overflow: visible; }
 
 #call-panel-header {
   display: flex;
@@ -533,22 +540,127 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   color: var(--muted);
 }
 #call-panel-header:active { cursor: grabbing; }
+/* Groups the drag handle + running call duration as one unit, kept
+   separate from the action buttons on the other side of the header —
+   this is also what lets the mobile rule below hide just the decorative
+   grip while leaving the (genuinely useful) timer visible. */
+.call-header-info { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
 .drag-handle { letter-spacing: 1px; flex: none; }
-.panel-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.panel-actions { display: flex; align-items: center; flex-wrap: nowrap; justify-content: flex-end; gap: 6px; }
 .panel-actions button {
   background: transparent;
   border: 1px solid #2a323e;
   color: var(--text);
-  border-radius: 7px;
-  padding: 5px 7px;
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 34px;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   font-size: 13px;
   line-height: 1;
+  transition: background-color 0.15s ease, filter 0.15s ease, border-color 0.15s ease;
 }
 .panel-actions button:hover { filter: brightness(1.3); }
 .panel-actions button.danger { background: var(--danger); border-color: var(--danger); }
 .panel-actions button.active { background: var(--accent); border-color: var(--accent); }
 .panel-actions button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Bottom-center floating control dock — mic/camera/etc. float over the
+   video itself as a self-contained pill, separate from the thin drag-
+   handle/timer strip at the top. This is the standard Zoom/Meet/FaceTime
+   layout: controls always live in the same reachable spot regardless of
+   what's happening in the header above, and the video gets to use the
+   full frame instead of being squeezed by a control-filled header. */
+.call-bottom-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 30;
+  gap: 10px;
+  padding: 8px;
+  background: rgba(17, 20, 28, 0.75);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 999px;
+  box-shadow: 0 10px 28px rgba(0,0,0,0.5);
+}
+.call-bottom-bar button {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 50%;
+}
+/* The hang-up button gets a bit more visual weight than its neighbors —
+   wider (pill, not a circle) and slightly taller — same convention Meet
+   uses so the one truly destructive, call-ending action is never mistaken
+   for just another toggle in the row. */
+.call-bottom-bar button.danger {
+  width: 52px;
+  min-width: 52px;
+  height: 40px;
+  min-height: 40px;
+  border-radius: 20px;
+}
+.call-bottom-bar button.danger:hover { filter: brightness(1.15); }
+
+/* Overflow "more" menu — keeps less-frequently-used call actions (switch
+   camera, screen-draw tools, pop-out) out of the main button row entirely,
+   so that row has a small, fixed, predictable width no matter how many
+   optional features happen to be active at once. This is what actually
+   prevents the header from ever overflowing/overlapping, rather than just
+   squeezing buttons tighter as more of them appear. */
+.call-more-wrap { position: relative; flex: none; }
+.call-more-btn.menu-open { background: rgba(255,255,255,0.12); border-color: #3a4453; }
+/* Opens upward, not downward — the trigger now lives in the bottom-center
+   control bar (see .call-bottom-bar), so a menu that dropped down from it
+   would open off the bottom edge of the screen. */
+.call-more-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  z-index: 50;
+  background: var(--panel-2);
+  border: 1px solid #2a323e;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  overflow: hidden;
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+/* Specificity note: these items are nested inside .panel-actions (so the
+   generic circular icon-button rule above can style the *trigger*), but a
+   menu row needs to look like a plain left-aligned list item, not another
+   round icon button — ".panel-actions .call-more-item" (two classes) is
+   deliberately more specific than ".panel-actions button" (one class + one
+   type) so these overrides actually win rather than silently losing. */
+.panel-actions .call-more-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 7px;
+  color: var(--text);
+  padding: 10px 10px;
+  font-size: 13.5px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.call-more-item .icon-svg, .call-more-item svg { width: 17px; height: 17px; flex: none; }
+.panel-actions .call-more-item:hover { background: rgba(255,255,255,0.06); filter: none; }
+.panel-actions .call-more-item:disabled { opacity: 0.4; cursor: not-allowed; }
 
 #video-stage {
   position: relative;
@@ -582,7 +694,10 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 .video-tile video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
 .video-tile.is-pip {
   position: absolute;
-  bottom: 10px;
+  /* Top-right, not bottom-right — the bottom-center control dock (see
+     .call-bottom-bar) lives at the bottom of the stage now, and a corner
+     self-view thumbnail down there would sit right on top of it. */
+  top: 10px;
   right: 10px;
   width: 96px;
   height: 72px;
@@ -657,13 +772,32 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 .roster-dot.online { background: #2ecc71; }
 .roster-dot.offline { background: #e74c3c; }
 .roster-empty { font-size: 12px; color: var(--muted, #8a93a3); }
+.roster-verify-btn {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted, #8a93a3);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+}
+.roster-verify-btn:hover { background: var(--panel-2); color: var(--text); }
+.roster-verify-btn.verified { color: #2ecc71; }
+.roster-verify-btn .icon-svg { width: 15px; height: 15px; }
 
-/* Fullscreen: panel fills the screen, header stays as controls bar */
+/* Fullscreen: panel fills the screen, header stays as controls bar.
+   Pinned with all four insets (rather than width:100vw/height:100vh) so
+   the box always matches the real viewport exactly — vw/vh can be a few
+   px wider than the visible frame on some mobile browsers (scrollbar/
+   safe-area/rounding quirks), which left a stray gap down one edge. */
 #video-area:fullscreen {
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
-  top: 0; left: 0; right: auto;
+  top: 0; left: 0; right: 0; bottom: 0;
+  width: auto; height: auto;
   border-radius: 0;
   display: flex;
   flex-direction: column;
@@ -676,7 +810,7 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 #video-area:fullscreen .video-tile.is-pip {
   width: 200px;
   height: 130px;
-  bottom: 24px;
+  top: 24px;
   right: 24px;
 }
 
@@ -695,6 +829,35 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 #video-area.in-pip #video-stage { flex: 1; aspect-ratio: auto; }
 #video-area.in-pip #call-panel-header { cursor: default; }
 
+/* Desktop "minimize to floating pop-out" — Discord's floating voice/video
+   widget as the reference: shrink the already-floating panel down to a
+   small always-on-top box instead of hiding the call, drag it anywhere
+   (the existing header-drag handlers just keep working), click the body to
+   reopen the full panel, or hit the close bubble to actually leave. Same
+   main/self-view relationship as the mobile bubble above, just sized for
+   a mouse instead of a thumb. */
+#video-area.desktop-minimized {
+  width: 220px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+#video-area.desktop-minimized #call-panel-header { padding: 5px 8px; }
+#video-area.desktop-minimized #video-stage {
+  aspect-ratio: 4 / 3;
+}
+#video-area.desktop-minimized .call-bottom-bar,
+#video-area.desktop-minimized #popout-btn { display: none; }
+#video-area.desktop-minimized .video-tile.is-pip {
+  width: 32%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  top: auto; bottom: 6px; right: 6px;
+  border-radius: 7px;
+}
+#video-area.desktop-minimized .video-label { display: none; }
+#video-area.desktop-minimized .bubble-close { display: flex; }
+#video-area.desktop-minimized .bubble-hint { display: block; }
+
 /* Mobile: full-screen, WhatsApp-style call view instead of a small
    floating panel. Draggable local thumbnail instead of a draggable
    header; no pop-out (mobile browsers don't support it).
@@ -707,9 +870,10 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   #video-area:not(.mobile-minimized) {
     top: 0;
     left: 0;
-    right: auto;
-    width: 100vw;
-    height: 100dvh;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    height: auto;
     border-radius: 0;
     box-shadow: none;
     display: flex;
@@ -726,9 +890,27 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
     z-index: 5;
     background: linear-gradient(rgba(0,0,0,0.55), transparent);
     cursor: default;
+    justify-content: flex-end;
   }
   .drag-handle { display: none; }
   #popout-btn { display: none; }
+  /* The running-duration timer moves out of the button row entirely on
+     phones and becomes its own small floating badge instead — like Zoom/
+     Meet's call clock. Sharing a row with the control buttons was the
+     actual source of the "buttons overlapping" bug: at narrow widths
+     (~320-360px) there just wasn't room for both a legible timer AND a
+     full row of touch-sized buttons, so something always got squeezed or
+     clipped. Giving each its own space removes that conflict entirely
+     rather than just shaving pixels off of it. */
+  .call-header-info {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    z-index: 6;
+    background: rgba(0,0,0,0.45);
+    padding: 4px 10px;
+    border-radius: 20px;
+  }
   .video-tile.is-pip {
     width: 108px;
     height: 148px;
@@ -753,10 +935,44 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   }
   #video-area.mobile-minimized #call-panel-header { display: none; }
   #video-area.mobile-minimized #video-stage { height: 100%; aspect-ratio: auto; }
-  #video-area.mobile-minimized .video-tile.is-pip { display: none; }
+  /* Meet-style minimized bubble: the OTHER person's video stays the main
+     (full-bubble) view and your own camera becomes a small self-view
+     overlay in the corner — same relationship as the full-size call, just
+     shrunk down, rather than hiding your own view entirely. */
+  #video-area.mobile-minimized .video-tile.is-pip {
+    display: block;
+    width: 34%;
+    height: auto;
+    aspect-ratio: 3 / 4;
+    top: auto; right: 6px; bottom: 6px; left: auto;
+    border-radius: 8px;
+    border: 1.5px solid rgba(255,255,255,0.35);
+    box-shadow: 0 4px 10px rgba(0,0,0,0.45);
+    z-index: 3;
+    pointer-events: none;
+  }
   #video-area.mobile-minimized .video-label { display: none; }
   #video-area.mobile-minimized .bubble-close { display: flex; }
   #video-area.mobile-minimized .bubble-hint { display: block; }
+  #video-area.mobile-minimized .call-bottom-bar { display: none; }
+  /* Call header collapses to just its little timer badge — a lightweight
+     "still connected, N:NN elapsed" status readout, Meet's minimized-PiP
+     convention, instead of vanishing along with the full control row. */
+  #video-area.mobile-minimized #call-panel-header {
+    background: none;
+    padding: 0;
+    pointer-events: none;
+    justify-content: flex-start;
+  }
+  #video-area.mobile-minimized #call-panel-header .drag-handle { display: none; }
+  #video-area.mobile-minimized .call-header-info {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    font-size: 10px;
+    padding: 2px 7px;
+    z-index: 4;
+  }
 
   /* --- General phone layout polish (desktop untouched — everything in
      this block only applies under the mobile breakpoint above) --- */
@@ -812,12 +1028,32 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   #composer .primary-btn { padding: 10px 16px; }
   #composer-context { padding: 0 12px; }
 
-  /* In-call control bar (mic/cam/screen/end etc.) — bigger touch targets */
+  /* In-call control bar (mic/cam/screen/end etc.) — proper 44px touch
+     targets (Apple/Material's recommended minimum), with room to breathe
+     between them so a call under one thumb doesn't mis-tap End. Only ever
+     4-5 buttons show here now that the less-common actions live in the
+     "more" menu below, so this comfortably fits even a 320px-wide phone. */
+  .panel-actions { gap: 8px; }
   .panel-actions button {
     padding: 8px 10px;
-    font-size: 15px;
-    min-width: 36px;
-    min-height: 36px;
+    font-size: 16px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .call-bottom-bar button.danger {
+    width: 58px;
+    min-width: 58px;
+    height: 44px;
+    min-height: 44px;
+  }
+  .call-more-menu {
+    max-width: calc(100vw - 24px);
+    right: -6px;
+  }
+  .panel-actions .call-more-item {
+    padding: 12px 10px;
+    font-size: 14.5px;
+    min-height: 44px;
   }
 
   /* Incoming/outgoing call screen — slightly smaller so it comfortably
@@ -855,8 +1091,10 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   padding: 2px 0;
 }
 
-/* Incoming/outgoing call screen — full-screen modal, like a real phone call */
-#call-invite-overlay, #group-call-invite-overlay {
+/* Incoming/outgoing call screen — full-screen modal, like a real phone call.
+   The safety-code verification overlay shares the same full-screen modal
+   look (it's the same "important, needs undivided attention" weight). */
+#call-invite-overlay, #group-call-invite-overlay, #safety-code-overlay {
   position: fixed;
   inset: 0;
   z-index: 200;
@@ -905,6 +1143,27 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 .invite-btn.decline { background: var(--danger); }
 .invite-btn:hover { filter: brightness(1.1); }
 
+.safety-code-hint {
+  color: var(--muted);
+  font-size: 13.5px;
+  max-width: 320px;
+  text-align: center;
+  margin: 0 0 18px;
+  line-height: 1.5;
+}
+.safety-code-value {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  font-variant-numeric: tabular-nums;
+  background: var(--panel-2);
+  border: 1px solid #2a323e;
+  border-radius: 12px;
+  padding: 14px 28px;
+  margin-bottom: 22px;
+}
+.safety-code-actions { gap: 12px; }
+
 /* Always-visible bar for audio-only calls (no video panel to host
    an end-call button in). Shared between the 1:1 bar and the group-call
    bar (same look; the group one just adds a roster of who's in it). */
@@ -913,6 +1172,11 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   top: 66px;
   left: 50%;
   transform: translateX(-50%);
+  /* Without a cap, a group call with several people's names in the roster
+     text could push this pill wider than a narrow phone's viewport —
+     capping it and letting the label/roster text ellipsize instead keeps
+     the buttons on both ends always fully visible and tappable. */
+  max-width: calc(100vw - 20px);
   background: var(--panel-2);
   border: 1px solid #2a323e;
   border-radius: 30px;
@@ -924,9 +1188,15 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   box-shadow: 0 8px 20px rgba(0,0,0,0.4);
   font-size: 13.5px;
 }
-#audio-call-bar .acb-label, #group-call-bar .acb-label { font-weight: 600; }
+#audio-call-bar .acb-label, #group-call-bar .acb-label {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
 #audio-call-bar.reconnecting .acb-label { color: var(--warn); }
-#audio-call-bar .call-timer, #group-call-bar .call-timer { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12.5px; }
+#audio-call-bar .call-timer, #group-call-bar .call-timer { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12.5px; flex: none; }
 #audio-call-bar button, #group-call-bar button {
   background: var(--danger);
   border: none;
@@ -942,10 +1212,312 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 .group-call-roster {
   color: var(--muted);
   font-size: 12px;
-  max-width: 160px;
+  max-width: min(160px, 32vw);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+}
+
+/* Floating, draggable group video call panel — up to 5 people. Same visual
+   language as #video-area above (dark panel, grabbable header, floating on
+   desktop / full-screen-with-minimize-bubble on mobile), but a responsive
+   grid of equal-sized tiles instead of one main + one pip tile, since
+   there's no single "main" person once more than two people are calling. */
+#group-video-area {
+  position: fixed;
+  top: 78px;
+  right: 24px;
+  width: 440px;
+  max-width: calc(100vw - 32px);
+  z-index: 100;
+  background: #000;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.55);
+  border: 1px solid #2a323e;
+}
+#group-video-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--panel-2);
+  cursor: grab;
+  user-select: none;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+#group-video-header:active { cursor: grabbing; }
+#group-video-header .call-timer { flex: none; }
+#group-video-header .panel-actions { margin-left: auto; }
+#group-video-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  padding: 8px;
+  background: #000;
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+}
+.gv-tile {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: #1b1e26;
+  border-radius: 12px;
+  overflow: hidden;
+  transition: box-shadow 0.2s ease, opacity 0.22s ease, transform 0.22s ease;
+}
+/* Someone joining/leaving fades and scales their tile in/out instead of
+   it just popping into (or out of) the grid — a small touch, but it's
+   what keeps a layout reshuffle (say, 3 tiles becoming 4) from feeling
+   like a jump cut. */
+.gv-tile.tile-entering { opacity: 0; transform: scale(0.92); }
+.gv-tile.tile-leaving { opacity: 0; transform: scale(0.92); }
+.gv-tile video { width: 100%; height: 100%; object-fit: cover; display: block; background: #1b1e26; }
+.gv-tile.local video { transform: scaleX(-1); }
+
+/* ---------------------------------------------------------------
+   Google Meet-style tiled layout for 2-5 participants (used as the
+   layout/UX reference — no Meet branding or assets here, just the same
+   general tiling logic: equal-ish tiles that fill the available space,
+   with the odd one out on a 3 or 5 count centered rather than left
+   stranded). #group-video-grid gets data-count="2".."5" set in JS
+   (see updateGroupGridLayout in client.js) to pick one of these; any
+   other count (0, 1, 6+) falls through to the generic auto-fit grid
+   above, which is a perfectly reasonable fallback for those edge cases.
+   Tiles fill their assigned cell exactly (no aspect-ratio lock) so
+   there's never dead space, matching Meet's fill-the-frame tiles.
+   --------------------------------------------------------------- */
+#group-video-grid[data-count] { max-height: none; }
+#group-video-grid[data-count] .gv-tile { aspect-ratio: auto; }
+
+#group-video-grid[data-count="2"] {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr;
+}
+#group-video-grid[data-count="3"] {
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: 1fr;
+}
+#group-video-grid[data-count="4"] {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+/* 5 on a wide screen: 3 across the top, 2 centered underneath — the
+   6-column trick (2nd/3rd + 4th/5th columns) is what centers the bottom
+   pair under the middle of the top row instead of hugging the left edge. */
+#group-video-grid[data-count="5"] {
+  grid-template-columns: repeat(6, 1fr);
+  grid-template-rows: 1fr 1fr;
+  grid-template-areas:
+    "a a b b c c"
+    ". d d e e .";
+}
+#group-video-grid[data-count="5"] .gv-tile:nth-child(1) { grid-area: a; }
+#group-video-grid[data-count="5"] .gv-tile:nth-child(2) { grid-area: b; }
+#group-video-grid[data-count="5"] .gv-tile:nth-child(3) { grid-area: c; }
+#group-video-grid[data-count="5"] .gv-tile:nth-child(4) { grid-area: d; }
+#group-video-grid[data-count="5"] .gv-tile:nth-child(5) { grid-area: e; }
+
+/* Fullscreen: fills the screen, header stays as a controls bar, grid grows
+   to use the freed-up space instead of staying capped at 70vh. */
+#group-video-area:fullscreen {
+  top: 0; left: 0; right: 0; bottom: 0;
+  width: auto; height: auto; max-width: none;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+}
+#group-video-area:fullscreen #group-video-grid { flex: 1; max-height: none; }
+
+/* Desktop minimize — same Discord-pop-out treatment as the 1:1 panel,
+   using the bubble-main/bubble-self roles computed in
+   updateGroupBubbleRoles() (client.js) so whoever's talking (or the first
+   other participant) is the big view and you're the small overlay. */
+#group-video-area.desktop-minimized {
+  width: 220px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+#group-video-area.desktop-minimized #group-video-header { padding: 5px 8px; }
+#group-video-area.desktop-minimized #group-video-grid {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  max-height: none;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+}
+#group-video-area.desktop-minimized .gv-tile {
+  display: none;
+  position: absolute;
+  aspect-ratio: auto;
+}
+#group-video-area.desktop-minimized .gv-tile.bubble-main {
+  display: block;
+  inset: 0;
+  border-radius: 0;
+}
+#group-video-area.desktop-minimized .gv-tile.bubble-self {
+  display: block;
+  width: 32%;
+  aspect-ratio: 3 / 4;
+  top: auto; left: auto; bottom: 6px; right: 6px;
+  border-radius: 7px;
+  border: 1.5px solid rgba(255,255,255,0.35);
+  box-shadow: 0 4px 10px rgba(0,0,0,0.45);
+  z-index: 3;
+}
+#group-video-area.desktop-minimized .video-label { display: none; }
+#group-video-area.desktop-minimized .call-bottom-bar { display: none; }
+#group-video-area.desktop-minimized .bubble-close { display: flex; }
+#group-video-area.desktop-minimized .bubble-hint { display: block; }
+
+@media (max-width: 768px), (max-height: 500px) {
+  /* Mobile already has its own minimize (the chevron on the fullscreen
+     button collapses to the bubble) — this menu item is desktop-only.
+     Matched at the same specificity as ".panel-actions .call-more-item"
+     (which sets display:flex) so this override actually wins. */
+  .panel-actions .desktop-only-item { display: none; }
+  #group-video-area:not(.mobile-minimized) {
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    height: auto;
+    max-width: none;
+    border-radius: 0;
+    box-shadow: none;
+    display: flex;
+    flex-direction: column;
+  }
+  #group-video-area:not(.mobile-minimized) #group-video-grid { flex: 1; max-height: none; }
+  #group-video-header {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    z-index: 5;
+    background: linear-gradient(rgba(0,0,0,0.55), transparent);
+    cursor: default;
+    justify-content: flex-end;
+  }
+  #group-video-header .drag-handle { display: none; }
+  /* Same reasoning as the 1:1 call header: the timer gets its own floating
+     badge instead of sharing the button row, which is what actually
+     guarantees the row never overflows regardless of screen width. */
+  #group-video-header .call-header-info {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    z-index: 6;
+    background: rgba(0,0,0,0.45);
+    padding: 4px 10px;
+    border-radius: 20px;
+  }
+  #group-switch-camera-btn.hidden { display: none; }
+
+  /* Portrait-phone tiling — a narrow-and-tall screen wants stacking
+     instead of the wide-screen arrangements above: 2 stacks top/bottom
+     instead of side-by-side, 3 puts one big tile on top with the other
+     two sharing the row below it, and 5 falls back to a plain 2-column
+     grid with the odd tile out spanning full width at the bottom. */
+  #group-video-grid[data-count="2"] {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+  #group-video-grid[data-count="3"] {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    grid-template-areas:
+      "a a"
+      "b c";
+  }
+  #group-video-grid[data-count="3"] .gv-tile:nth-child(1) { grid-area: a; }
+  #group-video-grid[data-count="3"] .gv-tile:nth-child(2) { grid-area: b; }
+  #group-video-grid[data-count="3"] .gv-tile:nth-child(3) { grid-area: c; }
+  #group-video-grid[data-count="5"] {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr 1fr;
+    grid-template-areas:
+      "a b"
+      "c d"
+      "e e";
+  }
+  #group-video-grid[data-count="5"] .gv-tile:nth-child(1) { grid-area: a; }
+  #group-video-grid[data-count="5"] .gv-tile:nth-child(2) { grid-area: b; }
+  #group-video-grid[data-count="5"] .gv-tile:nth-child(3) { grid-area: c; }
+  #group-video-grid[data-count="5"] .gv-tile:nth-child(4) { grid-area: d; }
+  #group-video-grid[data-count="5"] .gv-tile:nth-child(5) { grid-area: e; }
+
+  #group-video-area.mobile-minimized {
+    top: auto;
+    left: auto;
+    bottom: 96px;
+    right: 14px;
+    width: 130px;
+    height: 100px;
+    border-radius: 16px;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.55);
+    border: 1px solid rgba(255,255,255,0.15);
+    z-index: 90;
+    touch-action: none;
+  }
+  /* Meet-style minimized bubble: same relationship as the mobile 1:1
+     bubble above, just picking which tile counts as "the other person"
+     dynamically — whoever's currently the active speaker (see
+     pollActiveSpeaker/updateGroupBubbleRoles in client.js), or the first
+     non-self participant if no one's speaking yet, is the main view; your
+     own tile becomes the small self-view overlay regardless of DOM order. */
+  #group-video-area.mobile-minimized #group-video-header {
+    display: flex;
+    background: none;
+    padding: 0;
+    pointer-events: none;
+    justify-content: flex-start;
+  }
+  #group-video-area.mobile-minimized #group-video-header .drag-handle { display: none; }
+  #group-video-area.mobile-minimized .call-header-info {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    font-size: 10px;
+    padding: 2px 7px;
+    z-index: 4;
+  }
+  #group-video-area.mobile-minimized #group-video-grid {
+    position: relative;
+    height: 100%;
+    max-height: none;
+    display: block;
+    padding: 0;
+    overflow: hidden;
+  }
+  #group-video-area.mobile-minimized .gv-tile {
+    display: none;
+    position: absolute;
+    aspect-ratio: auto;
+  }
+  #group-video-area.mobile-minimized .gv-tile.bubble-main {
+    display: block;
+    inset: 0;
+    border-radius: 0;
+  }
+  #group-video-area.mobile-minimized .gv-tile.bubble-self {
+    display: block;
+    width: 34%;
+    aspect-ratio: 3 / 4;
+    top: auto; left: auto; bottom: 6px; right: 6px;
+    border-radius: 8px;
+    border: 1.5px solid rgba(255,255,255,0.35);
+    box-shadow: 0 4px 10px rgba(0,0,0,0.45);
+    z-index: 3;
+    pointer-events: none;
+  }
+  #group-video-area.mobile-minimized .video-label { display: none; }
+  #group-video-area.mobile-minimized .bubble-close { display: flex; }
+  #group-video-area.mobile-minimized .bubble-hint { display: block; }
+  #group-video-area.mobile-minimized .call-bottom-bar { display: none; }
 }
 
 /* Visual indicators for remote mute / camera off */
@@ -974,6 +1546,75 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   border-radius: 8px;
   font-size: 13px;
   z-index: 10;
+}
+
+/* ---------------------------------------------------------------
+   Group-call tile chrome — Meet-style name pill with an inline muted-
+   mic icon (instead of a floating emoji badge) and a centered avatar
+   circle for camera-off (instead of dimming the frame + text). Scoped
+   to .gv-tile only; the 1:1 call keeps the simpler treatment above. --
+   --------------------------------------------------------------- */
+.gv-tile.muted::after { content: none; }
+.gv-tile.video-off { filter: none; }
+.gv-tile.video-off::after { content: none; }
+
+.gv-tile .video-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(100% - 12px);
+  padding: 3px 9px;
+  border-radius: 20px;
+  z-index: 2;
+}
+.gv-tile .video-label .gv-tile-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gv-tile-mic-icon {
+  display: none;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--danger);
+}
+.gv-tile-mic-icon svg { width: 100%; height: 100%; display: block; }
+.gv-tile.muted .gv-tile-mic-icon { display: inline-flex; }
+
+.gv-tile-avatar {
+  display: none;
+  position: absolute;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  background: #1b1e26;
+}
+.gv-tile.video-off .gv-tile-avatar { display: flex; }
+.gv-tile.video-off video { visibility: hidden; }
+.gv-tile-avatar-circle {
+  width: 30%;
+  aspect-ratio: 1;
+  min-width: 36px;
+  max-width: 96px;
+  border-radius: 50%;
+  background: var(--panel-2);
+  border: 1px solid #2a323e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(14px, 4vw, 30px);
+  font-weight: 700;
+  color: var(--text);
+  text-transform: uppercase;
+}
+
+/* Active speaker — a soft accent ring around whichever tile currently has
+   the loudest non-muted audio (see the Web Audio analyser loop in
+   client.js). Tiled view in Meet highlights like this rather than
+   resizing tiles, which is what this reproduces. */
+.gv-tile.active-speaker {
+  box-shadow: 0 0 0 3px var(--accent), 0 2px 18px rgba(79, 157, 255, 0.45);
 }
 
 
@@ -1069,6 +1710,17 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   line-height: 1;
 }
 .msg-menu-btn:hover { background: rgba(0,0,0,0.55); }
+.quick-react-btn {
+  background: rgba(0,0,0,0.35);
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  padding: 3px 5px;
+  cursor: pointer;
+  line-height: 1;
+  margin-right: 3px;
+}
+.quick-react-btn:hover { background: rgba(0,0,0,0.55); transform: scale(1.15); }
 /* Touch devices can't hover — no lingering chevron to get in the way;
    a long-press on the bubble opens the same menu instead (see client.js). */
 @media (hover: none) {
@@ -1122,6 +1774,62 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 .delete-menu button svg { width: 16px; height: 16px; flex: none; }
 .delete-menu button:hover { background: rgba(255,255,255,0.06); }
 .delete-menu button[data-menu-action="delete-everyone"] { color: var(--danger); }
+
+/* Reaction row at the top of the long-press menu (mobile) — same emoji
+   set as the desktop hover shortcuts plus a couple more, since there's no
+   separate hover affordance to reach them from on a touch device. */
+.menu-reaction-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #2a323e;
+}
+.menu-reaction-btn {
+  background: none;
+  border: none;
+  font-size: 21px;
+  line-height: 1;
+  padding: 4px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.menu-reaction-btn:hover { background: rgba(255,255,255,0.08); transform: scale(1.15); }
+
+/* Reaction pills shown under a message once at least one person has
+   reacted to it — clicking a pill toggles YOUR OWN reaction with that
+   emoji (adding it if you hadn't, removing it if you had). */
+.reactions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.reaction-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(0,0,0,0.25);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  padding: 2px 8px;
+  font-size: 12.5px;
+  cursor: pointer;
+  color: inherit;
+}
+.reaction-pill:hover { background: rgba(0,0,0,0.4); }
+.reaction-pill.mine { background: rgba(79, 157, 255, 0.22); border-color: var(--accent, #4f9dff); }
+.reaction-count { font-variant-numeric: tabular-nums; opacity: 0.85; }
+
+/* Live "X is typing…" / "X is recording…" / "X is sharing their screen…"
+   line — sits just above the composer, only visible when there's actually
+   something to say. */
+#typing-indicator {
+  padding: 4px 16px 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-style: italic;
+}
 
 /* Reply/edit composer context bar */
 #composer-context {
@@ -1182,6 +1890,107 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 #attach-btn:disabled, #voice-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 #voice-btn.recording { background: var(--danger); border-color: var(--danger); }
 
+/* Attachment preview — shown between picking/dropping/pasting a file and
+   it actually being sent, so there's a chance to see it and back out. */
+#attachment-preview-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  background: rgba(8, 10, 14, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#attachment-preview-card {
+  position: relative;
+  width: min(420px, calc(100vw - 32px));
+  background: var(--panel);
+  border: 1px solid #2a323e;
+  border-radius: 14px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.attachment-preview-close {
+  position: absolute;
+  top: 10px; right: 10px;
+  background: rgba(0,0,0,0.4);
+  border: none;
+  color: #fff;
+  border-radius: 50%;
+  width: 30px; height: 30px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  z-index: 2;
+}
+.attachment-preview-close:hover { background: rgba(0,0,0,0.6); }
+#attachment-preview-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  border-radius: 10px;
+  overflow: hidden;
+  min-height: 160px;
+  max-height: 46vh;
+}
+#attachment-preview-body img,
+#attachment-preview-body video {
+  max-width: 100%;
+  max-height: 46vh;
+  display: block;
+}
+#attachment-preview-body audio { width: 100%; margin: 20px 16px; }
+.attachment-preview-filecard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px;
+  width: 100%;
+}
+.attachment-preview-filecard .icon-svg { width: 36px; height: 36px; flex: none; color: var(--muted); }
+.attachment-preview-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13.5px;
+}
+#attachment-preview-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#attachment-preview-size { color: var(--muted); flex: none; font-size: 12.5px; }
+.attachment-preview-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.attachment-preview-actions button { width: auto; margin-top: 0; }
+
+/* Drag-and-drop hint — a full-window overlay that appears only while
+   dragging a file over the page (see the dragenter/dragover/drop listeners
+   in client.js), so it's obvious dropping is possible without cluttering
+   the UI the rest of the time. */
+#drop-zone-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 170;
+  background: rgba(79, 157, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+#drop-zone-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 60px;
+  background: var(--panel);
+  border: 2px dashed var(--accent);
+  border-radius: 18px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--accent);
+}
+#drop-zone-card .icon-svg { width: 34px; height: 34px; }
+
 #recording-banner {
   display: flex;
   align-items: center;
@@ -1233,6 +2042,13 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   height: 5px; border-radius: 3px; background: rgba(255,255,255,0.15); overflow: hidden; width: 180px;
 }
 .progress-fill { height: 100%; background: var(--accent-2); width: 0%; transition: width 0.15s; }
+.transfer-speed {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-top: 3px;
+  min-height: 14px; /* reserve space so the layout doesn't jump once text appears */
+}
 .msg audio { width: 240px; height: 34px; }
 .file-error { font-size: 11.5px; color: var(--danger); display: flex; align-items: center; gap: 5px; }
 

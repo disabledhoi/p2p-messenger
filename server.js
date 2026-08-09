@@ -219,7 +219,77 @@ const heartbeatInterval = setInterval(() => {
 }, HEARTBEAT_INTERVAL_MS);
 wss.on('close', () => clearInterval(heartbeatInterval));
 
-wss.on('connection', (ws) => {
+// --- Rate limiting ----------------------------------------------------
+// Room codes are this app's actual access control (see the comment at the
+// top of the file) — without this, someone could open a fast, scripted
+// loop of "join-room" attempts (or just keep opening new WebSocket
+// connections) trying random codes until one lands, effectively using this
+// server to brute-force its own front door. None of this needs to survive
+// a restart or scale across multiple processes; it only needs to make
+// automated guessing meaningfully slower than a real person would ever
+// need, while staying invisible to normal usage.
+const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
+const MAX_ROOM_CREATES_PER_WINDOW = 20;
+const MAX_JOIN_ATTEMPTS_PER_WINDOW = 30;
+const MAX_FAILED_JOINS_PER_WINDOW = 15; // specifically wrong/nonexistent room codes
+const CONNECTION_WINDOW_MS = 60 * 1000;
+const MAX_NEW_CONNECTIONS_PER_WINDOW = 60;
+
+// A trusted single hop of X-Forwarded-For (e.g. this app running behind
+// Cloudflare or another reverse proxy) is honored; otherwise this falls
+// back to the raw socket address, which is also correct if this process is
+// ever exposed directly to the internet.
+function clientIp(req) {
+  const xff = req.headers['x-forwarded-for'];
+  if (typeof xff === 'string' && xff.trim()) return xff.split(',')[0].trim();
+  return (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+
+// Simple fixed-window counter per key (IP). Good enough to blunt scripted
+// abuse without pulling in a dependency or persisting anything.
+function makeWindowCounter() {
+  const counts = new Map(); // key -> { count, windowStart }
+  return {
+    hit(key, windowMs) {
+      const now = Date.now();
+      const entry = counts.get(key);
+      if (!entry || now - entry.windowStart >= windowMs) {
+        counts.set(key, { count: 1, windowStart: now });
+        return 1;
+      }
+      entry.count += 1;
+      return entry.count;
+    },
+    sweep(windowMs) {
+      const now = Date.now();
+      for (const [key, entry] of counts) {
+        if (now - entry.windowStart >= windowMs) counts.delete(key);
+      }
+    },
+  };
+}
+
+const roomCreateLimiter = makeWindowCounter();
+const joinAttemptLimiter = makeWindowCounter();
+const failedJoinLimiter = makeWindowCounter();
+const connectionLimiter = makeWindowCounter();
+
+// Keeps these maps from growing forever across many distinct IPs over a
+// long-running process — doesn't need to be frequent or precise.
+const rateLimitSweepInterval = setInterval(() => {
+  roomCreateLimiter.sweep(RATE_LIMIT_WINDOW_MS);
+  joinAttemptLimiter.sweep(RATE_LIMIT_WINDOW_MS);
+  failedJoinLimiter.sweep(RATE_LIMIT_WINDOW_MS);
+  connectionLimiter.sweep(CONNECTION_WINDOW_MS);
+}, 5 * 60 * 1000);
+rateLimitSweepInterval.unref();
+
+wss.on('connection', (ws, req) => {
+  ws.ip = clientIp(req);
+  if (connectionLimiter.hit(ws.ip, CONNECTION_WINDOW_MS) > MAX_NEW_CONNECTIONS_PER_WINDOW) {
+    ws.close(1008, 'Too many connections — please slow down.');
+    return;
+  }
   ws.roomId = null;
   ws.peerId = null;
   ws.pendingJoin = false;
@@ -261,6 +331,11 @@ wss.on('connection', (ws) => {
 });
 
 function handleCreateRoom(ws, msg) {
+  if (roomCreateLimiter.hit(ws.ip, RATE_LIMIT_WINDOW_MS) > MAX_ROOM_CREATES_PER_WINDOW) {
+    send(ws, { type: 'rate-limited', action: 'create-room' });
+    return;
+  }
+
   const room = safeString(msg.room, 60);
   const id = safeString(msg.id, 100);
   const name = sanitizeName(msg.name, 10) || 'Host';
@@ -285,13 +360,28 @@ function handleCreateRoom(ws, msg) {
 }
 
 function handleJoinRoom(ws, msg) {
+  if (joinAttemptLimiter.hit(ws.ip, RATE_LIMIT_WINDOW_MS) > MAX_JOIN_ATTEMPTS_PER_WINDOW) {
+    send(ws, { type: 'rate-limited', action: 'join-room' });
+    return;
+  }
+
   const room = safeString(msg.room, 60);
   const id = safeString(msg.id, 100);
   const name = sanitizeName(msg.name, 10) || 'Guest';
   if (!room || !id) return;
 
   const roomObj = rooms.get(room);
-  if (!roomObj) { send(ws, { type: 'room-not-found' }); return; }
+  if (!roomObj) {
+    // Tracked separately and more strictly than join attempts in general —
+    // this specifically is the room-code-enumeration path (guessing codes
+    // until one exists), so it gets its own tighter budget.
+    if (failedJoinLimiter.hit(ws.ip, RATE_LIMIT_WINDOW_MS) > MAX_FAILED_JOINS_PER_WINDOW) {
+      send(ws, { type: 'rate-limited', action: 'join-room' });
+      return;
+    }
+    send(ws, { type: 'room-not-found' });
+    return;
+  }
 
   if (roomObj.peers.has(id)) {
     // Same id trying to join again (e.g. a stray retry) — treat as rejoin.

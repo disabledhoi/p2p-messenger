@@ -4,10 +4,10 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>P2P Messenger</title>
-<link rel="stylesheet" href="style.css?v=20260808g" />
+<link rel="stylesheet" href="style.css?v=20260808n" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="qrcode.min.js?v=20260808g"></script>
-<script src="yjs.min.js?v=20260808g"></script>
+<script src="qrcode.min.js?v=20260808n"></script>
+<script src="yjs.min.js?v=20260808n"></script>
 </head>
 <body>
 
@@ -37,7 +37,7 @@
 
       <label>Room code</label>
       <div class="room-row">
-        <input id="create-room-input" type="text" placeholder="e.g. blue-falcon-42" autocomplete="off" />
+        <input id="create-room-input" type="text" placeholder="e.g. falcon-X9K2-M4P7" autocomplete="off" />
         <button id="create-generate-room-btn" type="button" title="Generate a random room code"><span class="icon" data-icon="dice" aria-hidden="true"></span></button>
       </div>
 
@@ -67,7 +67,7 @@
       <input id="join-name-input" type="text" placeholder="Your name" autocomplete="off" maxlength="10" />
 
       <label>Room code</label>
-      <input id="join-room-input" type="text" placeholder="e.g. blue-falcon-42" autocomplete="off" />
+      <input id="join-room-input" type="text" placeholder="e.g. falcon-X9K2-M4P7" autocomplete="off" />
 
       <button id="join-submit-btn" class="primary-btn">Join Room</button>
       <p id="join-status" class="status-text"></p>
@@ -119,6 +119,24 @@
         <div id="roster-panel" class="hidden">
           <div class="roster-panel-title">In this room</div>
           <div id="roster-list"></div>
+        </div>
+      </div>
+
+      <!-- Safety-number-style verification: a short code derived from both
+           sides' public keys, for comparing out-of-band to catch a
+           malicious signaling server sitting in the middle of the "E2E
+           encrypted" key exchange. Opened via the shield icon next to a
+           peer's name in the roster panel above. -->
+      <div id="safety-code-overlay" class="hidden">
+        <div class="invite-card">
+          <div class="invite-icon"><span class="icon" data-icon="shield" aria-hidden="true"></span></div>
+          <div id="safety-code-peer-name" class="invite-peer-name">Peer</div>
+          <p class="safety-code-hint">Compare this code out loud, in person, or over a different app. If it matches on both sides, your connection to them hasn't been tampered with.</p>
+          <div id="safety-code-value" class="safety-code-value">000 000</div>
+          <div class="invite-actions safety-code-actions">
+            <button id="safety-code-verify-btn" type="button" class="primary-btn">Mark as verified</button>
+            <button id="safety-code-close-btn" type="button" class="secondary-btn">Close</button>
+          </div>
         </div>
       </div>
       <div class="call-controls">
@@ -212,9 +230,9 @@
          simpler UI rather than reusing the 1:1 invite/call bar above. -->
     <div id="group-call-invite-overlay" class="hidden">
       <div class="invite-card">
-        <div class="invite-icon"><span class="icon" data-icon="phone" aria-hidden="true"></span></div>
+        <div class="invite-icon"><span id="group-invite-icon" class="icon" data-icon="phone" aria-hidden="true"></span></div>
         <div id="group-invite-peer-name" class="invite-peer-name">Peer</div>
-        <div class="invite-status-text">Incoming group audio call</div>
+        <div id="group-invite-status-text" class="invite-status-text">Incoming group audio call</div>
         <div class="invite-actions">
           <button id="group-invite-decline-btn" class="invite-btn decline" title="Decline"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
           <button id="group-invite-accept-btn" class="invite-btn accept" title="Accept"><span class="icon" data-icon="phone" aria-hidden="true"></span></button>
@@ -231,19 +249,44 @@
       <button id="group-call-leave-btn" title="Leave call"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
     </div>
 
+    <!-- Group video call — up to 5 people, full mesh video. A responsive
+         grid replaces the single main/pip layout the 1:1 call panel below
+         uses, since there's no one obvious "main" person once more than two
+         people are on a call together. -->
+    <div id="group-video-area" class="hidden">
+      <div id="group-video-header">
+        <div class="call-header-info">
+          <span class="drag-handle">⠿⠿</span>
+          <span id="group-video-timer" class="call-timer">00:00</span>
+        </div>
+      </div>
+      <button id="group-video-bubble-close-btn" class="bubble-close" title="Leave call"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
+      <span class="bubble-hint">Tap to expand</span>
+      <div id="group-video-grid"></div>
+      <!-- Bottom-center floating control bar, like Zoom/Meet/FaceTime — a
+           small, fixed set of primary actions always in the same easy-to-
+           reach spot, with anything less common tucked into the "more"
+           menu instead of permanently taking up room here. -->
+      <div class="panel-actions call-bottom-bar">
+        <button id="group-toggle-mic-btn" title="Mute/Unmute"><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
+        <button id="group-toggle-cam-btn" title="Camera on/off"><span class="icon" data-icon="video" aria-hidden="true"></span></button>
+        <div class="call-more-wrap">
+          <button id="group-call-more-btn" type="button" class="call-more-btn" title="More options"><span class="icon" data-icon="moreVertical" aria-hidden="true"></span></button>
+          <div id="group-call-more-menu" class="call-more-menu hidden">
+            <button id="group-switch-camera-btn" class="hidden call-more-item" title="Switch between front and rear camera"><span class="icon" data-icon="refreshCw" aria-hidden="true"></span><span>Switch camera</span></button>
+            <button id="group-desktop-minimize-btn" class="desktop-only-item call-more-item" title="Minimize to a small floating window"><span class="icon" data-icon="minimize" aria-hidden="true"></span><span>Minimize</span></button>
+            <button id="group-video-fullscreen-btn" class="call-more-item" title="Fullscreen"><span class="icon" data-icon="maximize" aria-hidden="true"></span><span>Fullscreen</span></button>
+          </div>
+        </div>
+        <button id="group-video-leave-btn" class="danger" title="Leave call"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
+      </div>
+    </div>
+
     <div id="video-area" class="hidden">
       <div id="call-panel-header">
-        <span class="drag-handle">⠿⠿ Call</span>
-        <div class="panel-actions">
-          <button id="toggle-mic-btn" title="Mute/Unmute"><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
-          <button id="toggle-cam-btn" title="Camera on/off"><span class="icon" data-icon="video" aria-hidden="true"></span></button>
-          <button id="switch-camera-btn" class="hidden" title="Switch between front and rear camera"><span class="icon" data-icon="refreshCw" aria-hidden="true"></span></button>
-          <button id="panel-screen-btn" title="Share screen (includes system audio)"><span class="icon" data-icon="screenShare" aria-hidden="true"></span></button>
-          <button id="annotate-btn" class="hidden" title="Draw on the shared screen"><span class="icon" data-icon="pencil" aria-hidden="true"></span></button>
-          <button id="annotate-clear-btn" class="hidden" title="Clear all drawings"><span class="icon" data-icon="eraser" aria-hidden="true"></span></button>
-          <button id="popout-btn" title="Open in a separate window"><span class="icon" data-icon="pip" aria-hidden="true"></span></button>
-          <button id="fullscreen-btn" title="Fullscreen"><span class="icon" data-icon="maximize" aria-hidden="true"></span></button>
-          <button id="end-call-btn" class="danger" title="End call"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
+        <div class="call-header-info">
+          <span class="drag-handle">⠿⠿</span>
+          <span id="call-panel-timer" class="call-timer">00:00</span>
         </div>
       </div>
       <button id="bubble-close-btn" class="bubble-close" title="End call"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
@@ -261,6 +304,25 @@
           <span class="rec-dot"></span> Reconnecting…
         </div>
         <canvas id="annotation-canvas"></canvas>
+        <!-- Bottom-center floating control bar — see the matching comment
+             on the group call panel above. -->
+        <div class="panel-actions call-bottom-bar">
+          <button id="toggle-mic-btn" title="Mute/Unmute"><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
+          <button id="toggle-cam-btn" title="Camera on/off"><span class="icon" data-icon="video" aria-hidden="true"></span></button>
+          <button id="panel-screen-btn" title="Share screen (includes system audio)"><span class="icon" data-icon="screenShare" aria-hidden="true"></span></button>
+          <div class="call-more-wrap">
+            <button id="call-more-btn" type="button" class="call-more-btn" title="More options"><span class="icon" data-icon="moreVertical" aria-hidden="true"></span></button>
+            <div id="call-more-menu" class="call-more-menu hidden">
+              <button id="switch-camera-btn" class="hidden call-more-item" title="Switch between front and rear camera"><span class="icon" data-icon="refreshCw" aria-hidden="true"></span><span>Switch camera</span></button>
+              <button id="annotate-btn" class="hidden call-more-item" title="Draw on the shared screen"><span class="icon" data-icon="pencil" aria-hidden="true"></span><span>Draw on screen</span></button>
+              <button id="annotate-clear-btn" class="hidden call-more-item" title="Clear all drawings"><span class="icon" data-icon="eraser" aria-hidden="true"></span><span>Clear drawing</span></button>
+              <button id="popout-btn" class="call-more-item" title="Open in a separate window"><span class="icon" data-icon="pip" aria-hidden="true"></span><span>Pop out</span></button>
+              <button id="desktop-minimize-btn" class="desktop-only-item call-more-item" title="Minimize to a small floating window"><span class="icon" data-icon="minimize" aria-hidden="true"></span><span>Minimize</span></button>
+              <button id="fullscreen-btn" class="call-more-item" title="Fullscreen"><span class="icon" data-icon="maximize" aria-hidden="true"></span><span>Fullscreen</span></button>
+            </div>
+          </div>
+          <button id="end-call-btn" class="danger" title="End call"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
+        </div>
       </div>
     </div>
 
@@ -290,6 +352,11 @@
       <div id="messages"></div>
     </main>
 
+    <!-- Live presence: typing / recording a voice note / sharing their
+         screen. A small P2P control signal (see 'presence' in client.js) —
+         no server involvement, so it doesn't cost anything to have. -->
+    <div id="typing-indicator" class="hidden"></div>
+
     <div id="composer-context" class="hidden">
       <div class="context-bar">
         <div class="context-info">
@@ -300,8 +367,35 @@
       </div>
     </div>
 
+    <!-- Attachment preview: shown before a selected/dropped/pasted file
+         actually goes out, so you see what you're sending (and can back
+         out) instead of it leaving the moment you pick it. -->
+    <div id="attachment-preview-overlay" class="hidden">
+      <div id="attachment-preview-card">
+        <button id="attachment-preview-close-btn" type="button" class="attachment-preview-close" title="Cancel"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
+        <div id="attachment-preview-body"></div>
+        <div class="attachment-preview-meta">
+          <span id="attachment-preview-name"></span>
+          <span id="attachment-preview-size"></span>
+        </div>
+        <div class="attachment-preview-actions">
+          <button id="attachment-preview-cancel-btn" type="button" class="secondary-btn">Cancel</button>
+          <button id="attachment-preview-send-btn" type="button" class="primary-btn">Send</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Desktop drag-and-drop hint — shown only while dragging a file over
+         the window; see the dragenter/dragover/drop listeners in client.js. -->
+    <div id="drop-zone-overlay" class="hidden">
+      <div id="drop-zone-card">
+        <span class="icon" data-icon="upload" aria-hidden="true"></span>
+        Drop files here
+      </div>
+    </div>
+
     <footer id="composer">
-      <input id="file-input" type="file" class="hidden" />
+      <input id="file-input" type="file" class="hidden" multiple />
       <button id="attach-btn" title="Send a file" disabled><span class="icon" data-icon="paperclip" aria-hidden="true"></span></button>
       <button id="voice-btn" title="Record a voice message" disabled><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
       <input id="message-input" type="text" placeholder="Type a message…" autocomplete="off" disabled />
@@ -316,6 +410,6 @@
 
 </div>
 
-<script src="client.js?v=20260808g"></script>
+<script src="client.js?v=20260808n"></script>
 </body>
 </html>
