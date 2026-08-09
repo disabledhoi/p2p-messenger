@@ -1,4 +1,4 @@
-# P2P Messenger
+# Troxengy
 
 A self-hosted, peer-to-peer chat and calling app for small groups. One link
 gets everyone in — no accounts, no installs, and once the connection is up,
