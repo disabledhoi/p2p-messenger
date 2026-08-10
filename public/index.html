@@ -3,501 +3,272 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Troxengy</title>
+<title>Troxengy — Talk directly. Nothing in between.</title>
+<meta name="description" content="Troxengy connects you straight to the people you're talking to — encrypted, peer-to-peer, no accounts, nothing stored. Create a room and share a link." />
 <link rel="icon" type="image/png" sizes="512x512" href="logo-icon-512.png?v=20260808r" />
 <link rel="icon" type="image/x-icon" href="favicon.ico?v=20260808r" />
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=20260808r" />
-<link rel="stylesheet" href="style.css?v=20260808r" />
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="qrcode.min.js?v=20260808r"></script>
-<script src="yjs.min.js?v=20260808r"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="landing.css?v=5" />
 </head>
 <body>
 
-<div id="app">
+<div id="grain" aria-hidden="true"></div>
+<div id="cursor-dot" aria-hidden="true"></div>
+<div id="cursor-ring" aria-hidden="true"></div>
 
-  <!-- HOME SCREEN: choose to create or join -->
-  <div id="home-screen" class="screen centered-screen">
-    <div class="card">
-      <div class="brand-logo-wrap">
-        <img class="brand-logo" src="logo.png?v=20260808r" alt="Troxengy" />
+<div id="scroll-progress" aria-hidden="true"><span></span></div>
+
+<header id="site-nav">
+  <a href="/" class="nav-brand">
+    <img src="logo-icon.png?v=20260808r" alt="" class="nav-mark" />
+    <span>Troxengy</span>
+  </a>
+  <nav class="nav-links">
+    <a href="#how" data-magnetic>How it works</a>
+    <a href="#mesh" data-magnetic>The mesh</a>
+    <a href="#modes" data-magnetic>Modes</a>
+    <a href="#trust" data-magnetic>Privacy</a>
+  </nav>
+  <a href="/app.html" class="nav-cta" data-magnetic>Enter app</a>
+</header>
+
+<main>
+
+  <!-- ============================= HERO ============================= -->
+  <section id="hero">
+    <div class="hero-atmosphere" aria-hidden="true">
+      <div class="atmo-layer atmo-1" data-speed="0.06"></div>
+      <div class="atmo-layer atmo-2" data-speed="0.12"></div>
+      <div class="atmo-horizon" data-speed="0.03"></div>
+    </div>
+
+    <div class="hero-content">
+      <p class="eyebrow" data-reveal>No accounts&nbsp;&middot;&nbsp;no cloud&nbsp;&middot;&nbsp;no in&#8209;between</p>
+      <h1 class="hero-title">
+        <span class="line" data-reveal>Talk to them.</span>
+        <span class="line hero-title-accent" data-reveal>Not through them.</span>
+      </h1>
+
+      <div class="hero-link-stage" data-reveal>
+        <canvas id="link-canvas" aria-hidden="true"></canvas>
       </div>
-      <p class="subtitle">Direct, end-to-end encrypted chat &amp; calls. No server ever sees your messages.</p>
 
-      <button id="show-create-btn" class="primary-btn"><span class="icon icon-inline" data-icon="plus" aria-hidden="true"></span> Create a room</button>
-      <button id="show-join-btn" class="primary-btn secondary-variant"><span class="icon icon-inline" data-icon="key" aria-hidden="true"></span> Join a room</button>
+      <p class="hero-sub" data-reveal>
+        Troxengy opens a direct, end‑to‑end encrypted line between the people in a room —
+        chat, calls, files, a shared whiteboard — carried peer to peer. The server hands you
+        the door, then gets out of the way.
+      </p>
+      <div class="hero-actions" data-reveal>
+        <a href="/app.html?go=create" class="btn btn-primary" data-magnetic>
+          <span>Create a room</span>
+          <svg viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <a href="/app.html?go=join" class="btn btn-ghost" data-magnetic>
+          <span>Join with a code</span>
+        </a>
+      </div>
+      <div class="hero-meta" data-reveal>
+        <div class="hero-meta-item">
+          <span class="hero-meta-num">AES‑256</span>
+          <span class="hero-meta-label">end‑to‑end, on top of WebRTC</span>
+        </div>
+        <div class="hero-meta-div"></div>
+        <div class="hero-meta-item">
+          <span class="hero-meta-num">0</span>
+          <span class="hero-meta-label">messages ever touch a server</span>
+        </div>
+        <div class="hero-meta-div"></div>
+        <div class="hero-meta-item">
+          <span class="hero-meta-num">≤5</span>
+          <span class="hero-meta-label">people, full encrypted mesh</span>
+        </div>
+      </div>
+    </div>
 
-      <p class="hint">Creating a room makes you the host — you choose whether anyone with the link can join, or whether you approve each person. Joining connects you to a room someone already created; you don't need to be online at the same moment they made it.</p>
+    <div class="hero-scrollcue" aria-hidden="true">
+      <span></span>
+      <em>scroll</em>
+    </div>
+  </section>
+
+  <!-- ============================= MARQUEE ============================= -->
+  <div class="marquee-band" aria-hidden="true">
+    <div class="marquee-track">
+      <span>PEER&nbsp;TO&nbsp;PEER</span><span>·</span>
+      <span>END&#8209;TO&#8209;END&nbsp;ENCRYPTED</span><span>·</span>
+      <span>NO&nbsp;ACCOUNTS</span><span>·</span>
+      <span>SELF&#8209;HOSTABLE</span><span>·</span>
+      <span>NOTHING&nbsp;STORED</span><span>·</span>
+      <span>PEER&nbsp;TO&nbsp;PEER</span><span>·</span>
+      <span>END&#8209;TO&#8209;END&nbsp;ENCRYPTED</span><span>·</span>
+      <span>NO&nbsp;ACCOUNTS</span><span>·</span>
+      <span>SELF&#8209;HOSTABLE</span><span>·</span>
+      <span>NOTHING&nbsp;STORED</span><span>·</span>
     </div>
   </div>
 
-  <!-- CREATE ROOM SCREEN -->
-  <div id="create-screen" class="screen centered-screen hidden">
-    <div class="card">
-      <button class="back-btn" id="create-back-btn" type="button">← Back</button>
-      <h1>Create a room</h1>
-
-      <label>Your display name</label>
-      <input id="create-name-input" type="text" placeholder="Your name" autocomplete="off" maxlength="10" />
-
-      <label>Room code</label>
-      <div class="room-row">
-        <input id="create-room-input" type="text" placeholder="e.g. falcon-X9K2-M4P7" autocomplete="off" />
-        <button id="create-generate-room-btn" type="button" title="Generate a random room code"><span class="icon" data-icon="dice" aria-hidden="true"></span></button>
-      </div>
-
-      <div class="toggle-row">
-        <label class="switch">
-          <input type="checkbox" id="approval-toggle" />
-          <span class="slider"></span>
-        </label>
-        <div class="toggle-label">
-          <span>Require my approval to join</span>
-          <span class="toggle-sub">Off — anyone with the code or invite link can join instantly.</span>
-        </div>
-      </div>
-
-      <button id="create-submit-btn" class="primary-btn">Create Room</button>
-      <p id="create-status" class="status-text"></p>
-    </div>
-  </div>
-
-  <!-- JOIN ROOM SCREEN -->
-  <div id="join-screen" class="screen centered-screen hidden">
-    <div class="card">
-      <button class="back-btn" id="join-back-btn" type="button">← Back</button>
-      <h1>Join a room</h1>
-
-      <label>Your display name</label>
-      <input id="join-name-input" type="text" placeholder="Your name" autocomplete="off" maxlength="10" />
-
-      <label>Room code</label>
-      <input id="join-room-input" type="text" placeholder="e.g. falcon-X9K2-M4P7" autocomplete="off" />
-
-      <button id="join-submit-btn" class="primary-btn">Join Room</button>
-      <p id="join-status" class="status-text"></p>
-    </div>
-  </div>
-
-  <!-- LOBBY SCREEN: waiting to be joined / waiting for approval / declined / ended -->
-  <div id="lobby-screen" class="screen centered-screen hidden">
-    <div class="card">
-      <div id="lobby-icon" class="lobby-icon"><span class="icon" data-icon="clock" aria-hidden="true"></span></div>
-      <h2 id="lobby-title">Waiting…</h2>
-      <p id="lobby-message" class="subtitle"></p>
-
-      <div id="lobby-room-info" class="hidden">
-        <label>Room code</label>
-        <div class="room-row">
-          <input id="lobby-room-code" type="text" readonly />
-          <button id="lobby-copy-code-btn" type="button" title="Copy room code"><span class="icon" data-icon="copy" aria-hidden="true"></span></button>
-        </div>
-        <button id="lobby-copy-link-btn" type="button" class="secondary-btn"><span class="icon icon-inline" data-icon="link" aria-hidden="true"></span> Copy invite link</button>
-        <button id="lobby-toggle-qr-btn" type="button" class="secondary-btn"><span class="icon icon-inline" data-icon="qrCode" aria-hidden="true"></span> Show QR code</button>
-        <div id="lobby-qr-wrap" class="lobby-qr-wrap hidden">
-          <canvas id="lobby-qr-canvas"></canvas>
-          <p class="lobby-qr-hint">Scan to join instantly — no typing the code.</p>
-        </div>
-      </div>
-
-      <div id="join-requests" class="hidden"></div>
-
-      <div id="lobby-actions" class="lobby-actions"></div>
-    </div>
-  </div>
-
-  <!-- MAIN APP SCREEN -->
-  <div id="main-screen" class="screen hidden">
-
-    <header id="topbar">
-      <div class="peer-status">
-        <span id="status-dot" class="dot offline"></span>
-        <span id="status-text">Waiting for peer…</span>
-        <span id="connection-method" class="connection-method hidden" title="">
-          <span id="connection-method-icon" class="icon" data-icon="zap" aria-hidden="true"></span>
-          <span id="connection-method-label" class="btn-label"></span>
-        </span>
-        <span id="roster-toggle-btn" class="roster-toggle hidden" title="Who's in this room">
-          <span class="icon icon-inline" data-icon="users" aria-hidden="true"></span>
-          <span id="roster-count">0</span>
-        </span>
-        <div id="roster-panel" class="hidden">
-          <div class="roster-panel-title">In this room</div>
-          <div id="roster-list"></div>
-        </div>
-      </div>
-
-      <!-- Safety-number-style verification: a short code derived from both
-           sides' public keys, for comparing out-of-band to catch a
-           malicious signaling server sitting in the middle of the "E2E
-           encrypted" key exchange. Opened via the shield icon next to a
-           peer's name in the roster panel above. -->
-      <div id="safety-code-overlay" class="hidden">
-        <div class="invite-card">
-          <div class="invite-icon"><span class="icon" data-icon="shield" aria-hidden="true"></span></div>
-          <div id="safety-code-peer-name" class="invite-peer-name">Peer</div>
-          <p class="safety-code-hint">Compare this code out loud, in person, or over a different app. If it matches on both sides, your connection to them hasn't been tampered with.</p>
-          <div id="safety-code-value" class="safety-code-value">000 000</div>
-          <div class="invite-actions safety-code-actions">
-            <button id="safety-code-verify-btn" type="button" class="primary-btn">Mark as verified</button>
-            <button id="safety-code-close-btn" type="button" class="secondary-btn">Close</button>
-          </div>
-        </div>
-      </div>
-      <div class="call-controls">
-        <button id="audio-call-btn" title="Audio call"><span class="icon" data-icon="phone" aria-hidden="true"></span></button>
-        <button id="video-call-btn" title="Video call"><span class="icon" data-icon="video" aria-hidden="true"></span></button>
-        <button id="pad-btn" type="button" title="Open shared code pad"><span class="icon icon-inline" data-icon="code" aria-hidden="true"></span> <span class="btn-label">Code pad</span></button>
-        <button id="backup-btn" type="button" title="Download chat backup (.zip)"><span class="icon icon-inline" data-icon="download" aria-hidden="true"></span> <span class="btn-label">Backup</span></button>
-        <button id="leave-room-btn" type="button" title="Leave this room"><span class="icon icon-inline" data-icon="doorExit" aria-hidden="true"></span> <span class="btn-label">Leave</span></button>
-        <button id="end-room-btn" type="button" class="danger hidden" title="Permanently end this room for everyone"><span class="icon icon-inline" data-icon="power" aria-hidden="true"></span> <span class="btn-label">End room</span></button>
-      </div>
-    </header>
-
-    <div id="reconnect-banner" class="hidden">
-      <span class="rec-dot"></span>
-      <span id="reconnect-text">Reconnecting…</span>
-      <button id="reconnect-retry-btn" type="button">Retry now</button>
+  <!-- ============================= HOW IT WORKS ============================= -->
+  <section id="how" class="section">
+    <div class="section-head">
+      <span class="section-kicker" data-reveal>001 — How it works</span>
+      <h2 data-reveal>Three steps. No waiting room, no download.</h2>
     </div>
 
-    <!-- Shown when a direct P2P route can't be established — asks before
-         silently falling back to the backup relay server, instead of just
-         switching over without saying anything. -->
-    <div id="p2p-fallback-banner" class="hidden">
-      <div class="p2p-fallback-main">
-        <span class="icon" data-icon="alertTriangle" aria-hidden="true"></span>
-        <div class="p2p-fallback-text">
-          <strong>Direct connection failed</strong>
-          <span>A direct route between you two couldn't be established. You can try a different network (e.g. switch off wifi and use mobile data, or vice versa), or continue using the backup relay server instead.</span>
-        </div>
+    <div class="steps">
+      <div class="step" data-reveal>
+        <span class="step-num">01</span>
+        <h3>Open a room</h3>
+        <p>Pick a mode — Chat, Meet, Work, whatever the moment calls for — and Troxengy generates a private room, right in your browser.</p>
       </div>
-      <div class="p2p-fallback-actions">
-        <button id="p2p-fallback-why-btn" type="button" class="secondary-btn">Why did this happen? <span class="icon icon-inline" data-icon="chevronDown" aria-hidden="true"></span></button>
-        <button id="p2p-fallback-proceed-btn" type="button" class="primary-btn">Proceed with backup relay</button>
+      <div class="step" data-reveal>
+        <span class="step-num">02</span>
+        <h3>Send one link</h3>
+        <p>A link or a QR code is all it takes. No sign‑up, no app store, no waiting for someone to "accept an invite" by email.</p>
       </div>
-      <p id="p2p-fallback-peer-ready-hint" class="hidden"></p>
-      <div id="p2p-fallback-detail" class="hidden">
-        <p>A direct connection needs both of you to be reachable over the internet — most home and mobile networks handle this automatically, but it can fail when:</p>
-        <ul>
-          <li>One or both of you are behind a "symmetric" NAT — common on mobile data and some ISPs that have run out of IPv4 addresses (CGNAT).</li>
-          <li>A restrictive network (school, workplace, or public wifi) blocks the kind of connection WebRTC needs.</li>
+      <div class="step" data-reveal>
+        <span class="step-num">03</span>
+        <h3>Connect directly</h3>
+        <p>Your browsers find each other and open an encrypted line straight between you. From here, the server's job is finished.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================= MESH ============================= -->
+  <section id="mesh" class="section section-dark">
+    <div class="mesh-grid">
+      <div class="mesh-copy">
+        <span class="section-kicker" data-reveal>002 — The mesh</span>
+        <h2 data-reveal>Every person holds their own line to everyone else.</h2>
+        <p data-reveal>
+          Most calls run through a server that decrypts, mixes, and re‑sends your
+          audio and video. Troxengy doesn't. Up to five people form a full mesh —
+          every connection is direct, every connection is encrypted, and there's no
+          single machine in the middle that could see, store, or lose what you send.
+        </p>
+        <ul class="mesh-list" data-reveal>
+          <li><span>No relay‑through‑host</span> — if one person's connection struggles, it doesn't take the room down with it.</li>
+          <li><span>No single point of failure</span> — the "server" only ever introduces peers, then steps aside.</li>
+          <li><span>Verify it yourself</span> — a short safety number, derived from both sides' keys, confirms no one is listening in.</li>
         </ul>
-        <p>The backup relay server routes your traffic between you instead — everything stays fully end-to-end encrypted either way, it just adds a small amount of extra delay since traffic takes a longer path.</p>
+      </div>
+      <div class="mesh-visual" data-reveal>
+        <svg id="mesh-svg" viewBox="0 0 440 440" aria-hidden="true"></svg>
       </div>
     </div>
+  </section>
 
-    <!-- Shown once this session's images/files/voice notes add up to a lot
-         of memory — gives a clear warning and a chance to back up before
-         the oldest ones start getting removed automatically. -->
-    <div id="memory-warning-banner" class="hidden">
-      <div class="p2p-fallback-main">
-        <span class="icon" data-icon="alertTriangle" aria-hidden="true"></span>
-        <div class="p2p-fallback-text">
-          <strong>This conversation is using a lot of memory</strong>
-          <span id="memory-warning-text"></span>
-        </div>
-      </div>
-      <div class="p2p-fallback-actions">
-        <button id="memory-warning-backup-btn" type="button" class="primary-btn">Back up now</button>
-        <button id="memory-warning-dismiss-btn" type="button" class="secondary-btn">Dismiss</button>
-      </div>
+  <!-- ============================= MODES ============================= -->
+  <section id="modes" class="section">
+    <div class="section-head">
+      <span class="section-kicker" data-reveal>003 — One room, any shape</span>
+      <h2 data-reveal>Switch the room's mode mid‑conversation — nothing resets.</h2>
+      <p class="section-lede" data-reveal>The same encrypted room can look like a call, a whiteboard, a game night, or a movie screen. Everyone stays connected while it changes underneath them.</p>
     </div>
 
-    <!-- Requests to join, shown here too (not just the lobby) since the
-         host may already be mid-chat with someone else who left. -->
-    <div id="main-join-requests" class="hidden"></div>
+    <div class="modes-rail" id="modes-rail">
+      <article class="mode-panel" data-reveal>
+        <span class="mode-index">01</span>
+        <h3>Chat</h3>
+        <p>Reply, edit, react — a fast, private thread with reliable file transfer built in.</p>
+      </article>
+      <article class="mode-panel" data-reveal>
+        <span class="mode-index">02</span>
+        <h3>Meet</h3>
+        <p>Face‑to‑face group video with active‑speaker focus, hand‑raise, and reactions.</p>
+      </article>
+      <article class="mode-panel" data-reveal>
+        <span class="mode-index">03</span>
+        <h3>Work</h3>
+        <p>A shared whiteboard and live code pad that sync instantly, alongside a voice huddle.</p>
+      </article>
+      <article class="mode-panel" data-reveal>
+        <span class="mode-index">04</span>
+        <h3>Gaming</h3>
+        <p>Low‑friction voice with quick controls, built for a group that just wants to play.</p>
+      </article>
+      <article class="mode-panel" data-reveal>
+        <span class="mode-index">05</span>
+        <h3>Study</h3>
+        <p>Quizzes, a timer, and raised hands — a quiet room built for focus, together.</p>
+      </article>
+      <article class="mode-panel" data-reveal>
+        <span class="mode-index">06</span>
+        <h3>Watch</h3>
+        <p>Load a video and stay in sync — play, pause, and seek move together, in real time.</p>
+      </article>
+      <article class="mode-panel" data-reveal>
+        <span class="mode-index">07</span>
+        <h3>Custom</h3>
+        <p>Start plain and add exactly what the moment needs, nothing you don't.</p>
+      </article>
+    </div>
+    <div class="modes-rail-controls">
+      <button type="button" id="rail-prev" aria-label="Previous mode" data-magnetic><svg viewBox="0 0 24 24" fill="none"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="modes-rail-track" aria-hidden="true"><span id="rail-fill"></span></div>
+      <button type="button" id="rail-next" aria-label="Next mode" data-magnetic><svg viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+  </section>
 
-    <!-- Incoming/outgoing call screen — like WhatsApp/Signal, nothing about
-         your mic or camera turns on until the call is actually accepted. -->
-    <div id="call-invite-overlay" class="hidden">
-      <div class="invite-card">
-        <div id="invite-icon" class="invite-icon"><span class="icon" data-icon="phone" aria-hidden="true"></span></div>
-        <div id="invite-peer-name" class="invite-peer-name">Peer</div>
-        <div id="invite-status-text" class="invite-status-text">Calling…</div>
-        <div class="invite-actions">
-          <button id="invite-cancel-btn" class="invite-btn decline hidden" title="Cancel"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
-          <button id="invite-decline-btn" class="invite-btn decline hidden" title="Decline"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
-          <button id="invite-accept-btn" class="invite-btn accept hidden" title="Accept"><span class="icon" data-icon="phone" aria-hidden="true"></span></button>
-        </div>
+  <!-- ============================= TRUST ============================= -->
+  <section id="trust" class="section section-dark">
+    <div class="section-head">
+      <span class="section-kicker" data-reveal>004 — Nothing to hand over</span>
+      <h2 data-reveal>You can't leak what you never stored.</h2>
+    </div>
+
+    <div class="trust-grid">
+      <div class="trust-item" data-reveal>
+        <span class="trust-num" data-count="0">0</span>
+        <p>chat logs, files, or call recordings kept on our server — there's nowhere for them to sit</p>
+      </div>
+      <div class="trust-item" data-reveal>
+        <span class="trust-num" data-count="256">0</span>
+        <p>‑bit AES‑GCM encryption, keyed by an ECDH exchange only your browsers ever see</p>
+      </div>
+      <div class="trust-item" data-reveal>
+        <span class="trust-num" data-count="5">0</span>
+        <p>people max per room — small enough that a true mesh stays fast and direct</p>
+      </div>
+      <div class="trust-item" data-reveal>
+        <span class="trust-num" data-count="1">0</span>
+        <p>link is all it takes to join — no account, no install, no waiting</p>
       </div>
     </div>
+  </section>
 
-    <div id="audio-call-bar" class="hidden">
-      <span class="acb-icon icon" data-icon="phone" aria-hidden="true"></span>
-      <span class="acb-label">Audio call</span>
-      <span id="audio-call-timer" class="call-timer">00:00</span>
-      <button id="audio-toggle-mic-btn" title="Mute/Unmute"><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
-      <button id="audio-call-end-btn" title="End call"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
+  <!-- ============================= FINAL CTA ============================= -->
+  <section id="final-cta" class="section">
+    <div class="cta-atmosphere" aria-hidden="true"></div>
+    <span class="section-kicker" data-reveal>Ready when you are</span>
+    <h2 data-reveal>Open the door. Then get out of the way.</h2>
+    <p data-reveal>Creating a room takes a few seconds. Nobody needs to install anything to join you.</p>
+    <div class="hero-actions cta-actions" data-reveal>
+      <a href="/app.html?go=create" class="btn btn-primary btn-lg" data-magnetic>
+        <span>Create your first room</span>
+        <svg viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
     </div>
+  </section>
 
-    <!-- Group audio call — a room of 3+ people ringing everyone at once
-         isn't really "one peer calling you" anymore, so this is a separate,
-         simpler UI rather than reusing the 1:1 invite/call bar above. -->
-    <div id="group-call-invite-overlay" class="hidden">
-      <div class="invite-card">
-        <div class="invite-icon"><span id="group-invite-icon" class="icon" data-icon="phone" aria-hidden="true"></span></div>
-        <div id="group-invite-peer-name" class="invite-peer-name">Peer</div>
-        <div id="group-invite-status-text" class="invite-status-text">Incoming group audio call</div>
-        <div class="invite-actions">
-          <button id="group-invite-decline-btn" class="invite-btn decline" title="Decline"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
-          <button id="group-invite-accept-btn" class="invite-btn accept" title="Accept"><span class="icon" data-icon="phone" aria-hidden="true"></span></button>
-        </div>
-      </div>
-    </div>
+</main>
 
-    <div id="group-call-bar" class="hidden">
-      <span class="acb-icon icon" data-icon="phone" aria-hidden="true"></span>
-      <span class="acb-label">Audio call</span>
-      <span id="group-call-timer" class="call-timer">00:00</span>
-      <span id="group-call-roster" class="group-call-roster"></span>
-      <button id="group-call-mute-btn" title="Mute/Unmute"><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
-      <button id="group-call-leave-btn" title="Leave call"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
-    </div>
-
-    <!-- Shown to anyone who declined, left early, or joined the room after
-         a group call already started — the call keeps going without them,
-         but this stays put the whole time so they can hop in whenever they
-         want instead of only getting one shot at the initial ring. -->
-    <div id="group-call-joinable-bar" class="hidden">
-      <span class="acb-icon icon" data-icon="phone" aria-hidden="true"></span>
-      <span id="group-joinable-label" class="acb-label">Audio call in progress</span>
-      <button id="group-call-join-btn" type="button" class="primary-btn secondary-variant">Join call</button>
-    </div>
-
-    <!-- Group video call — up to 5 people, full mesh video. A responsive
-         grid replaces the single main/pip layout the 1:1 call panel below
-         uses, since there's no one obvious "main" person once more than two
-         people are on a call together. -->
-    <div id="group-video-area" class="hidden">
-      <div id="group-video-header">
-        <div class="call-header-info">
-          <span class="drag-handle">⠿⠿</span>
-          <span id="group-video-timer" class="call-timer">00:00</span>
-        </div>
-      </div>
-      <button id="group-video-bubble-close-btn" class="bubble-close" title="Leave call"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
-      <span class="bubble-hint">Tap to expand</span>
-      <div id="group-video-grid"></div>
-      <!-- Bottom-center floating control bar, like Zoom/Meet/FaceTime — a
-           small, fixed set of primary actions always in the same easy-to-
-           reach spot, with anything less common tucked into the "more"
-           menu instead of permanently taking up room here. -->
-      <div class="panel-actions call-bottom-bar">
-        <button id="group-toggle-mic-btn" title="Mute/Unmute"><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
-        <button id="group-toggle-cam-btn" title="Camera on/off"><span class="icon" data-icon="video" aria-hidden="true"></span></button>
-        <div class="call-more-wrap">
-          <button id="group-call-more-btn" type="button" class="call-more-btn" title="More options"><span class="icon" data-icon="moreVertical" aria-hidden="true"></span></button>
-          <div id="group-call-more-menu" class="call-more-menu hidden">
-            <button id="group-switch-camera-btn" class="hidden call-more-item" title="Switch between front and rear camera"><span class="icon" data-icon="refreshCw" aria-hidden="true"></span><span>Switch camera</span></button>
-            <button id="group-desktop-minimize-btn" class="desktop-only-item call-more-item" title="Minimize to a small floating window"><span class="icon" data-icon="minimize" aria-hidden="true"></span><span>Minimize</span></button>
-            <button id="group-video-fullscreen-btn" class="call-more-item" title="Fullscreen"><span class="icon" data-icon="maximize" aria-hidden="true"></span><span>Fullscreen</span></button>
-          </div>
-        </div>
-        <button id="group-video-leave-btn" class="danger" title="Leave call"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
-      </div>
-    </div>
-
-    <div id="video-area" class="hidden">
-      <div id="call-panel-header">
-        <div class="call-header-info">
-          <span class="drag-handle">⠿⠿</span>
-          <span id="call-panel-timer" class="call-timer">00:00</span>
-        </div>
-      </div>
-      <button id="bubble-close-btn" class="bubble-close" title="End call"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
-      <span class="bubble-hint">Tap to expand</span>
-      <div id="video-stage">
-        <div class="video-tile remote is-main">
-          <video id="remote-video" autoplay playsinline></video>
-          <span class="video-label">Peer</span>
-        </div>
-        <div class="video-tile local is-pip" title="Tap to swap views">
-          <video id="local-video" autoplay playsinline muted></video>
-          <span class="video-label">You</span>
-        </div>
-        <div id="call-reconnecting-overlay">
-          <span class="rec-dot"></span> Reconnecting…
-        </div>
-        <canvas id="annotation-canvas"></canvas>
-        <!-- Bottom-center floating control bar — see the matching comment
-             on the group call panel above. -->
-        <div class="panel-actions call-bottom-bar">
-          <button id="toggle-mic-btn" title="Mute/Unmute"><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
-          <button id="toggle-cam-btn" title="Camera on/off"><span class="icon" data-icon="video" aria-hidden="true"></span></button>
-          <button id="panel-screen-btn" title="Share screen (includes system audio)"><span class="icon" data-icon="screenShare" aria-hidden="true"></span></button>
-          <div class="call-more-wrap">
-            <button id="call-more-btn" type="button" class="call-more-btn" title="More options"><span class="icon" data-icon="moreVertical" aria-hidden="true"></span></button>
-            <div id="call-more-menu" class="call-more-menu hidden">
-              <button id="switch-camera-btn" class="hidden call-more-item" title="Switch between front and rear camera"><span class="icon" data-icon="refreshCw" aria-hidden="true"></span><span>Switch camera</span></button>
-              <button id="annotate-btn" class="hidden call-more-item" title="Draw on the shared screen"><span class="icon" data-icon="pencil" aria-hidden="true"></span><span>Draw on screen</span></button>
-              <button id="annotate-clear-btn" class="hidden call-more-item" title="Clear all drawings"><span class="icon" data-icon="eraser" aria-hidden="true"></span><span>Clear drawing</span></button>
-              <button id="popout-btn" class="call-more-item" title="Open in a separate window"><span class="icon" data-icon="pip" aria-hidden="true"></span><span>Pop out</span></button>
-              <button id="desktop-minimize-btn" class="desktop-only-item call-more-item" title="Minimize to a small floating window"><span class="icon" data-icon="minimize" aria-hidden="true"></span><span>Minimize</span></button>
-              <button id="fullscreen-btn" class="call-more-item" title="Fullscreen"><span class="icon" data-icon="maximize" aria-hidden="true"></span><span>Fullscreen</span></button>
-            </div>
-          </div>
-          <button id="end-call-btn" class="danger" title="End call"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Shared code/text pad + whiteboard — live co-editing with everyone
-         in the room, synced peer-to-peer over the same data channels as
-         everything else (no external signaling, no server ever sees the
-         content). Both tabs ride the same Yjs doc, so both CRDT-sync and
-         both fully catch up a late joiner or a reconnecting peer. -->
-    <div id="code-pad-panel" class="hidden">
-      <div id="code-pad-header">
-        <span class="drag-handle">Pad</span>
-        <div class="pad-tabs">
-          <button id="pad-tab-code" type="button" class="pad-tab active">Code</button>
-          <button id="pad-tab-board" type="button" class="pad-tab">Board</button>
-        </div>
-        <div class="panel-actions">
-          <button id="board-maximize-btn" type="button" class="hidden" title="Maximize board"><span class="icon" data-icon="maximize" aria-hidden="true"></span></button>
-          <button id="pad-copy-btn" type="button" title="Copy all"><span class="icon" data-icon="copy" aria-hidden="true"></span></button>
-          <button id="pad-clear-btn" type="button" title="Clear (for everyone)"><span class="icon" data-icon="eraser" aria-hidden="true"></span></button>
-          <button id="pad-close-btn" type="button" title="Close"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
-        </div>
-      </div>
-      <textarea id="code-pad-textarea" spellcheck="false" placeholder="Start typing — this pad is shared live with everyone in the room…"></textarea>
-
-      <!-- Collaborative whiteboard ("Board" tab) — Miro/FigJam-inspired but
-           lightweight, built to sit alongside a call rather than replace the
-           screen. See the "Collaborative Whiteboard" section of client.js
-           for the persistent (Yjs) vs ephemeral (plain broadcast) sync
-           architecture. -->
-      <div id="board-panel" class="hidden">
-        <div id="board-toolbar">
-          <button type="button" class="board-tool-btn active" data-tool="select" title="Select (V)"><span class="icon" data-icon="cursorPointer" aria-hidden="true"></span></button>
-          <button type="button" class="board-tool-btn" data-tool="pen" title="Pen (P)"><span class="icon" data-icon="pencil" aria-hidden="true"></span></button>
-          <button type="button" class="board-tool-btn" data-tool="highlighter" title="Highlighter (H)"><span class="icon" data-icon="highlighter" aria-hidden="true"></span></button>
-          <button type="button" class="board-tool-btn" data-tool="eraser" title="Eraser (E)"><span class="icon" data-icon="eraser" aria-hidden="true"></span></button>
-          <div class="board-toolbar-sep"></div>
-          <button type="button" class="board-tool-btn" data-tool="text" title="Text (T)"><span class="icon" data-icon="typeTool" aria-hidden="true"></span></button>
-          <button type="button" class="board-tool-btn" data-tool="sticky" title="Sticky note (S)"><span class="icon" data-icon="stickyNote" aria-hidden="true"></span></button>
-          <button type="button" class="board-tool-btn" data-tool="rect" title="Rectangle (R)"><span class="icon" data-icon="square" aria-hidden="true"></span></button>
-          <button type="button" class="board-tool-btn" data-tool="ellipse" title="Ellipse (O)"><span class="icon" data-icon="circle" aria-hidden="true"></span></button>
-          <button type="button" class="board-tool-btn" data-tool="line" title="Line (L)"><span class="icon" data-icon="minus" aria-hidden="true"></span></button>
-          <button type="button" class="board-tool-btn" data-tool="arrow" title="Arrow (A)"><span class="icon" data-icon="arrowRight" aria-hidden="true"></span></button>
-          <button type="button" class="board-tool-btn" data-tool="connector" title="Connector (C)"><span class="icon" data-icon="link" aria-hidden="true"></span></button>
-          <button type="button" id="board-image-btn" class="board-tool-btn" title="Insert image"><span class="icon" data-icon="image" aria-hidden="true"></span></button>
-          <input type="file" id="board-image-input" accept="image/*" class="hidden">
-          <div class="board-toolbar-sep"></div>
-          <input type="color" id="board-color-input" value="#ff3b30" title="Color">
-          <input type="range" id="board-width-input" min="1" max="16" value="3" title="Stroke width">
-          <div class="board-toolbar-sep"></div>
-          <button type="button" id="board-undo-btn" class="board-tool-btn" title="Undo (Ctrl+Z)"><span class="icon" data-icon="undo" aria-hidden="true"></span></button>
-          <button type="button" id="board-redo-btn" class="board-tool-btn" title="Redo (Ctrl+Shift+Z)"><span class="icon" data-icon="redo" aria-hidden="true"></span></button>
-          <button type="button" id="board-delete-btn" class="board-tool-btn" title="Delete selection (Del)"><span class="icon" data-icon="trash" aria-hidden="true"></span></button>
-          <div class="board-toolbar-sep"></div>
-          <button type="button" id="board-more-btn" class="board-tool-btn" title="More"><span class="icon" data-icon="moreVertical" aria-hidden="true"></span></button>
-        </div>
-
-        <div id="board-more-menu" class="hidden board-popover">
-          <button type="button" id="board-grid-toggle" class="board-menu-item"><span class="icon icon-inline" data-icon="grid" aria-hidden="true"></span> Grid <span id="board-grid-check" class="board-check"></span></button>
-          <div class="board-menu-label">Background</div>
-          <div id="board-bg-swatches">
-            <button type="button" class="board-bg-swatch" data-bg="dark" title="Dark"></button>
-            <button type="button" class="board-bg-swatch" data-bg="light" title="Light"></button>
-            <button type="button" class="board-bg-swatch" data-bg="sand" title="Sand"></button>
-            <button type="button" class="board-bg-swatch" data-bg="slate" title="Slate"></button>
-          </div>
-          <div class="board-menu-sep"></div>
-          <button type="button" id="board-present-btn" class="board-menu-item"><span class="icon icon-inline" data-icon="screenShare" aria-hidden="true"></span> Present board</button>
-          <div class="board-menu-sep"></div>
-          <button type="button" id="board-ai-btn" class="board-menu-item"><span class="icon icon-inline" data-icon="sparkles" aria-hidden="true"></span> AI tools</button>
-        </div>
-
-        <div id="board-ai-menu" class="hidden board-popover">
-          <div class="board-menu-label">AI tools (coming soon)</div>
-          <button type="button" class="board-menu-item" data-ai="diagram">Generate diagram</button>
-          <button type="button" class="board-menu-item" data-ai="summarize">Summarize board</button>
-          <button type="button" class="board-menu-item" data-ai="group">Group sticky notes</button>
-          <button type="button" class="board-menu-item" data-ai="tasks">Convert to tasks</button>
-        </div>
-
-        <div id="board-canvas-wrap">
-          <canvas id="board-canvas"></canvas>
-          <div id="board-cursors-layer"></div>
-          <textarea id="board-text-editor" class="hidden" spellcheck="false"></textarea>
-          <div id="board-present-banner" class="hidden">
-            <span class="icon icon-inline" data-icon="screenShare" aria-hidden="true"></span>
-            <span id="board-present-text">Following</span>
-            <button type="button" id="board-stop-follow-btn">Stop following</button>
-          </div>
-          <div id="board-zoom-controls">
-            <button type="button" id="board-zoom-out-btn" title="Zoom out">−</button>
-            <span id="board-zoom-level">100%</span>
-            <button type="button" id="board-zoom-in-btn" title="Zoom in">+</button>
-            <button type="button" id="board-fit-btn" title="Fit to content"><span class="icon" data-icon="maximize" aria-hidden="true"></span></button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <main id="chat-area">
-      <div id="messages"></div>
-    </main>
-
-    <!-- Live presence: typing / recording a voice note / sharing their
-         screen. A small P2P control signal (see 'presence' in client.js) —
-         no server involvement, so it doesn't cost anything to have. -->
-    <div id="typing-indicator" class="hidden"></div>
-
-    <div id="composer-context" class="hidden">
-      <div class="context-bar">
-        <div class="context-info">
-          <span id="context-label"></span>
-          <span id="context-snippet"></span>
-        </div>
-        <button id="context-cancel-btn" type="button" title="Cancel"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
-      </div>
-    </div>
-
-    <!-- Attachment preview: shown before a selected/dropped/pasted file
-         actually goes out, so you see what you're sending (and can back
-         out) instead of it leaving the moment you pick it. -->
-    <div id="attachment-preview-overlay" class="hidden">
-      <div id="attachment-preview-card">
-        <button id="attachment-preview-close-btn" type="button" class="attachment-preview-close" title="Cancel"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
-        <div id="attachment-preview-body"></div>
-        <div class="attachment-preview-meta">
-          <span id="attachment-preview-name"></span>
-          <span id="attachment-preview-size"></span>
-        </div>
-        <div class="attachment-preview-actions">
-          <button id="attachment-preview-cancel-btn" type="button" class="secondary-btn">Cancel</button>
-          <button id="attachment-preview-send-btn" type="button" class="primary-btn">Send</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Desktop drag-and-drop hint — shown only while dragging a file over
-         the window; see the dragenter/dragover/drop listeners in client.js. -->
-    <div id="drop-zone-overlay" class="hidden">
-      <div id="drop-zone-card">
-        <span class="icon" data-icon="upload" aria-hidden="true"></span>
-        Drop files here
-      </div>
-    </div>
-
-    <footer id="composer">
-      <input id="file-input" type="file" class="hidden" multiple />
-      <button id="attach-btn" title="Send a file" disabled><span class="icon" data-icon="paperclip" aria-hidden="true"></span></button>
-      <button id="voice-btn" title="Record a voice message" disabled><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
-      <input id="message-input" type="text" placeholder="Type a message…" autocomplete="off" disabled />
-      <button id="send-btn" class="primary-btn" disabled title="Send"><span class="icon" data-icon="send" aria-hidden="true"></span></button>
-    </footer>
-    <div id="recording-banner" class="hidden">
-      <span class="rec-dot"></span> Recording voice message… <button id="stop-recording-btn">Stop &amp; send</button>
-      <button id="cancel-recording-btn">Cancel</button>
-    </div>
-
+<footer id="site-footer">
+  <div class="footer-top">
+    <a href="/" class="nav-brand">
+      <img src="logo-icon.png?v=20260808r" alt="" class="nav-mark" />
+      <span>Troxengy</span>
+    </a>
+    <p>Self‑hosted, peer‑to‑peer chat and calling. Built to be run on your own server, by you.</p>
   </div>
+  <div class="footer-bottom">
+    <span>© <span id="footer-year"></span> Troxengy</span>
+    <a href="/app.html">Enter app</a>
+  </div>
+</footer>
 
-</div>
-
-<script src="client.js?v=20260808r"></script>
+<script src="landing.js?v=4"></script>
 </body>
 </html>

@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Troxengy</title>
+<link rel="icon" type="image/png" sizes="512x512" href="logo-icon-512.png?v=20260808r" />
+<link rel="icon" type="image/x-icon" href="favicon.ico?v=20260808r" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=20260808r" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css?v=20260810d" />
+<link rel="stylesheet" href="entry.css?v=20260810b" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="qrcode.min.js?v=20260808r"></script>
+<script src="yjs.min.js?v=20260808r"></script>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- HOME SCREEN: choose to create or join -->
+  <div id="home-screen" class="screen centered-screen">
+    <!-- Decorative only, below. Nothing here is read by client.js. -->
+    <div class="entry-atmosphere" aria-hidden="true">
+      <div class="entry-glow entry-glow-cyan"></div>
+      <div class="entry-glow entry-glow-violet"></div>
+      <div class="entry-glow entry-glow-pink"></div>
+      <canvas id="entry-particles" aria-hidden="true"></canvas>
+    </div>
+
+    <div class="entry-card-wrap">
+      <div class="card entry-card">
+        <div class="brand-logo-wrap">
+          <img class="brand-logo" src="logo.png?v=20260808r" alt="Troxengy" />
+        </div>
+        <p class="subtitle">Direct, end-to-end encrypted chat &amp; calls. No server ever sees your messages.</p>
+
+        <button id="show-create-btn" class="primary-btn"><span class="icon icon-inline" data-icon="plus" aria-hidden="true"></span> Create a room</button>
+        <button id="show-join-btn" class="primary-btn secondary-variant"><span class="icon icon-inline" data-icon="key" aria-hidden="true"></span> Join a room</button>
+
+        <p class="hint">Creating a room makes you the host — you choose whether anyone with the link can join, or whether you approve each person. Joining connects you to a room someone already created; you don't need to be online at the same moment they made it.</p>
+      </div>
+
+      <!-- Brand mascots — decorative SVG bots, purely cosmetic. -->
+      <div class="entry-buddy buddy-tl" aria-hidden="true">
+        <svg class="buddy-avatar" viewBox="0 0 80 84" focusable="false">
+          <defs><linearGradient id="eg-tl" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#34e0ff"/><stop offset="55%" stop-color="#7c6bff"/><stop offset="100%" stop-color="#e94ecb"/>
+          </linearGradient></defs>
+          <line x1="40" y1="10" x2="40" y2="2" stroke="url(#eg-tl)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle class="buddy-antenna-tip" cx="40" cy="2" r="3" fill="#34e0ff"/>
+          <circle cx="40" cy="47" r="28" fill="url(#eg-tl)" opacity="0.14"/>
+          <circle cx="40" cy="47" r="28" fill="none" stroke="url(#eg-tl)" stroke-width="2"/>
+          <ellipse class="buddy-hand" cx="64" cy="60" rx="7" ry="9" fill="url(#eg-tl)"/>
+          <g class="buddy-eyes">
+            <circle cx="31" cy="45" r="4.2" fill="#f5f8ff"/><circle cx="49" cy="45" r="4.2" fill="#f5f8ff"/>
+            <circle cx="32" cy="46" r="2" fill="#0b0d12"/><circle cx="50" cy="46" r="2" fill="#0b0d12"/>
+          </g>
+          <path d="M31 57 Q40 63 49 57" stroke="#f5f8ff" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+        </svg>
+        <div class="buddy-bubble">Hey there! 👋<small>Ready to connect?</small></div>
+      </div>
+
+      <div class="entry-buddy buddy-r" aria-hidden="true">
+        <svg class="buddy-avatar" viewBox="0 0 80 84" focusable="false">
+          <defs><linearGradient id="eg-r" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#34e0ff"/><stop offset="55%" stop-color="#7c6bff"/><stop offset="100%" stop-color="#e94ecb"/>
+          </linearGradient></defs>
+          <line x1="40" y1="10" x2="40" y2="2" stroke="url(#eg-r)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle class="buddy-antenna-tip" cx="40" cy="2" r="3" fill="#34e0ff"/>
+          <circle cx="40" cy="47" r="28" fill="url(#eg-r)" opacity="0.14"/>
+          <circle cx="40" cy="47" r="28" fill="none" stroke="url(#eg-r)" stroke-width="2"/>
+          <ellipse class="buddy-hand" cx="16" cy="60" rx="7" ry="9" fill="url(#eg-r)"/>
+          <g class="buddy-eyes">
+            <circle cx="31" cy="45" r="4.2" fill="#f5f8ff"/><circle cx="49" cy="45" r="4.2" fill="#f5f8ff"/>
+            <circle cx="32" cy="46" r="2" fill="#0b0d12"/><circle cx="50" cy="46" r="2" fill="#0b0d12"/>
+          </g>
+          <path d="M31 57 Q40 63 49 57" stroke="#f5f8ff" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+        </svg>
+        <div class="buddy-bubble">No servers in between.<small>Just you two. 🔒</small></div>
+      </div>
+
+      <div class="entry-buddy buddy-bl" aria-hidden="true">
+        <svg class="buddy-avatar" viewBox="0 0 80 84" focusable="false">
+          <defs><linearGradient id="eg-bl" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#34e0ff"/><stop offset="55%" stop-color="#7c6bff"/><stop offset="100%" stop-color="#e94ecb"/>
+          </linearGradient></defs>
+          <line x1="40" y1="14" x2="40" y2="4" stroke="url(#eg-bl)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle class="buddy-antenna-tip" cx="40" cy="4" r="3" fill="#34e0ff"/>
+          <rect x="14" y="16" width="52" height="52" rx="16" fill="url(#eg-bl)" opacity="0.14"/>
+          <rect x="14" y="16" width="52" height="52" rx="16" fill="none" stroke="url(#eg-bl)" stroke-width="2"/>
+          <ellipse class="buddy-hand" cx="64" cy="30" rx="7" ry="9" fill="url(#eg-bl)"/>
+          <g class="buddy-eyes">
+            <rect x="26" y="36" width="9" height="9" rx="2.5" fill="#f5f8ff"/><rect x="45" y="36" width="9" height="9" rx="2.5" fill="#f5f8ff"/>
+          </g>
+          <path d="M29 54 H51" stroke="#f5f8ff" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+        <div class="buddy-bubble">Private by design.<small>Always peer-to-peer.</small></div>
+      </div>
+
+      <div class="entry-buddy buddy-br" aria-hidden="true">
+        <svg class="buddy-avatar" viewBox="0 0 80 84" focusable="false">
+          <defs><linearGradient id="eg-br" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#34e0ff"/><stop offset="55%" stop-color="#7c6bff"/><stop offset="100%" stop-color="#e94ecb"/>
+          </linearGradient></defs>
+          <line x1="40" y1="10" x2="40" y2="2" stroke="url(#eg-br)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle class="buddy-antenna-tip" cx="40" cy="2" r="3" fill="#34e0ff"/>
+          <circle cx="40" cy="47" r="28" fill="url(#eg-br)" opacity="0.14"/>
+          <circle cx="40" cy="47" r="28" fill="none" stroke="url(#eg-br)" stroke-width="2"/>
+          <ellipse class="buddy-hand" cx="16" cy="32" rx="7" ry="9" fill="url(#eg-br)"/>
+          <g class="buddy-eyes">
+            <circle cx="31" cy="45" r="4.2" fill="#f5f8ff"/><circle cx="49" cy="45" r="4.2" fill="#f5f8ff"/>
+            <circle cx="32" cy="46" r="2" fill="#0b0d12"/><circle cx="50" cy="46" r="2" fill="#0b0d12"/>
+          </g>
+          <path d="M31 57 Q40 63 49 57" stroke="#f5f8ff" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+        </svg>
+        <div class="buddy-bubble">Let's build something.<small>Together. ⚡</small></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CREATE ROOM SCREEN -->
+  <div id="create-screen" class="screen centered-screen hidden">
+    <!-- Decorative only, below. Nothing here is read by client.js. -->
+    <div class="entry-atmosphere" aria-hidden="true">
+      <div class="entry-glow entry-glow-cyan"></div>
+      <div class="entry-glow entry-glow-violet"></div>
+      <div class="entry-glow entry-glow-pink"></div>
+      <canvas class="entry-particles-canvas" aria-hidden="true"></canvas>
+    </div>
+
+    <div class="entry-card-wrap">
+      <div class="card entry-card">
+        <button class="back-btn" id="create-back-btn" type="button">← Back</button>
+        <h1>Create a room</h1>
+
+        <label>Your display name</label>
+        <input id="create-name-input" type="text" placeholder="Your name" autocomplete="off" maxlength="10" />
+
+        <label>Room code</label>
+        <div class="room-row">
+          <input id="create-room-input" type="text" placeholder="e.g. falcon-X9K2-M4P7" autocomplete="off" />
+          <button id="create-generate-room-btn" type="button" title="Generate a random room code"><span class="icon" data-icon="dice" aria-hidden="true"></span></button>
+        </div>
+
+        <label>Choose a starting setup</label>
+        <p class="mode-picker-hint">Just a starting point — anyone can switch the room's mode later without losing anything.</p>
+        <div id="mode-picker" class="mode-picker">
+          <button type="button" class="mode-card active" data-mode="chat"><span class="mode-card-icon">💬</span><span class="mode-card-label">Chat</span></button>
+          <button type="button" class="mode-card" data-mode="meet"><span class="mode-card-icon">🎥</span><span class="mode-card-label">Meet</span></button>
+          <button type="button" class="mode-card" data-mode="work"><span class="mode-card-icon">💼</span><span class="mode-card-label">Work</span></button>
+          <button type="button" class="mode-card" data-mode="gaming"><span class="mode-card-icon">🎮</span><span class="mode-card-label">Gaming</span></button>
+          <button type="button" class="mode-card" data-mode="study"><span class="mode-card-icon">📚</span><span class="mode-card-label">Study</span></button>
+          <button type="button" class="mode-card" data-mode="watch"><span class="mode-card-icon">🍿</span><span class="mode-card-label">Watch</span></button>
+          <button type="button" class="mode-card" data-mode="custom"><span class="mode-card-icon">✨</span><span class="mode-card-label">Custom</span></button>
+        </div>
+
+        <div class="toggle-row">
+          <label class="switch">
+            <input type="checkbox" id="approval-toggle" />
+            <span class="slider"></span>
+          </label>
+          <div class="toggle-label">
+            <span>Require my approval to join</span>
+            <span class="toggle-sub">Off — anyone with the code or invite link can join instantly.</span>
+          </div>
+        </div>
+
+        <button id="create-submit-btn" class="primary-btn">Create Room</button>
+        <p id="create-status" class="status-text"></p>
+      </div>
+
+      <!-- Brand mascots — decorative SVG bots, purely cosmetic. -->
+      <div class="entry-buddy buddy-tl" aria-hidden="true">
+        <svg class="buddy-avatar" viewBox="0 0 80 84" focusable="false">
+          <defs><linearGradient id="eg-c-tl" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#34e0ff"/><stop offset="55%" stop-color="#7c6bff"/><stop offset="100%" stop-color="#e94ecb"/>
+          </linearGradient></defs>
+          <line x1="40" y1="10" x2="40" y2="2" stroke="url(#eg-c-tl)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle class="buddy-antenna-tip" cx="40" cy="2" r="3" fill="#34e0ff"/>
+          <circle cx="40" cy="47" r="28" fill="url(#eg-c-tl)" opacity="0.14"/>
+          <circle cx="40" cy="47" r="28" fill="none" stroke="url(#eg-c-tl)" stroke-width="2"/>
+          <ellipse class="buddy-hand" cx="64" cy="60" rx="7" ry="9" fill="url(#eg-c-tl)"/>
+          <g class="buddy-eyes">
+            <circle cx="31" cy="45" r="4.2" fill="#f5f8ff"/><circle cx="49" cy="45" r="4.2" fill="#f5f8ff"/>
+            <circle cx="32" cy="46" r="2" fill="#0b0d12"/><circle cx="50" cy="46" r="2" fill="#0b0d12"/>
+          </g>
+          <path d="M31 57 Q40 63 49 57" stroke="#f5f8ff" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+        </svg>
+        <div class="buddy-bubble">Let's set things up.<small>Pick a vibe below 🎛️</small></div>
+      </div>
+
+      <div class="entry-buddy buddy-r" aria-hidden="true">
+        <svg class="buddy-avatar" viewBox="0 0 80 84" focusable="false">
+          <defs><linearGradient id="eg-c-r" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#34e0ff"/><stop offset="55%" stop-color="#7c6bff"/><stop offset="100%" stop-color="#e94ecb"/>
+          </linearGradient></defs>
+          <line x1="40" y1="10" x2="40" y2="2" stroke="url(#eg-c-r)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle class="buddy-antenna-tip" cx="40" cy="2" r="3" fill="#34e0ff"/>
+          <circle cx="40" cy="47" r="28" fill="url(#eg-c-r)" opacity="0.14"/>
+          <circle cx="40" cy="47" r="28" fill="none" stroke="url(#eg-c-r)" stroke-width="2"/>
+          <ellipse class="buddy-hand" cx="16" cy="60" rx="7" ry="9" fill="url(#eg-c-r)"/>
+          <g class="buddy-eyes">
+            <circle cx="31" cy="45" r="4.2" fill="#f5f8ff"/><circle cx="49" cy="45" r="4.2" fill="#f5f8ff"/>
+            <circle cx="32" cy="46" r="2" fill="#0b0d12"/><circle cx="50" cy="46" r="2" fill="#0b0d12"/>
+          </g>
+          <path d="M31 57 Q40 63 49 57" stroke="#f5f8ff" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+        </svg>
+        <div class="buddy-bubble">Your call who joins.<small>Toggle approval anytime</small></div>
+      </div>
+
+      <div class="entry-buddy buddy-bl" aria-hidden="true">
+        <svg class="buddy-avatar" viewBox="0 0 80 84" focusable="false">
+          <defs><linearGradient id="eg-c-bl" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#34e0ff"/><stop offset="55%" stop-color="#7c6bff"/><stop offset="100%" stop-color="#e94ecb"/>
+          </linearGradient></defs>
+          <line x1="40" y1="14" x2="40" y2="4" stroke="url(#eg-c-bl)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle class="buddy-antenna-tip" cx="40" cy="4" r="3" fill="#34e0ff"/>
+          <rect x="14" y="16" width="52" height="52" rx="16" fill="url(#eg-c-bl)" opacity="0.14"/>
+          <rect x="14" y="16" width="52" height="52" rx="16" fill="none" stroke="url(#eg-c-bl)" stroke-width="2"/>
+          <ellipse class="buddy-hand" cx="64" cy="30" rx="7" ry="9" fill="url(#eg-c-bl)"/>
+          <g class="buddy-eyes">
+            <rect x="26" y="36" width="9" height="9" rx="2.5" fill="#f5f8ff"/><rect x="45" y="36" width="9" height="9" rx="2.5" fill="#f5f8ff"/>
+          </g>
+          <path d="M29 54 H51" stroke="#f5f8ff" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+        <div class="buddy-bubble">Nothing's stored.<small>Not even the room name</small></div>
+      </div>
+
+      <div class="entry-buddy buddy-br" aria-hidden="true">
+        <svg class="buddy-avatar" viewBox="0 0 80 84" focusable="false">
+          <defs><linearGradient id="eg-c-br" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#34e0ff"/><stop offset="55%" stop-color="#7c6bff"/><stop offset="100%" stop-color="#e94ecb"/>
+          </linearGradient></defs>
+          <line x1="40" y1="10" x2="40" y2="2" stroke="url(#eg-c-br)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle class="buddy-antenna-tip" cx="40" cy="2" r="3" fill="#34e0ff"/>
+          <circle cx="40" cy="47" r="28" fill="url(#eg-c-br)" opacity="0.14"/>
+          <circle cx="40" cy="47" r="28" fill="none" stroke="url(#eg-c-br)" stroke-width="2"/>
+          <ellipse class="buddy-hand" cx="16" cy="32" rx="7" ry="9" fill="url(#eg-c-br)"/>
+          <g class="buddy-eyes">
+            <circle cx="31" cy="45" r="4.2" fill="#f5f8ff"/><circle cx="49" cy="45" r="4.2" fill="#f5f8ff"/>
+            <circle cx="32" cy="46" r="2" fill="#0b0d12"/><circle cx="50" cy="46" r="2" fill="#0b0d12"/>
+          </g>
+          <path d="M31 57 Q40 63 49 57" stroke="#f5f8ff" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+        </svg>
+        <div class="buddy-bubble">Ready when you are.<small>Hit create below ⬇️</small></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- JOIN ROOM SCREEN -->
+  <div id="join-screen" class="screen centered-screen hidden">
+    <!-- Decorative only, below. Nothing here is read by client.js. -->
+    <div class="entry-atmosphere" aria-hidden="true">
+      <div class="entry-glow entry-glow-cyan"></div>
+      <div class="entry-glow entry-glow-violet"></div>
+      <div class="entry-glow entry-glow-pink"></div>
+      <canvas class="entry-particles-canvas" aria-hidden="true"></canvas>
+    </div>
+
+    <div class="entry-card-wrap">
+      <div class="card entry-card">
+        <button class="back-btn" id="join-back-btn" type="button">← Back</button>
+        <h1>Join a room</h1>
+
+        <label>Your display name</label>
+        <input id="join-name-input" type="text" placeholder="Your name" autocomplete="off" maxlength="10" />
+
+        <label>Room code</label>
+        <input id="join-room-input" type="text" placeholder="e.g. falcon-X9K2-M4P7" autocomplete="off" />
+
+        <button id="join-submit-btn" class="primary-btn">Join Room</button>
+        <p id="join-status" class="status-text"></p>
+      </div>
+
+      <!-- Brand mascots — decorative SVG bots, purely cosmetic. -->
+      <div class="entry-buddy buddy-tl" aria-hidden="true">
+        <svg class="buddy-avatar" viewBox="0 0 80 84" focusable="false">
+          <defs><linearGradient id="eg-j-tl" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#34e0ff"/><stop offset="55%" stop-color="#7c6bff"/><stop offset="100%" stop-color="#e94ecb"/>
+          </linearGradient></defs>
+          <line x1="40" y1="10" x2="40" y2="2" stroke="url(#eg-j-tl)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle class="buddy-antenna-tip" cx="40" cy="2" r="3" fill="#34e0ff"/>
+          <circle cx="40" cy="47" r="28" fill="url(#eg-j-tl)" opacity="0.14"/>
+          <circle cx="40" cy="47" r="28" fill="none" stroke="url(#eg-j-tl)" stroke-width="2"/>
+          <ellipse class="buddy-hand" cx="64" cy="60" rx="7" ry="9" fill="url(#eg-j-tl)"/>
+          <g class="buddy-eyes">
+            <circle cx="31" cy="45" r="4.2" fill="#f5f8ff"/><circle cx="49" cy="45" r="4.2" fill="#f5f8ff"/>
+            <circle cx="32" cy="46" r="2" fill="#0b0d12"/><circle cx="50" cy="46" r="2" fill="#0b0d12"/>
+          </g>
+          <path d="M31 57 Q40 63 49 57" stroke="#f5f8ff" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+        </svg>
+        <div class="buddy-bubble">Almost in!<small>Just the code left</small></div>
+      </div>
+
+      <div class="entry-buddy buddy-r" aria-hidden="true">
+        <svg class="buddy-avatar" viewBox="0 0 80 84" focusable="false">
+          <defs><linearGradient id="eg-j-r" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#34e0ff"/><stop offset="55%" stop-color="#7c6bff"/><stop offset="100%" stop-color="#e94ecb"/>
+          </linearGradient></defs>
+          <line x1="40" y1="10" x2="40" y2="2" stroke="url(#eg-j-r)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle class="buddy-antenna-tip" cx="40" cy="2" r="3" fill="#34e0ff"/>
+          <circle cx="40" cy="47" r="28" fill="url(#eg-j-r)" opacity="0.14"/>
+          <circle cx="40" cy="47" r="28" fill="none" stroke="url(#eg-j-r)" stroke-width="2"/>
+          <ellipse class="buddy-hand" cx="16" cy="60" rx="7" ry="9" fill="url(#eg-j-r)"/>
+          <g class="buddy-eyes">
+            <circle cx="31" cy="45" r="4.2" fill="#f5f8ff"/><circle cx="49" cy="45" r="4.2" fill="#f5f8ff"/>
+            <circle cx="32" cy="46" r="2" fill="#0b0d12"/><circle cx="50" cy="46" r="2" fill="#0b0d12"/>
+          </g>
+          <path d="M31 57 Q40 63 49 57" stroke="#f5f8ff" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+        </svg>
+        <div class="buddy-bubble">No account needed.<small>Just a name ✨</small></div>
+      </div>
+
+      <div class="entry-buddy buddy-bl" aria-hidden="true">
+        <svg class="buddy-avatar" viewBox="0 0 80 84" focusable="false">
+          <defs><linearGradient id="eg-j-bl" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#34e0ff"/><stop offset="55%" stop-color="#7c6bff"/><stop offset="100%" stop-color="#e94ecb"/>
+          </linearGradient></defs>
+          <line x1="40" y1="14" x2="40" y2="4" stroke="url(#eg-j-bl)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle class="buddy-antenna-tip" cx="40" cy="4" r="3" fill="#34e0ff"/>
+          <rect x="14" y="16" width="52" height="52" rx="16" fill="url(#eg-j-bl)" opacity="0.14"/>
+          <rect x="14" y="16" width="52" height="52" rx="16" fill="none" stroke="url(#eg-j-bl)" stroke-width="2"/>
+          <ellipse class="buddy-hand" cx="64" cy="30" rx="7" ry="9" fill="url(#eg-j-bl)"/>
+          <g class="buddy-eyes">
+            <rect x="26" y="36" width="9" height="9" rx="2.5" fill="#f5f8ff"/><rect x="45" y="36" width="9" height="9" rx="2.5" fill="#f5f8ff"/>
+          </g>
+          <path d="M29 54 H51" stroke="#f5f8ff" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+        <div class="buddy-bubble">Straight to your friend.<small>No server in between</small></div>
+      </div>
+
+      <div class="entry-buddy buddy-br" aria-hidden="true">
+        <svg class="buddy-avatar" viewBox="0 0 80 84" focusable="false">
+          <defs><linearGradient id="eg-j-br" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#34e0ff"/><stop offset="55%" stop-color="#7c6bff"/><stop offset="100%" stop-color="#e94ecb"/>
+          </linearGradient></defs>
+          <line x1="40" y1="10" x2="40" y2="2" stroke="url(#eg-j-br)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle class="buddy-antenna-tip" cx="40" cy="2" r="3" fill="#34e0ff"/>
+          <circle cx="40" cy="47" r="28" fill="url(#eg-j-br)" opacity="0.14"/>
+          <circle cx="40" cy="47" r="28" fill="none" stroke="url(#eg-j-br)" stroke-width="2"/>
+          <ellipse class="buddy-hand" cx="16" cy="32" rx="7" ry="9" fill="url(#eg-j-br)"/>
+          <g class="buddy-eyes">
+            <circle cx="31" cy="45" r="4.2" fill="#f5f8ff"/><circle cx="49" cy="45" r="4.2" fill="#f5f8ff"/>
+            <circle cx="32" cy="46" r="2" fill="#0b0d12"/><circle cx="50" cy="46" r="2" fill="#0b0d12"/>
+          </g>
+          <path d="M31 57 Q40 63 49 57" stroke="#f5f8ff" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+        </svg>
+        <div class="buddy-bubble">See you inside.<small>Type the code below</small></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOBBY SCREEN: waiting to be joined / waiting for approval / declined / ended -->
+  <div id="lobby-screen" class="screen centered-screen hidden">
+    <div class="card">
+      <div id="lobby-icon" class="lobby-icon"><span class="icon" data-icon="clock" aria-hidden="true"></span></div>
+      <h2 id="lobby-title">Waiting…</h2>
+      <p id="lobby-message" class="subtitle"></p>
+
+      <div id="lobby-room-info" class="hidden">
+        <label>Room code</label>
+        <div class="room-row">
+          <input id="lobby-room-code" type="text" readonly />
+          <button id="lobby-copy-code-btn" type="button" title="Copy room code"><span class="icon" data-icon="copy" aria-hidden="true"></span></button>
+        </div>
+        <button id="lobby-copy-link-btn" type="button" class="secondary-btn"><span class="icon icon-inline" data-icon="link" aria-hidden="true"></span> Copy invite link</button>
+        <button id="lobby-toggle-qr-btn" type="button" class="secondary-btn"><span class="icon icon-inline" data-icon="qrCode" aria-hidden="true"></span> Show QR code</button>
+        <div id="lobby-qr-wrap" class="lobby-qr-wrap hidden">
+          <canvas id="lobby-qr-canvas"></canvas>
+          <p class="lobby-qr-hint">Scan to join instantly — no typing the code.</p>
+        </div>
+      </div>
+
+      <div id="join-requests" class="hidden"></div>
+
+      <div id="lobby-actions" class="lobby-actions"></div>
+    </div>
+  </div>
+
+  <!-- MAIN APP SCREEN -->
+  <div id="main-screen" class="screen hidden">
+
+    <header id="topbar">
+      <!-- Mobile-only: opens the Gaming/Work channel-and-nav sidebar,
+           which is position:fixed off-screen on narrow viewports (see
+           #mode-sidebar.mobile-open in style.css) and has no other way
+           to be reached there. Shown/hidden per-mode from client.js. -->
+      <button id="mode-sidebar-toggle-btn" type="button" class="icon-btn" title="Channels">
+        <span class="icon" data-icon="menu" aria-hidden="true"></span>
+      </button>
+      <div id="mode-sidebar-backdrop"></div>
+      <div class="peer-status">
+        <span id="status-dot" class="dot offline"></span>
+        <span id="status-text">Waiting for peer…</span>
+        <span id="connection-method" class="connection-method hidden" title="">
+          <span id="connection-method-icon" class="icon" data-icon="zap" aria-hidden="true"></span>
+          <span id="connection-method-label" class="btn-label"></span>
+        </span>
+        <span id="roster-toggle-btn" class="roster-toggle hidden" title="Who's in this room">
+          <span class="icon icon-inline" data-icon="users" aria-hidden="true"></span>
+          <span id="roster-count">0</span>
+        </span>
+      </div>
+      <!-- Deliberately NOT nested inside .peer-status: that element has
+           overflow:hidden (for name-truncation, see style.css) which would
+           clip this dropdown entirely since it needs to render below the
+           status line, outside peer-status's own box. Positioned relative
+           to #topbar instead, which has no such clipping. -->
+      <div id="roster-panel" class="hidden">
+        <div class="roster-panel-title">In this room</div>
+        <div id="roster-list"></div>
+      </div>
+
+      <!-- Safety-number-style verification: a short code derived from both
+           sides' public keys, for comparing out-of-band to catch a
+           malicious signaling server sitting in the middle of the "E2E
+           encrypted" key exchange. Opened via the shield icon next to a
+           peer's name in the roster panel above. -->
+      <div id="safety-code-overlay" class="hidden">
+        <div class="invite-card">
+          <div class="invite-icon"><span class="icon" data-icon="shield" aria-hidden="true"></span></div>
+          <div id="safety-code-peer-name" class="invite-peer-name">Peer</div>
+          <p class="safety-code-hint">Compare this code out loud, in person, or over a different app. If it matches on both sides, your connection to them hasn't been tampered with.</p>
+          <div id="safety-code-value" class="safety-code-value">000 000</div>
+          <div class="invite-actions safety-code-actions">
+            <button id="safety-code-verify-btn" type="button" class="primary-btn">Mark as verified</button>
+            <button id="safety-code-close-btn" type="button" class="secondary-btn">Close</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Room mode chip + switcher — the room's current UI preset (Chat,
+           Meet, Work, Gaming, Study, Watch, Custom). Purely a UI/capability
+           preset, not a permanent category: switching it re-synchronizes
+           for everyone in the room (see roomState in client.js) without a
+           reload, reconnect, or any loss of chat/board/call state. -->
+      <div id="room-mode-wrap" class="call-more-wrap panel-actions">
+        <button id="room-mode-btn" type="button" class="mode-chip" title="Room mode">
+          <span id="room-mode-icon" class="mode-chip-icon">💬</span>
+          <span id="room-mode-label" class="mode-chip-label">Chat</span>
+          <span class="icon icon-inline" data-icon="chevronDown" aria-hidden="true"></span>
+        </button>
+        <div id="room-mode-menu" class="call-more-menu opens-down hidden">
+          <button type="button" class="call-more-item mode-menu-item active" data-mode="chat"><span class="mode-item-icon">💬</span><span class="mode-item-label">Chat</span><span class="mode-check icon icon-inline" data-icon="check" aria-hidden="true"></span></button>
+          <button type="button" class="call-more-item mode-menu-item" data-mode="meet"><span class="mode-item-icon">🎥</span><span class="mode-item-label">Meet</span><span class="mode-check icon icon-inline" data-icon="check" aria-hidden="true"></span></button>
+          <button type="button" class="call-more-item mode-menu-item" data-mode="work"><span class="mode-item-icon">💼</span><span class="mode-item-label">Work</span><span class="mode-check icon icon-inline" data-icon="check" aria-hidden="true"></span></button>
+          <button type="button" class="call-more-item mode-menu-item" data-mode="gaming"><span class="mode-item-icon">🎮</span><span class="mode-item-label">Gaming</span><span class="mode-check icon icon-inline" data-icon="check" aria-hidden="true"></span></button>
+          <button type="button" class="call-more-item mode-menu-item" data-mode="study"><span class="mode-item-icon">📚</span><span class="mode-item-label">Study</span><span class="mode-check icon icon-inline" data-icon="check" aria-hidden="true"></span></button>
+          <button type="button" class="call-more-item mode-menu-item" data-mode="watch"><span class="mode-item-icon">🍿</span><span class="mode-item-label">Watch</span><span class="mode-check icon icon-inline" data-icon="check" aria-hidden="true"></span></button>
+          <button type="button" class="call-more-item mode-menu-item" data-mode="custom"><span class="mode-item-icon">✨</span><span class="mode-item-label">Custom</span><span class="mode-check icon icon-inline" data-icon="check" aria-hidden="true"></span></button>
+        </div>
+      </div>
+
+      <div class="call-controls">
+        <button id="audio-call-btn" title="Audio call"><span class="icon" data-icon="phone" aria-hidden="true"></span></button>
+        <button id="video-call-btn" title="Video call"><span class="icon" data-icon="video" aria-hidden="true"></span></button>
+        <div id="topbar-more-wrap" class="call-more-wrap panel-actions">
+          <button id="topbar-more-btn" type="button" class="call-more-btn" title="More"><span class="icon" data-icon="moreVertical" aria-hidden="true"></span></button>
+          <div id="topbar-more-menu" class="call-more-menu opens-down hidden">
+            <button id="pad-btn" type="button" class="call-more-item" title="Open Workspace (Board &amp; Code)"><span class="icon icon-inline" data-icon="code" aria-hidden="true"></span><span>Workspace</span></button>
+            <button id="backup-btn" type="button" class="call-more-item" title="Download chat backup (.zip)"><span class="icon icon-inline" data-icon="download" aria-hidden="true"></span><span>Backup chat</span></button>
+            <button id="invite-people-btn" type="button" class="call-more-item" data-defer-close title="Copy invite link"><span class="icon icon-inline" data-icon="link" aria-hidden="true"></span><span>Invite people</span></button>
+          </div>
+        </div>
+        <button id="leave-room-btn" type="button" title="Leave this room"><span class="icon icon-inline" data-icon="doorExit" aria-hidden="true"></span> <span class="btn-label">Leave</span></button>
+        <button id="end-room-btn" type="button" class="danger hidden" title="Permanently end this room for everyone"><span class="icon icon-inline" data-icon="power" aria-hidden="true"></span> <span class="btn-label">End room</span></button>
+      </div>
+    </header>
+
+    <div id="reconnect-banner" class="hidden">
+      <span class="rec-dot"></span>
+      <span id="reconnect-text">Reconnecting…</span>
+      <button id="reconnect-retry-btn" type="button">Retry now</button>
+    </div>
+
+    <!-- Shown when a direct P2P route can't be established — asks before
+         silently falling back to the backup relay server, instead of just
+         switching over without saying anything. -->
+    <div id="p2p-fallback-banner" class="hidden">
+      <div class="p2p-fallback-main">
+        <span class="icon" data-icon="alertTriangle" aria-hidden="true"></span>
+        <div class="p2p-fallback-text">
+          <strong>Direct connection failed</strong>
+          <span>A direct route between you two couldn't be established. You can try a different network (e.g. switch off wifi and use mobile data, or vice versa), or continue using the backup relay server instead.</span>
+        </div>
+      </div>
+      <div class="p2p-fallback-actions">
+        <button id="p2p-fallback-why-btn" type="button" class="secondary-btn">Why did this happen? <span class="icon icon-inline" data-icon="chevronDown" aria-hidden="true"></span></button>
+        <button id="p2p-fallback-proceed-btn" type="button" class="primary-btn">Proceed with backup relay</button>
+      </div>
+      <p id="p2p-fallback-peer-ready-hint" class="hidden"></p>
+      <div id="p2p-fallback-detail" class="hidden">
+        <p>A direct connection needs both of you to be reachable over the internet — most home and mobile networks handle this automatically, but it can fail when:</p>
+        <ul>
+          <li>One or both of you are behind a "symmetric" NAT — common on mobile data and some ISPs that have run out of IPv4 addresses (CGNAT).</li>
+          <li>A restrictive network (school, workplace, or public wifi) blocks the kind of connection WebRTC needs.</li>
+        </ul>
+        <p>The backup relay server routes your traffic between you instead — everything stays fully end-to-end encrypted either way, it just adds a small amount of extra delay since traffic takes a longer path.</p>
+      </div>
+    </div>
+
+    <!-- Shown once this session's images/files/voice notes add up to a lot
+         of memory — gives a clear warning and a chance to back up before
+         the oldest ones start getting removed automatically. -->
+    <div id="memory-warning-banner" class="hidden">
+      <div class="p2p-fallback-main">
+        <span class="icon" data-icon="alertTriangle" aria-hidden="true"></span>
+        <div class="p2p-fallback-text">
+          <strong>This conversation is using a lot of memory</strong>
+          <span id="memory-warning-text"></span>
+        </div>
+      </div>
+      <div class="p2p-fallback-actions">
+        <button id="memory-warning-backup-btn" type="button" class="primary-btn">Back up now</button>
+        <button id="memory-warning-dismiss-btn" type="button" class="secondary-btn">Dismiss</button>
+      </div>
+    </div>
+
+    <!-- Requests to join, shown here too (not just the lobby) since the
+         host may already be mid-chat with someone else who left. -->
+    <div id="main-join-requests" class="hidden"></div>
+
+    <!-- Mode presentation shell — the ONE piece of DOM that differs between
+         room modes. Chat/Custom leave this empty and hidden (they use the
+         classic chat-area/composer layout below, unchanged); every other
+         mode gets its layout built here by re-parenting the SAME existing
+         nodes (chat-area, video-area, group-video-area, code-pad-panel)
+         into named slots at runtime (see buildModeShell()/applyRoomMode()
+         in client.js) rather than duplicating any of them. Nothing in here
+         talks to the network directly — it only rearranges where the real
+         chat/call/board UI is displayed. -->
+    <div id="mode-shell" class="hidden">
+      <div id="mode-body">
+        <aside id="mode-sidebar" class="hidden"></aside>
+        <div id="mode-main"></div>
+        <aside id="mode-secondary" class="hidden"></aside>
+      </div>
+      <div id="mode-bottombar" class="hidden"></div>
+    </div>
+
+    <!-- Incoming/outgoing call screen — like WhatsApp/Signal, nothing about
+         your mic or camera turns on until the call is actually accepted. -->
+    <div id="call-invite-overlay" class="hidden">
+      <div class="invite-card">
+        <div id="invite-icon" class="invite-icon"><span class="icon" data-icon="phone" aria-hidden="true"></span></div>
+        <div id="invite-peer-name" class="invite-peer-name">Peer</div>
+        <div id="invite-status-text" class="invite-status-text">Calling…</div>
+        <div class="invite-actions">
+          <button id="invite-cancel-btn" class="invite-btn decline hidden" title="Cancel"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
+          <button id="invite-decline-btn" class="invite-btn decline hidden" title="Decline"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
+          <button id="invite-accept-btn" class="invite-btn accept hidden" title="Accept"><span class="icon" data-icon="phone" aria-hidden="true"></span></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="audio-call-bar" class="hidden">
+      <span class="acb-icon icon" data-icon="phone" aria-hidden="true"></span>
+      <span class="acb-label">Audio call</span>
+      <span id="audio-call-timer" class="call-timer">00:00</span>
+      <button id="audio-toggle-mic-btn" title="Mute/Unmute"><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
+      <button id="audio-call-end-btn" title="End call"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
+    </div>
+
+    <!-- Group audio call — a room of 3+ people ringing everyone at once
+         isn't really "one peer calling you" anymore, so this is a separate,
+         simpler UI rather than reusing the 1:1 invite/call bar above. -->
+    <div id="group-call-invite-overlay" class="hidden">
+      <div class="invite-card">
+        <div class="invite-icon"><span id="group-invite-icon" class="icon" data-icon="phone" aria-hidden="true"></span></div>
+        <div id="group-invite-peer-name" class="invite-peer-name">Peer</div>
+        <div id="group-invite-status-text" class="invite-status-text">Incoming group audio call</div>
+        <div class="invite-actions">
+          <button id="group-invite-decline-btn" class="invite-btn decline" title="Decline"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
+          <button id="group-invite-accept-btn" class="invite-btn accept" title="Accept"><span class="icon" data-icon="phone" aria-hidden="true"></span></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="group-call-bar" class="hidden">
+      <span class="acb-icon icon" data-icon="phone" aria-hidden="true"></span>
+      <span class="acb-label">Audio call</span>
+      <span id="group-call-timer" class="call-timer">00:00</span>
+      <span id="group-call-roster" class="group-call-roster"></span>
+      <button id="group-call-mute-btn" title="Mute/Unmute"><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
+      <button id="group-call-leave-btn" title="Leave call"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
+    </div>
+
+    <!-- Shown to anyone who declined, left early, or joined the room after
+         a group call already started — the call keeps going without them,
+         but this stays put the whole time so they can hop in whenever they
+         want instead of only getting one shot at the initial ring. -->
+    <div id="group-call-joinable-bar" class="hidden">
+      <span class="acb-icon icon" data-icon="phone" aria-hidden="true"></span>
+      <span id="group-joinable-label" class="acb-label">Audio call in progress</span>
+      <button id="group-call-join-btn" type="button" class="primary-btn secondary-variant">Join call</button>
+    </div>
+
+    <!-- Group video call — up to 5 people, full mesh video. A responsive
+         grid replaces the single main/pip layout the 1:1 call panel below
+         uses, since there's no one obvious "main" person once more than two
+         people are on a call together. -->
+    <div id="group-video-area" class="hidden">
+      <div id="group-video-header">
+        <div class="call-header-info">
+          <span class="drag-handle">⠿⠿</span>
+          <span id="group-video-timer" class="call-timer">00:00</span>
+        </div>
+      </div>
+      <button id="group-video-bubble-close-btn" class="bubble-close" title="Leave call"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
+      <span class="bubble-hint">Tap to expand</span>
+      <div id="group-video-grid"></div>
+      <!-- Bottom-center floating control bar, like Zoom/Meet/FaceTime — a
+           small, fixed set of primary actions always in the same easy-to-
+           reach spot, with anything less common tucked into the "more"
+           menu instead of permanently taking up room here. -->
+      <div class="panel-actions call-bottom-bar">
+        <button id="group-toggle-mic-btn" title="Mute/Unmute"><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
+        <button id="group-toggle-cam-btn" title="Camera on/off"><span class="icon" data-icon="video" aria-hidden="true"></span></button>
+        <div class="call-more-wrap">
+          <button id="group-call-more-btn" type="button" class="call-more-btn" title="More options"><span class="icon" data-icon="moreVertical" aria-hidden="true"></span></button>
+          <div id="group-call-more-menu" class="call-more-menu hidden">
+            <button id="group-switch-camera-btn" class="hidden call-more-item" title="Switch between front and rear camera"><span class="icon" data-icon="refreshCw" aria-hidden="true"></span><span>Switch camera</span></button>
+            <button id="group-desktop-minimize-btn" class="desktop-only-item call-more-item" title="Minimize to a small floating window"><span class="icon" data-icon="minimize" aria-hidden="true"></span><span>Minimize</span></button>
+            <button id="group-video-fullscreen-btn" class="call-more-item" title="Fullscreen"><span class="icon" data-icon="maximize" aria-hidden="true"></span><span>Fullscreen</span></button>
+          </div>
+        </div>
+        <button id="group-video-leave-btn" class="danger" title="Leave call"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
+      </div>
+    </div>
+
+    <div id="video-area" class="hidden">
+      <div id="call-panel-header">
+        <div class="call-header-info">
+          <span class="drag-handle">⠿⠿</span>
+          <span id="call-panel-timer" class="call-timer">00:00</span>
+        </div>
+      </div>
+      <button id="bubble-close-btn" class="bubble-close" title="End call"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
+      <span class="bubble-hint">Tap to expand</span>
+      <div id="video-stage">
+        <div class="video-tile remote is-main">
+          <video id="remote-video" autoplay playsinline></video>
+          <span class="video-label">Peer</span>
+        </div>
+        <div class="video-tile local is-pip" title="Tap to swap views">
+          <video id="local-video" autoplay playsinline muted></video>
+          <span class="video-label">You</span>
+        </div>
+        <div id="call-reconnecting-overlay">
+          <span class="rec-dot"></span> Reconnecting…
+        </div>
+        <canvas id="annotation-canvas"></canvas>
+        <!-- Bottom-center floating control bar — see the matching comment
+             on the group call panel above. -->
+        <div class="panel-actions call-bottom-bar">
+          <button id="toggle-mic-btn" title="Mute/Unmute"><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
+          <button id="toggle-cam-btn" title="Camera on/off"><span class="icon" data-icon="video" aria-hidden="true"></span></button>
+          <button id="panel-screen-btn" title="Share screen (includes system audio)"><span class="icon" data-icon="screenShare" aria-hidden="true"></span></button>
+          <div class="call-more-wrap">
+            <button id="call-more-btn" type="button" class="call-more-btn" title="More options"><span class="icon" data-icon="moreVertical" aria-hidden="true"></span></button>
+            <div id="call-more-menu" class="call-more-menu hidden">
+              <button id="switch-camera-btn" class="hidden call-more-item" title="Switch between front and rear camera"><span class="icon" data-icon="refreshCw" aria-hidden="true"></span><span>Switch camera</span></button>
+              <button id="annotate-btn" class="hidden call-more-item" title="Draw on the shared screen"><span class="icon" data-icon="pencil" aria-hidden="true"></span><span>Draw on screen</span></button>
+              <button id="annotate-clear-btn" class="hidden call-more-item" title="Clear all drawings"><span class="icon" data-icon="eraser" aria-hidden="true"></span><span>Clear drawing</span></button>
+              <button id="popout-btn" class="call-more-item" title="Open in a separate window"><span class="icon" data-icon="pip" aria-hidden="true"></span><span>Pop out</span></button>
+              <button id="desktop-minimize-btn" class="desktop-only-item call-more-item" title="Minimize to a small floating window"><span class="icon" data-icon="minimize" aria-hidden="true"></span><span>Minimize</span></button>
+              <button id="fullscreen-btn" class="call-more-item" title="Fullscreen"><span class="icon" data-icon="maximize" aria-hidden="true"></span><span>Fullscreen</span></button>
+            </div>
+          </div>
+          <button id="end-call-btn" class="danger" title="End call"><span class="icon" data-icon="phoneOff" aria-hidden="true"></span></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Shared code/text pad + whiteboard — live co-editing with everyone
+         in the room, synced peer-to-peer over the same data channels as
+         everything else (no external signaling, no server ever sees the
+         content). Both tabs ride the same Yjs doc, so both CRDT-sync and
+         both fully catch up a late joiner or a reconnecting peer. -->
+    <div id="code-pad-panel" class="hidden">
+      <div id="code-pad-header">
+        <span class="drag-handle">Workspace</span>
+        <div class="pad-tabs">
+          <button id="pad-tab-code" type="button" class="pad-tab active">Code</button>
+          <button id="pad-tab-board" type="button" class="pad-tab">Board</button>
+        </div>
+        <div class="panel-actions">
+          <button id="board-maximize-btn" type="button" class="hidden" title="Maximize board"><span class="icon" data-icon="maximize" aria-hidden="true"></span></button>
+          <button id="pad-copy-btn" type="button" title="Copy all"><span class="icon" data-icon="copy" aria-hidden="true"></span></button>
+          <button id="pad-clear-btn" type="button" title="Clear (for everyone)"><span class="icon" data-icon="eraser" aria-hidden="true"></span></button>
+          <button id="pad-close-btn" type="button" title="Close"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
+        </div>
+      </div>
+      <textarea id="code-pad-textarea" spellcheck="false" placeholder="Start typing — this pad is shared live with everyone in the room…"></textarea>
+
+      <!-- Collaborative whiteboard ("Board" tab) — Miro/FigJam-inspired but
+           lightweight, built to sit alongside a call rather than replace the
+           screen. See the "Collaborative Whiteboard" section of client.js
+           for the persistent (Yjs) vs ephemeral (plain broadcast) sync
+           architecture. -->
+      <div id="board-panel" class="hidden">
+        <div id="board-toolbar">
+          <button type="button" class="board-tool-btn active" data-tool="select" title="Select (V)"><span class="icon" data-icon="cursorPointer" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="pen" title="Pen (P)"><span class="icon" data-icon="pencil" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="highlighter" title="Highlighter (H)"><span class="icon" data-icon="highlighter" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="eraser" title="Eraser (E)"><span class="icon" data-icon="eraser" aria-hidden="true"></span></button>
+          <div class="board-toolbar-sep"></div>
+          <button type="button" class="board-tool-btn" data-tool="text" title="Text (T)"><span class="icon" data-icon="typeTool" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="sticky" title="Sticky note (S)"><span class="icon" data-icon="stickyNote" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="rect" title="Rectangle (R)"><span class="icon" data-icon="square" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="ellipse" title="Ellipse (O)"><span class="icon" data-icon="circle" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="line" title="Line (L)"><span class="icon" data-icon="minus" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="arrow" title="Arrow (A)"><span class="icon" data-icon="arrowRight" aria-hidden="true"></span></button>
+          <button type="button" class="board-tool-btn" data-tool="connector" title="Connector (C)"><span class="icon" data-icon="link" aria-hidden="true"></span></button>
+          <button type="button" id="board-image-btn" class="board-tool-btn" title="Insert image"><span class="icon" data-icon="image" aria-hidden="true"></span></button>
+          <input type="file" id="board-image-input" accept="image/*" class="hidden">
+          <div class="board-toolbar-sep"></div>
+          <input type="color" id="board-color-input" value="#ff3b30" title="Color">
+          <input type="range" id="board-width-input" min="1" max="16" value="3" title="Stroke width">
+          <div class="board-toolbar-sep"></div>
+          <button type="button" id="board-undo-btn" class="board-tool-btn" title="Undo (Ctrl+Z)"><span class="icon" data-icon="undo" aria-hidden="true"></span></button>
+          <button type="button" id="board-redo-btn" class="board-tool-btn" title="Redo (Ctrl+Shift+Z)"><span class="icon" data-icon="redo" aria-hidden="true"></span></button>
+          <button type="button" id="board-delete-btn" class="board-tool-btn" title="Delete selection (Del)"><span class="icon" data-icon="trash" aria-hidden="true"></span></button>
+          <div class="board-toolbar-sep"></div>
+          <button type="button" id="board-more-btn" class="board-tool-btn" title="More"><span class="icon" data-icon="moreVertical" aria-hidden="true"></span></button>
+        </div>
+
+        <div id="board-more-menu" class="hidden board-popover">
+          <button type="button" id="board-grid-toggle" class="board-menu-item"><span class="icon icon-inline" data-icon="grid" aria-hidden="true"></span> Grid <span id="board-grid-check" class="board-check"></span></button>
+          <div class="board-menu-label">Background</div>
+          <div id="board-bg-swatches">
+            <button type="button" class="board-bg-swatch" data-bg="dark" title="Dark"></button>
+            <button type="button" class="board-bg-swatch" data-bg="light" title="Light"></button>
+            <button type="button" class="board-bg-swatch" data-bg="sand" title="Sand"></button>
+            <button type="button" class="board-bg-swatch" data-bg="slate" title="Slate"></button>
+          </div>
+          <div class="board-menu-sep"></div>
+          <button type="button" id="board-present-btn" class="board-menu-item"><span class="icon icon-inline" data-icon="screenShare" aria-hidden="true"></span> Present board</button>
+          <div class="board-menu-sep"></div>
+          <button type="button" id="board-ai-btn" class="board-menu-item"><span class="icon icon-inline" data-icon="sparkles" aria-hidden="true"></span> AI tools</button>
+        </div>
+
+        <div id="board-ai-menu" class="hidden board-popover">
+          <div class="board-menu-label">AI tools (coming soon)</div>
+          <button type="button" class="board-menu-item" data-ai="diagram">Generate diagram</button>
+          <button type="button" class="board-menu-item" data-ai="summarize">Summarize board</button>
+          <button type="button" class="board-menu-item" data-ai="group">Group sticky notes</button>
+          <button type="button" class="board-menu-item" data-ai="tasks">Convert to tasks</button>
+        </div>
+
+        <div id="board-canvas-wrap">
+          <canvas id="board-canvas"></canvas>
+          <div id="board-cursors-layer"></div>
+          <textarea id="board-text-editor" class="hidden" spellcheck="false"></textarea>
+          <div id="board-present-banner" class="hidden">
+            <span class="icon icon-inline" data-icon="screenShare" aria-hidden="true"></span>
+            <span id="board-present-text">Following</span>
+            <button type="button" id="board-stop-follow-btn">Stop following</button>
+          </div>
+          <div id="board-zoom-controls">
+            <button type="button" id="board-zoom-out-btn" title="Zoom out">−</button>
+            <span id="board-zoom-level">100%</span>
+            <button type="button" id="board-zoom-in-btn" title="Zoom in">+</button>
+            <button type="button" id="board-fit-btn" title="Fit to content"><span class="icon" data-icon="maximize" aria-hidden="true"></span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <main id="chat-area">
+      <div id="messages"></div>
+    </main>
+
+    <!-- Live presence: typing / recording a voice note / sharing their
+         screen. A small P2P control signal (see 'presence' in client.js) —
+         no server involvement, so it doesn't cost anything to have. -->
+    <div id="typing-indicator" class="hidden"></div>
+
+    <div id="composer-context" class="hidden">
+      <div class="context-bar">
+        <div class="context-info">
+          <span id="context-label"></span>
+          <span id="context-snippet"></span>
+        </div>
+        <button id="context-cancel-btn" type="button" title="Cancel"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
+      </div>
+    </div>
+
+    <!-- Attachment preview: shown before a selected/dropped/pasted file
+         actually goes out, so you see what you're sending (and can back
+         out) instead of it leaving the moment you pick it. -->
+    <div id="attachment-preview-overlay" class="hidden">
+      <div id="attachment-preview-card">
+        <button id="attachment-preview-close-btn" type="button" class="attachment-preview-close" title="Cancel"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
+        <div id="attachment-preview-body"></div>
+        <div class="attachment-preview-meta">
+          <span id="attachment-preview-name"></span>
+          <span id="attachment-preview-size"></span>
+        </div>
+        <div class="attachment-preview-actions">
+          <button id="attachment-preview-cancel-btn" type="button" class="secondary-btn">Cancel</button>
+          <button id="attachment-preview-send-btn" type="button" class="primary-btn">Send</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Desktop drag-and-drop hint — shown only while dragging a file over
+         the window; see the dragenter/dragover/drop listeners in client.js. -->
+    <div id="drop-zone-overlay" class="hidden">
+      <div id="drop-zone-card">
+        <span class="icon" data-icon="upload" aria-hidden="true"></span>
+        Drop files here
+      </div>
+    </div>
+
+    <footer id="composer">
+      <input id="file-input" type="file" class="hidden" multiple />
+      <button id="attach-btn" title="Send a file" disabled><span class="icon" data-icon="paperclip" aria-hidden="true"></span></button>
+      <button id="voice-btn" title="Record a voice message" disabled><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
+      <input id="message-input" type="text" placeholder="Type a message…" autocomplete="off" disabled />
+      <button id="send-btn" class="primary-btn" disabled title="Send"><span class="icon" data-icon="send" aria-hidden="true"></span></button>
+    </footer>
+    <div id="recording-banner" class="hidden">
+      <span class="rec-dot"></span> Recording voice message… <button id="stop-recording-btn">Stop &amp; send</button>
+      <button id="cancel-recording-btn">Cancel</button>
+    </div>
+
+  </div>
+
+</div>
+
+<script src="entry.js?v=20260810b"></script>
+<script src="client.js?v=20260810c"></script>
+</body>
+</html>

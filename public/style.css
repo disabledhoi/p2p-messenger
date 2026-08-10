@@ -25,6 +25,13 @@ button, input[type="text"] { touch-action: manipulation; }
 .icon-svg { width: 1em; height: 1em; display: inline-block; vertical-align: -0.125em; flex: none; }
 .icon-inline { margin-right: 3px; vertical-align: -3px; }
 
+html {
+  overflow-x: hidden; /* prevents any fixed/absolute decorative layer
+    (e.g. the entry-screen atmosphere/mascots) from ever registering as
+    horizontal page overflow on mobile browsers. */
+  max-width: 100%;
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -640,6 +647,9 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   background: var(--panel);
   border-bottom: 1px solid #262c36;
   gap: 10px;
+  /* Containing block for #roster-panel, which now lives here (not inside
+     .peer-status) specifically to escape that element's overflow:hidden. */
+  position: relative;
   /* Wrapping to a second line (call buttons dropping below the name) reads
      as a layout bug, not a graceful response to a long name — the actual
      fix is making the name the one thing that shrinks (see .peer-status/
@@ -929,7 +939,10 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   position: absolute;
   bottom: calc(100% + 8px);
   right: 0;
-  z-index: 50;
+  /* Above #mode-sidebar/#mode-secondary (60) and the mobile-pinned
+     #mode-bottombar (61) — topbar dropdowns must stay on top of any
+     in-page fixed panel they might open over. */
+  z-index: 65;
   background: var(--panel-2);
   border: 1px solid #2a323e;
   border-radius: 10px;
@@ -966,6 +979,92 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 .call-more-item .icon-svg, .call-more-item svg { width: 17px; height: 17px; flex: none; }
 .panel-actions .call-more-item:hover { background: rgba(255,255,255,0.06); filter: none; }
 .panel-actions .call-more-item:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Downward-opening variant of .call-more-menu, for menus anchored to a
+   topbar trigger (room-mode switcher, the topbar overflow menu) rather
+   than the bottom-anchored call control bar — same chrome, opens the
+   other direction so it doesn't fly off the top of the screen. */
+.call-more-menu.opens-down { bottom: auto; top: calc(100% + 8px); }
+
+/* Room-mode chip — shows the room's current UI preset (Chat/Meet/Work/…)
+   and opens a dropdown to switch it. See roomState in client.js: the mode
+   is synced room-wide over the existing P2P data channel, the same way
+   the pad/board already are, so switching it never reloads the page or
+   touches the WebRTC connections. */
+/* ".panel-actions .mode-chip" (two classes), same trick as
+   ".panel-actions .call-more-item" above — needs to out-specificity the
+   generic ".panel-actions button" round-icon-button rule so the pill shape
+   actually wins instead of being squeezed back into a 34px circle. */
+.panel-actions .mode-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--panel-2);
+  border: 1px solid #2a323e;
+  color: var(--text);
+  border-radius: 20px;
+  padding: 6px 12px;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.panel-actions .mode-chip.menu-open { background: rgba(255,255,255,0.12); border-color: #3a4453; }
+.mode-chip .icon-svg { width: 13px; height: 13px; opacity: 0.7; }
+.mode-chip-icon { font-size: 15px; line-height: 1; }
+.mode-menu-item .mode-item-icon { font-size: 15px; line-height: 1; flex: none; }
+.mode-menu-item .mode-item-label { flex: 1 1 auto; }
+.mode-menu-item .mode-check {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-left: auto;
+  color: var(--accent);
+  opacity: 0;
+}
+/* The active row also gets the shared ".panel-actions button.active" blue
+   fill (same convention as every other selected-state button in the app),
+   which would otherwise swallow an accent-colored checkmark completely —
+   force it white so it still reads against that background. */
+.mode-menu-item.active .mode-check { opacity: 1; color: #fff; }
+@media (max-width: 640px) {
+  .mode-chip-label { max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+/* "Choose a starting setup" card grid on the create-room screen — flex-wrap
+   + justify-center naturally gives the 3+3+1 layout from the spec at any
+   width without a fixed column count, and centers the odd 7th card. */
+.mode-picker-hint { margin: -4px 0 10px; font-size: 12px; color: var(--muted); }
+.mode-picker {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 4px 0 18px;
+}
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 92px;
+  padding: 14px 8px;
+  background: var(--panel-2);
+  border: 1px solid #2a323e;
+  border-radius: 12px;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12.5px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.mode-card:hover { filter: brightness(1.15); }
+.mode-card.active { border-color: var(--accent); background: rgba(79,157,255,0.12); }
+.mode-card-icon { font-size: 26px; line-height: 1; }
+.mode-card-label { font-weight: 600; }
+@media (max-width: 420px) {
+  .mode-card { width: 84px; padding: 12px 6px; }
+}
 
 #video-stage {
   position: relative;
@@ -1049,7 +1148,7 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   left: 0;
   margin-top: 8px;
   width: 220px;
-  z-index: 50;
+  z-index: 65;
   background: var(--panel);
   border: 1px solid #2a323e;
   border-radius: 10px;
@@ -1282,12 +1381,33 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   /* --- General phone layout polish (desktop untouched — everything in
      this block only applies under the mobile breakpoint above) --- */
 
+  /* .centered-screen centers its card with align-items:center on a flex
+     row. That's fine while the card fits, but the moment its content is
+     taller than the screen (Create a room, with the mode-picker grid, is
+     the main offender) centered flex overflow is a well-known trap: the
+     portion that overflows ABOVE the container's start edge becomes
+     completely unreachable by scrolling in most browsers, taking the
+     "← Back" button and heading with it. Swapping to the margin:auto
+     centering technique on the card's own wrapper fixes this correctly —
+     it still centers normally when everything fits, but gracefully
+     collapses to top-aligned (and therefore fully scrollable from the
+     very top) the moment content overflows. */
+  .centered-screen { align-items: flex-start; }
+  .centered-screen > * { margin: auto 0; }
+
   /* Cards (home/create/join/lobby): less wasted padding on narrow screens */
   .card { padding: 22px 18px; }
   .card h1 { font-size: 21px; }
   .card h2 { font-size: 17px; }
   .subtitle { font-size: 13px; margin-bottom: 18px; }
   .room-row button { min-width: 44px; }
+
+  /* Trim the mode-picker a bit further on phone so Create a room needs
+     less scrolling overall — same 7 options, just tighter spacing. */
+  .mode-picker { gap: 8px; margin: 4px 0 14px; }
+  .mode-card { padding: 11px 6px; }
+  .mode-picker-hint { margin-bottom: 8px; }
+  .toggle-row { padding: 10px; margin-top: 14px; }
 
   /* iOS Safari auto-zooms into any input under 16px font-size on focus —
      bump just these on mobile so tapping to type doesn't jump-zoom. */
@@ -2433,3 +2553,473 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 .file-offer-status { font-size: 12px; color: var(--muted); font-style: italic; }
 .file-offer-actions { display: flex; gap: 8px; }
 .file-offer-actions button { width: auto; margin-top: 0; padding: 7px 14px; font-size: 12.5px; }
+
+/* ================================================================
+   ROOM MODES — Mode Presentation Shell
+   ================================================================
+   Chat and Custom modes don't touch any of this — they keep today's
+   layout (chat-area + composer filling the screen, video/board panels
+   floating on top) exactly as it's always been. Every other mode
+   reuses the SAME existing DOM nodes (chat-area, video-area,
+   group-video-area, code-pad-panel) re-parented into these named slots
+   at runtime (see buildModeShell()/applyRoomMode() in client.js)
+   instead of duplicating any of them — same listeners, same Yjs docs,
+   same WebRTC wiring, just a different box to sit in. */
+#mode-shell {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  flex-direction: column;
+}
+#mode-shell.active { display: flex; }
+#mode-body {
+  display: flex;
+  flex-direction: row;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+#mode-sidebar {
+  flex: none;
+  width: 236px;
+  background: var(--panel);
+  border-right: 1px solid #262c36;
+  display: none;
+  flex-direction: column;
+  overflow-y: auto;
+}
+#mode-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+  position: relative;
+}
+#mode-secondary {
+  flex: none;
+  width: 340px;
+  border-left: 1px solid #262c36;
+  background: var(--panel);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+#mode-bottombar {
+  flex: none;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border-top: 1px solid #262c36;
+  flex-wrap: wrap;
+}
+
+/* Per-mode: which slots are actually visible. */
+#mode-shell[data-room-mode="gaming"] #mode-sidebar,
+#mode-shell[data-room-mode="work"] #mode-sidebar { display: flex; }
+#mode-secondary.panel-open { display: flex; }
+#mode-shell[data-room-mode="meet"] #mode-bottombar,
+#mode-shell[data-room-mode="study"] #mode-bottombar,
+#mode-shell[data-room-mode="watch"] #mode-bottombar { display: flex; }
+
+/* A docked call/board panel gives up its floating position/size and
+   fills whichever slot it was re-parented into. :fullscreen still works
+   normally — the Fullscreen API takes an element out of normal flow
+   regardless of its non-fullscreen CSS position. */
+#video-area.mode-docked,
+#group-video-area.mode-docked,
+#code-pad-panel.mode-docked {
+  position: static;
+  inset: auto;
+  top: auto; right: auto; bottom: auto; left: auto;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* These panels carry a high z-index (90/100) from their floating/
+     draggable form, needed to sit above chat when undocked. Flex items
+     form a stacking context from any non-auto z-index even with
+     position:static, so left un-reset that stacking context painted the
+     docked panel above topbar dropdowns (room-mode menu, "More" menu) in
+     every mode that docks a panel into #mode-main — confirmed live: the
+     Study-mode room-mode dropdown was rendering, functionally, entirely
+     behind the docked board. */
+  z-index: auto;
+}
+#mode-main #video-stage,
+#mode-main #group-video-grid { flex: 1; }
+#mode-main .bubble-close, #mode-main .bubble-hint { display: none; }
+
+/* Chat re-parented into the secondary side panel or main slot keeps its
+   own internal flex layout — the parent slot just needs a bounded
+   height for #chat-area's flex:1 to have something to fill. */
+#mode-main #chat-area, #mode-secondary #chat-area { flex: 1; }
+#mode-main #composer, #mode-secondary #composer { flex: none; }
+#mode-main.is-chat-host, #mode-secondary { min-height: 0; }
+
+/* ---- Mode sidebar nav (Discord-style for Gaming, Slack-style for Work) --- */
+.mode-nav-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 14px 10px;
+  font-weight: 700;
+  font-size: 14px;
+  border-bottom: 1px solid #262c36;
+}
+.mode-nav-section {
+  padding: 10px 10px 2px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.mode-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 16px);
+  margin: 1px 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.mode-nav-item:hover { background: rgba(255,255,255,0.05); color: var(--text); }
+.mode-nav-item.active { background: var(--panel-2); color: var(--text); font-weight: 600; }
+.mode-nav-item .icon-svg { width: 16px; height: 16px; flex: none; }
+.mode-nav-item .mode-nav-badge {
+  margin-left: auto;
+  background: var(--accent);
+  color: #fff;
+  border-radius: 10px;
+  padding: 1px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+/* ---- Gaming: voice participant list ---- */
+.voice-participant-list { padding: 4px 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.voice-participant {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.voice-participant.speaking { background: rgba(46,204,113,0.14); }
+.voice-participant .vp-avatar {
+  width: 26px; height: 26px; border-radius: 50%;
+  background: var(--accent); color: #fff; display: flex; align-items: center;
+  justify-content: center; font-size: 12px; font-weight: 700; flex: none;
+}
+.voice-participant.speaking .vp-avatar { box-shadow: 0 0 0 2px var(--accent-2); }
+.voice-participant .vp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-participant .vp-flags { display: flex; align-items: center; gap: 4px; flex: none; color: var(--muted); }
+.voice-participant .vp-flags .icon-svg { width: 13px; height: 13px; }
+.voice-participant .vp-flags .vp-muted { color: var(--danger); }
+.voice-participant .vp-flags .vp-deafened { color: var(--warn); }
+.vp-quality-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.vp-quality-dot.good { background: var(--accent-2); }
+.vp-quality-dot.fair { background: var(--warn); }
+.vp-quality-dot.poor { background: var(--danger); }
+.vp-volume-row { padding: 2px 8px 8px 40px; }
+.vp-volume-row input[type="range"] { width: 100%; }
+
+/* ---- Gaming quick controls (sidebar bottom dock) ---- */
+.gaming-quick-controls {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  border-top: 1px solid #262c36;
+  background: var(--panel-2);
+}
+.gaming-quick-controls button {
+  background: transparent; border: 1px solid #2a323e; color: var(--text);
+  border-radius: 8px; width: 34px; height: 34px; display: inline-flex;
+  align-items: center; justify-content: center; cursor: pointer;
+}
+.gaming-quick-controls button:hover { filter: brightness(1.3); }
+.gaming-quick-controls button.active { background: var(--accent); border-color: var(--accent); }
+.gaming-quick-controls button.danger-active { background: var(--danger); border-color: var(--danger); }
+.gaming-quick-controls .icon-svg { width: 16px; height: 16px; }
+
+/* ---- Meet-style bottom control bar ---- */
+.meet-bar-btn {
+  background: var(--panel-2); border: 1px solid #2a323e; color: var(--text);
+  border-radius: 50%; width: 44px; height: 44px; display: inline-flex;
+  align-items: center; justify-content: center; cursor: pointer; position: relative;
+}
+.meet-bar-btn:hover { filter: brightness(1.25); }
+.meet-bar-btn.active { background: var(--accent); border-color: var(--accent); }
+.meet-bar-btn.danger { background: var(--danger); border-color: var(--danger); }
+.meet-bar-btn .icon-svg { width: 19px; height: 19px; }
+.meet-bar-btn .mode-nav-badge {
+  position: absolute; top: -4px; right: -4px; background: var(--accent);
+  border-radius: 8px; font-size: 9.5px; padding: 0 4px; font-weight: 700;
+}
+.meet-bar-sep { width: 1px; height: 26px; background: #2a323e; margin: 0 4px; align-self: center; }
+
+/* ---- Generic mode side panel (People / Activities / Polls / Q&A / etc.) --- */
+.mode-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.mode-panel-tabs { display: flex; border-bottom: 1px solid #262c36; flex: none; }
+.mode-panel-tab {
+  flex: 1; padding: 10px; background: none; border: none; color: var(--muted);
+  font-size: 12.5px; font-weight: 600; cursor: pointer; border-bottom: 2px solid transparent;
+}
+.mode-panel-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+.mode-panel-body { flex: 1; overflow-y: auto; padding: 10px 12px; min-height: 0; }
+.mode-panel-empty { color: var(--muted); font-size: 13px; text-align: center; padding: 30px 10px; }
+
+/* People panel rows */
+.people-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; font-size: 13.5px; }
+.people-row .vp-avatar { width: 30px; height: 30px; font-size: 13px; }
+.people-row .people-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.people-row .people-flags { display: flex; gap: 5px; color: var(--muted); flex: none; }
+.people-row .people-flags .icon-svg { width: 14px; height: 14px; }
+.people-row .people-flags .raised { color: var(--warn); }
+
+/* Reactions floating overlay */
+#reactions-overlay {
+  position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 40;
+}
+.reaction-float {
+  position: absolute; bottom: 70px; font-size: 34px;
+  animation: reactionFloatUp 2.2s ease-out forwards;
+}
+@keyframes reactionFloatUp {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  15% { opacity: 1; transform: translateY(-20px) scale(1); }
+  100% { transform: translateY(-220px) scale(1.1); opacity: 0; }
+}
+.reaction-picker { display: flex; gap: 6px; padding: 8px; }
+.reaction-picker button {
+  background: none; border: none; font-size: 22px; cursor: pointer; border-radius: 8px; padding: 4px 6px;
+}
+.reaction-picker button:hover { background: rgba(255,255,255,0.08); }
+
+/* Hand-raised badge on the mode chip / bottom bar */
+.hand-raised-badge {
+  position: absolute; top: -4px; right: -4px; font-size: 13px;
+  background: var(--warn); border-radius: 50%; width: 18px; height: 18px;
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* Polls */
+.poll-card { background: var(--panel-2); border: 1px solid #2a323e; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+.poll-question { font-weight: 600; font-size: 13.5px; margin-bottom: 8px; }
+.poll-option { position: relative; margin-bottom: 6px; border-radius: 8px; overflow: hidden; border: 1px solid #2a323e; cursor: pointer; }
+.poll-option-fill { position: absolute; inset: 0; background: rgba(79,157,255,0.18); width: 0%; transition: width 0.3s ease; }
+.poll-option-label { position: relative; display: flex; justify-content: space-between; padding: 7px 10px; font-size: 12.5px; }
+.poll-option.voted { border-color: var(--accent); }
+.poll-meta { font-size: 11px; color: var(--muted); margin-top: 4px; display: flex; justify-content: space-between; }
+.poll-create-form input[type="text"] { width: 100%; margin-bottom: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid #2a323e; background: var(--panel-2); color: var(--text); font-size: 13px; }
+
+/* Q&A */
+.qna-card { background: var(--panel-2); border: 1px solid #2a323e; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.qna-card.answered { opacity: 0.6; }
+.qna-card.highlighted { border-color: var(--accent); }
+.qna-text { font-size: 13px; margin-bottom: 6px; }
+.qna-meta { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+.qna-meta button { background: none; border: 1px solid #2a323e; color: var(--muted); border-radius: 6px; padding: 2px 7px; cursor: pointer; font-size: 11px; }
+.qna-meta button.upvoted { color: var(--accent); border-color: var(--accent); }
+
+/* Breakout rooms */
+.breakout-room-card { background: var(--panel-2); border: 1px solid #2a323e; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.breakout-room-title { font-weight: 600; font-size: 13px; margin-bottom: 6px; display: flex; justify-content: space-between; }
+.breakout-member-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--panel); border-radius: 12px; padding: 3px 8px; font-size: 11.5px; margin: 2px 3px 0 0; }
+.gv-tile.breakout-hidden { display: none; }
+
+/* Watch mode's "Theater" toggle — hides the chat/people side panel so the
+   video gets the full width, without actually closing/losing it (the
+   panel's DOM and state are untouched, just visually collapsed). */
+#mode-shell.theater-mode #mode-secondary { display: none; }
+#mode-shell:fullscreen { background: #000; width: 100vw; height: 100vh; }
+
+/* Captions overlay */
+#captions-bar {
+  position: absolute; left: 50%; bottom: 90px; transform: translateX(-50%);
+  max-width: 80%; background: rgba(10,12,16,0.82); color: #fff; padding: 8px 14px;
+  border-radius: 10px; font-size: 14px; text-align: center; z-index: 45; display: none;
+}
+#captions-bar.showing { display: block; }
+
+/* ---- Work mode ---- */
+.workspace-tabs { display: flex; border-bottom: 1px solid #262c36; flex: none; overflow-x: auto; }
+.workspace-tab {
+  padding: 10px 16px; background: none; border: none; color: var(--muted);
+  font-size: 13px; font-weight: 600; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap;
+}
+.workspace-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+.workspace-tab-body { flex: 1; min-height: 0; overflow: auto; }
+
+/* Tasks board */
+.tasks-board { display: flex; gap: 12px; padding: 14px; height: 100%; overflow-x: auto; }
+.tasks-column { flex: 1; min-width: 220px; background: var(--panel-2); border-radius: 10px; display: flex; flex-direction: column; }
+.tasks-column-header { padding: 10px 12px; font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); border-bottom: 1px solid #262c36; }
+.tasks-column-body { flex: 1; padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.task-card { background: var(--panel); border: 1px solid #2a323e; border-radius: 8px; padding: 9px 10px; font-size: 12.5px; cursor: pointer; }
+.task-card:hover { border-color: var(--accent); }
+.task-card-title { font-weight: 600; margin-bottom: 4px; }
+.task-card-meta { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--muted); flex-wrap: wrap; }
+.task-priority { border-radius: 8px; padding: 1px 6px; font-weight: 700; }
+.task-priority.low { background: rgba(46,204,113,0.18); color: var(--accent-2); }
+.task-priority.medium { background: rgba(245,166,35,0.18); color: var(--warn); }
+.task-priority.high { background: rgba(255,92,92,0.18); color: var(--danger); }
+.task-add-btn { margin: 8px; padding: 8px; border-radius: 8px; border: 1px dashed #2a323e; background: none; color: var(--muted); cursor: pointer; font-size: 12.5px; }
+.task-add-btn:hover { color: var(--text); border-color: var(--accent); }
+.task-add-form { margin: 8px; padding: 8px; border-radius: 8px; background: var(--panel); border: 1px solid #2a323e; }
+.task-add-form input[type="text"] { width: 100%; padding: 7px 9px; border-radius: 7px; border: 1px solid #2a323e; background: var(--panel-2); color: var(--text); font-size: 12.5px; margin-bottom: 6px; }
+.task-add-form-actions { display: flex; gap: 6px; }
+.task-add-form-actions button { width: auto; margin: 0; padding: 6px 12px; font-size: 12px; }
+
+/* Task editor modal — a proper in-app dialog (title, status, priority,
+   assignee, delete) replacing the earlier free-text prompt()-based editor,
+   which had a real, confirmed bug: window.prompt() freezes the entire tab's
+   JS thread while open, which is jarring at best and can silently no-op on
+   some mobile browsers/webviews entirely. */
+.task-modal-backdrop {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 200;
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.task-modal {
+  width: 100%; max-width: 380px; background: var(--panel); border: 1px solid #2a323e;
+  border-radius: 12px; padding: 16px; box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+}
+.task-modal-header { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.task-modal-header input[type="text"] {
+  flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid #2a323e;
+  background: var(--panel-2); color: var(--text); font-size: 14.5px; font-weight: 600;
+}
+.task-modal-row { margin-bottom: 12px; }
+.task-modal-label { display: block; font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 6px; }
+.task-modal-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.task-modal-chip {
+  padding: 6px 12px; border-radius: 8px; border: 1px solid #2a323e; background: var(--panel-2);
+  color: var(--text); font-size: 12.5px; cursor: pointer;
+}
+.task-modal-chip.active { border-color: var(--accent); background: rgba(90,140,255,0.15); }
+.task-modal-chip.task-priority.active.low { border-color: var(--accent-2); }
+.task-modal-chip.task-priority.active.high { border-color: var(--danger); }
+.task-modal select#task-modal-assignee {
+  width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #2a323e;
+  background: var(--panel-2); color: var(--text); font-size: 13px;
+}
+.task-modal-footer { margin-top: 6px; padding-top: 10px; border-top: 1px solid #262c36; }
+.icon-btn {
+  background: none; border: none; color: var(--muted); cursor: pointer; padding: 6px;
+  border-radius: 8px; display: flex; align-items: center; justify-content: center;
+}
+.icon-btn:hover { background: rgba(255,255,255,0.08); color: var(--text); }
+.icon-btn .icon-svg, .icon-btn svg { width: 16px; height: 16px; }
+.danger-btn {
+  width: 100%; padding: 9px; border-radius: 8px; border: 1px solid rgba(255,92,92,0.4);
+  background: rgba(255,92,92,0.1); color: var(--danger); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.danger-btn:hover { background: rgba(255,92,92,0.2); }
+
+/* Canvas (Work) — block-based collaborative doc */
+.canvas-doc { max-width: 760px; margin: 0 auto; padding: 24px 20px 80px; }
+.canvas-block { position: relative; margin-bottom: 4px; padding: 3px 30px 3px 4px; border-radius: 6px; outline: none; }
+.canvas-block:hover { background: rgba(255,255,255,0.03); }
+.canvas-block[data-type="h1"] { font-size: 22px; font-weight: 700; margin-top: 14px; }
+.canvas-block[data-type="h2"] { font-size: 17px; font-weight: 700; margin-top: 10px; }
+.canvas-block[data-type="bullet"] { padding-left: 22px; }
+.canvas-block[data-type="bullet"]::before { content: "•"; position: absolute; left: 6px; color: var(--muted); }
+.canvas-block[data-type="checklist"] { padding-left: 26px; }
+.canvas-block-checkbox { position: absolute; left: 4px; top: 6px; width: 14px; height: 14px; cursor: pointer; }
+.canvas-block[data-checked="true"] { color: var(--muted); text-decoration: line-through; }
+.canvas-block-menu { position: absolute; right: 2px; top: 2px; display: none; gap: 2px; }
+.canvas-block:hover .canvas-block-menu { display: flex; }
+.canvas-block-menu button { background: var(--panel-2); border: 1px solid #2a323e; border-radius: 5px; width: 20px; height: 20px; font-size: 11px; cursor: pointer; color: var(--muted); }
+.canvas-toolbar { display: flex; gap: 6px; padding: 8px 20px; border-bottom: 1px solid #262c36; flex: none; }
+.canvas-toolbar button { background: var(--panel-2); border: 1px solid #2a323e; color: var(--text); border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+
+/* Files panel (Work) */
+.files-list-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; font-size: 13px; border-bottom: 1px solid #1c222b; }
+.files-list-row .icon-svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
+.files-list-row .files-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-list-row .files-from { color: var(--muted); font-size: 11px; flex: none; }
+
+/* ---- Study mode ---- */
+.study-tool-row { display: flex; gap: 8px; }
+.study-tool-btn {
+  background: var(--panel-2); border: 1px solid #2a323e; color: var(--text);
+  border-radius: 8px; padding: 8px 12px; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+}
+.study-tool-btn.active { background: var(--accent); border-color: var(--accent); }
+#study-timer-display { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 13px; padding: 8px 10px; }
+.quiz-option { display: block; width: 100%; text-align: left; margin-bottom: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid #2a323e; background: var(--panel-2); color: var(--text); cursor: pointer; font-size: 12.5px; }
+.quiz-option.correct { border-color: var(--accent-2); background: rgba(46,204,113,0.14); }
+.quiz-option.incorrect { border-color: var(--danger); background: rgba(255,92,92,0.14); }
+.quiz-option.picked { font-weight: 700; }
+
+/* ---- Watch mode ---- */
+#watch-video-wrap { flex: 1; min-height: 0; background: #000; display: flex; align-items: center; justify-content: center; position: relative; }
+#watch-video { width: 100%; height: 100%; background: #000; }
+#watch-source-form { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; background: rgba(0,0,0,0.4); padding: 20px; text-align: center; }
+#watch-source-form input[type="text"] { width: min(420px, 80vw); padding: 10px 12px; border-radius: 8px; border: 1px solid #2a323e; background: var(--panel-2); color: var(--text); }
+#watch-source-form p { color: var(--muted); font-size: 12px; max-width: 420px; }
+.watch-transport { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 900px; }
+.watch-transport input[type="range"] { flex: 1; }
+#watch-time { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.watch-controller-chip { font-size: 11px; color: var(--muted); padding: 4px 10px; }
+.watch-drift-warning { font-size: 11px; color: var(--warn); }
+
+#mode-sidebar-toggle-btn { display: none; }
+#mode-sidebar-backdrop { display: none; }
+
+/* ---- Mobile adjustments for the mode shell ---- */
+@media (max-width: 900px) {
+  #mode-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 60; box-shadow: 4px 0 24px rgba(0,0,0,0.4); transform: translateX(-100%); transition: transform 0.2s ease; }
+  #mode-sidebar.mobile-open { transform: translateX(0); }
+  #mode-sidebar-toggle-btn.mobile-visible { display: flex; align-items: center; justify-content: center; }
+  #mode-sidebar-backdrop.mobile-open {
+    display: block; position: fixed; inset: 0; z-index: 59;
+    background: rgba(0,0,0,0.45);
+  }
+  #mode-secondary {
+    position: fixed; inset: auto 0 0 0; z-index: 60; width: auto; height: 60vh;
+    border-left: none; border-top: 1px solid #262c36; border-radius: 14px 14px 0 0;
+    transform: translateY(100%); transition: transform 0.2s ease; box-shadow: 0 -8px 30px rgba(0,0,0,0.4);
+  }
+  #mode-secondary.panel-open { display: flex; transform: translateY(0); }
+  .tasks-board { flex-direction: column; }
+  .tasks-column { min-width: 0; }
+  /* #mode-secondary is position:fixed on mobile (a 60vh bottom sheet), so
+     it has zero footprint in #mode-main's flex layout and simply overlays
+     on top of it. Without this, content that's vertically centered inside
+     #mode-main (e.g. Meet's "Start video" placeholder, Watch's video)
+     centers across #mode-main's full, unclipped height — landing behind
+     the sheet and becoming invisible/unclickable. Reserve the sheet's
+     height so centering happens in the space that's actually visible. */
+  #mode-main:has(+ #mode-secondary.panel-open) { padding-bottom: 60vh; }
+  /* #mode-bottombar (Meet/Study/Watch transport controls) sits in normal
+     flow right after #mode-body, which puts it at the very bottom of the
+     page — exactly where the fixed chat sheet also sits, so the sheet
+     paints over it. Pin it directly above the open sheet instead of
+     letting it get buried underneath. */
+  #mode-shell:has(#mode-secondary.panel-open) #mode-bottombar {
+    position: fixed; left: 0; right: 0; bottom: 60vh; z-index: 61;
+    box-shadow: 0 -4px 16px rgba(0,0,0,0.35);
+  }
+}

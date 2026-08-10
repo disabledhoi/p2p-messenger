@@ -1,0 +1,387 @@
+/* ==========================================================================
+   entry.css — visual/UX upgrade for #home-screen, #create-screen and
+   #join-screen ONLY (the three screens you pass through before you're
+   actually in a room).
+
+   Purely additive, decorative styling. Every rule below is scoped under
+   those three IDs (or targets brand-new classes that client.js never
+   queries), so nothing here can affect the lobby, chat, or calls. Base
+   rules in style.css (.card, .primary-btn, .mode-card, etc.) are left
+   completely untouched — this file only adds more-specific overrides.
+   ========================================================================== */
+
+#home-screen, #create-screen, #join-screen {
+  --e-cyan: #34e0ff;
+  --e-violet: #7c6bff;
+  --e-magenta: #e94ecb;
+  --e-grad: linear-gradient(100deg, var(--e-cyan), var(--e-violet) 52%, var(--e-magenta));
+  --e-px: 0px; /* updated by entry.js on mousemove for a tiny buddy parallax */
+  --e-py: 0px;
+  position: relative;
+  overflow-x: visible; /* override .centered-screen's forced overflow-x:auto
+                            so peeking mascots never trigger a scrollbar */
+}
+
+/* ---------------------------------------------------------------------
+   Atmosphere — soft drifting color blooms + faint mesh grid + particle
+   canvas. Kept low-opacity and slow so it never competes with the card.
+   --------------------------------------------------------------------- */
+.entry-atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.entry-atmosphere::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(124, 107, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(124, 107, 255, 0.06) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(ellipse 60% 55% at 50% 45%, black, transparent 72%);
+  mask-image: radial-gradient(ellipse 60% 55% at 50% 45%, black, transparent 72%);
+}
+.entry-glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(70px);
+  will-change: transform;
+}
+.entry-glow-cyan {
+  width: 420px; height: 420px;
+  background: var(--e-cyan);
+  opacity: 0.22;
+  top: -140px; left: -120px;
+  animation: entryDrift1 24s ease-in-out infinite;
+}
+.entry-glow-violet {
+  width: 380px; height: 380px;
+  background: var(--e-violet);
+  opacity: 0.22;
+  bottom: -150px; right: -100px;
+  animation: entryDrift2 28s ease-in-out infinite;
+}
+.entry-glow-pink {
+  width: 300px; height: 300px;
+  background: var(--e-magenta);
+  opacity: 0.14;
+  top: 38%; right: 6%;
+  animation: entryDrift3 32s ease-in-out infinite;
+}
+@keyframes entryDrift1 { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(34px, 22px); } }
+@keyframes entryDrift2 { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-26px, -20px); } }
+@keyframes entryDrift3 { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-18px, 26px); } }
+
+.entry-particles-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.55;
+}
+
+/* ---------------------------------------------------------------------
+   Card wrap — positioning context for the card + mascots.
+   --------------------------------------------------------------------- */
+.entry-card-wrap {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 420px;
+}
+
+/* ---------------------------------------------------------------------
+   Premium card treatment (layered over .card, not replacing it).
+   --------------------------------------------------------------------- */
+#home-screen .entry-card,
+#create-screen .entry-card,
+#join-screen .entry-card {
+  position: relative;
+  z-index: 2;
+  background: linear-gradient(180deg, rgba(30, 36, 48, 0.86), rgba(15, 19, 26, 0.92));
+  backdrop-filter: blur(20px) saturate(1.15);
+  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 22px;
+  padding: 38px 34px 34px;
+  box-shadow:
+    0 24px 70px -24px rgba(0, 0, 0, 0.65),
+    0 1px 0 rgba(255, 255, 255, 0.05) inset;
+  animation: entryCardIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes entryCardIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+/* gradient border ring, extremely subtle */
+#home-screen .entry-card::before,
+#create-screen .entry-card::before,
+#join-screen .entry-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, rgba(52, 224, 255, 0.55), rgba(124, 107, 255, 0.3) 50%, rgba(233, 78, 203, 0.4));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.6;
+  pointer-events: none;
+  z-index: 0;
+}
+/* soft ambient edge glow, breathing slowly */
+#home-screen .entry-card::after,
+#create-screen .entry-card::after,
+#join-screen .entry-card::after {
+  content: '';
+  position: absolute;
+  inset: -30px;
+  border-radius: 36px;
+  background: radial-gradient(ellipse at 50% 0%, rgba(52, 224, 255, 0.16), transparent 62%);
+  filter: blur(22px);
+  z-index: -1;
+  pointer-events: none;
+  animation: entryCardGlow 6.5s ease-in-out infinite;
+}
+@keyframes entryCardGlow { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.8; } }
+#home-screen .entry-card > *,
+#create-screen .entry-card > *,
+#join-screen .entry-card > * { position: relative; }
+
+#home-screen .entry-card .subtitle {
+  font-size: 14.5px;
+  letter-spacing: 0.005em;
+}
+#home-screen .entry-card .hint {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+  opacity: 0.85;
+}
+
+/* Create/Join forms: a couple of small consistency touches so the form
+   controls feel native to the new card rather than untouched leftovers. */
+#create-screen .entry-card h1,
+#join-screen .entry-card h1 {
+  font-family: "Space Grotesk", sans-serif;
+  letter-spacing: -0.01em;
+}
+#create-screen .back-btn,
+#join-screen .back-btn {
+  transition: color 0.2s ease;
+}
+#create-screen .back-btn:hover,
+#join-screen .back-btn:hover {
+  color: var(--e-cyan);
+}
+#create-screen .mode-card.active {
+  border-color: rgba(124, 107, 255, 0.6);
+  background: linear-gradient(135deg, rgba(52, 224, 255, 0.12), rgba(124, 107, 255, 0.14));
+  box-shadow: 0 6px 18px -8px rgba(124, 107, 255, 0.4);
+}
+#create-screen .switch input:checked + .slider {
+  background: var(--e-grad);
+}
+
+/* ---------------------------------------------------------------------
+   Buttons — gradient primary CTA + polished ghost secondary.
+   --------------------------------------------------------------------- */
+#home-screen #show-create-btn.primary-btn,
+#create-screen #create-submit-btn.primary-btn,
+#join-screen #join-submit-btn.primary-btn {
+  background: var(--e-grad);
+  background-size: 220% 100%;
+  background-position: 0% 50%;
+  border: none;
+  color: #05070a;
+  font-weight: 600;
+  box-shadow: 0 12px 30px -12px rgba(124, 107, 255, 0.55);
+  transition: background-position 0.55s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+}
+#home-screen #show-create-btn.primary-btn:hover:not(:disabled),
+#create-screen #create-submit-btn.primary-btn:hover:not(:disabled),
+#join-screen #join-submit-btn.primary-btn:hover:not(:disabled) {
+  background-position: 100% 50%;
+  transform: translateY(-2px);
+  box-shadow: 0 16px 38px -12px rgba(124, 107, 255, 0.7);
+  filter: none;
+}
+#home-screen #show-create-btn.primary-btn:active:not(:disabled),
+#create-screen #create-submit-btn.primary-btn:active:not(:disabled),
+#join-screen #join-submit-btn.primary-btn:active:not(:disabled) { transform: translateY(0); }
+
+#home-screen #show-join-btn.primary-btn.secondary-variant {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text);
+  transition: border-color 0.25s ease, background 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#home-screen #show-join-btn.primary-btn.secondary-variant:hover:not(:disabled) {
+  border-color: rgba(124, 107, 255, 0.5);
+  background: rgba(124, 107, 255, 0.09);
+  transform: translateY(-1px);
+}
+
+/* ---------------------------------------------------------------------
+   Mascots — small brand-gradient "bots" peeking from behind the card's
+   corners. Pointer-events are disabled at every level so they can never
+   intercept a tap/click meant for the card underneath.
+   --------------------------------------------------------------------- */
+.entry-buddy {
+  position: absolute;
+  z-index: 3; /* above .entry-card (z-index 2) so speech bubbles are never
+                 clipped by the card's own stacking context */
+  pointer-events: none;
+  animation: buddyFloat 7.5s ease-in-out infinite;
+}
+.buddy-tl { top: -28px; left: -24px; animation-delay: 0s; }
+.buddy-r  { top: 20%;   right: -38px; animation-delay: -2.4s; }
+.buddy-bl { bottom: -16px; left: -28px; animation-delay: -4.8s; }
+.buddy-br { bottom: -26px; right: -20px; animation-delay: -1.2s; }
+
+@keyframes buddyFloat {
+  0%, 100% { transform: translate3d(var(--e-px), var(--e-py), 0) translateY(0) rotate(0deg); }
+  50% { transform: translate3d(var(--e-px), var(--e-py), 0) translateY(-7px) rotate(-1.4deg); }
+}
+
+.buddy-avatar {
+  display: block;
+  width: 62px;
+  height: 62px;
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.45));
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.buddy-bl .buddy-avatar { width: 50px; height: 50px; }
+.entry-buddy.is-reacting .buddy-avatar { transform: scale(1.12) rotate(-4deg); }
+.buddy-r.is-reacting .buddy-avatar,
+.buddy-br.is-reacting .buddy-avatar { transform: scale(1.12) rotate(4deg); }
+
+.buddy-eyes { animation: buddyBlink 6.4s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+.buddy-r .buddy-eyes  { animation-delay: 1.6s; }
+.buddy-bl .buddy-eyes { animation-delay: 3.4s; }
+.buddy-br .buddy-eyes { animation-delay: 5.1s; }
+@keyframes buddyBlink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.12); }
+  97% { transform: scaleY(1); }
+}
+
+.buddy-hand {
+  transform-box: fill-box;
+  transform-origin: 50% 90%;
+  animation: buddyWave 10s ease-in-out infinite;
+}
+.buddy-r .buddy-hand  { animation-delay: 2.5s; }
+.buddy-bl .buddy-hand { animation-delay: 5.5s; }
+.buddy-br .buddy-hand { animation-delay: 1s; }
+@keyframes buddyWave {
+  0%, 80%, 100% { transform: rotate(0deg); }
+  84% { transform: rotate(-16deg); }
+  88% { transform: rotate(10deg); }
+  92% { transform: rotate(-12deg); }
+  96% { transform: rotate(0deg); }
+}
+
+.buddy-antenna-tip { animation: buddyPulse 2.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes buddyPulse { 0%, 100% { opacity: 0.55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.25); } }
+
+/* ---------------------------------------------------------------------
+   Speech bubbles — small, elegant, pop in one at a time (JS toggles
+   .is-talking). Positioned outward from the card, never over it.
+   --------------------------------------------------------------------- */
+.buddy-bubble {
+  position: absolute;
+  width: max-content;
+  max-width: 158px;
+  padding: 9px 13px;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #f2f5fa;
+  background: linear-gradient(135deg, rgba(52, 224, 255, 0.16), rgba(124, 107, 255, 0.14) 55%, rgba(233, 78, 203, 0.12));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 30px -14px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  opacity: 0;
+  z-index: 3;
+  transition: opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1), transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.buddy-bubble small { display: block; margin-top: 2px; color: rgba(242, 245, 250, 0.68); font-weight: 400; }
+.entry-buddy.is-talking .buddy-bubble { opacity: 1; }
+
+.buddy-tl .buddy-bubble { top: -6px; left: 68px; border-radius: 4px 14px 14px 14px; transform-origin: top left; transform: scale(0.85) translate(-4px, 4px); }
+.buddy-tl.is-talking .buddy-bubble { transform: scale(1) translate(0, 0); }
+
+.buddy-r .buddy-bubble { top: -10px; left: 72px; border-radius: 4px 14px 14px 14px; transform-origin: top left; transform: scale(0.85) translate(-4px, 4px); }
+.buddy-r.is-talking .buddy-bubble { transform: scale(1) translate(0, 0); }
+
+.buddy-bl .buddy-bubble { bottom: -4px; left: 58px; border-radius: 4px 14px 14px 14px; transform-origin: bottom left; transform: scale(0.85) translate(-4px, -4px); }
+.buddy-bl.is-talking .buddy-bubble { transform: scale(1) translate(0, 0); }
+
+.buddy-br .buddy-bubble { bottom: -10px; right: 56px; border-radius: 14px 4px 14px 14px; transform-origin: bottom right; transform: scale(0.85) translate(4px, -4px); }
+.buddy-br.is-talking .buddy-bubble { transform: scale(1) translate(0, 0); }
+
+/* ---------------------------------------------------------------------
+   Responsive — tablet: smaller + tucked closer. Mobile: peeking corners
+   only, no bubbles (no room without risking overlap/scroll), never
+   intercepting taps (pointer-events already none everywhere above).
+   --------------------------------------------------------------------- */
+@media (max-width: 900px) {
+  .buddy-avatar { width: 50px; height: 50px; }
+  .buddy-bl .buddy-avatar { width: 42px; height: 42px; }
+  .buddy-tl { top: -20px; left: -16px; }
+  .buddy-r  { top: 16%; right: -26px; }
+  .buddy-bl { bottom: -12px; left: -18px; }
+  .buddy-br { bottom: -18px; right: -14px; }
+  .buddy-bubble { max-width: 138px; font-size: 11.5px; }
+}
+
+@media (max-width: 600px) {
+  #home-screen .entry-card,
+  #create-screen .entry-card,
+  #join-screen .entry-card { padding: 30px 22px 26px; border-radius: 20px; }
+  .buddy-avatar { width: 38px; height: 38px; }
+  .buddy-bl .buddy-avatar { width: 32px; height: 32px; }
+  .buddy-tl { top: -10px; left: -6px; }
+  .buddy-r  { top: 12%; right: -10px; }
+  .buddy-bl { bottom: -6px; left: -8px; }
+  .buddy-br { bottom: -10px; right: -6px; }
+  .buddy-bubble { display: none; } /* no safe room beside a near-full-width card */
+  .entry-glow-pink { display: none; }
+}
+
+@media (max-width: 380px) {
+  .entry-buddy { opacity: 0.9; }
+  .buddy-r { display: none; } /* avoid crowding the narrowest phones */
+}
+
+/* ---------------------------------------------------------------------
+   Reduced motion — simplified but still present: static glow, static
+   bots (no float/blink/wave), bubbles still fade in on rotation/hover.
+   --------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .entry-glow,
+  .entry-buddy,
+  .buddy-avatar,
+  .buddy-eyes,
+  .buddy-hand,
+  .buddy-antenna-tip,
+  #home-screen .entry-card,
+  #home-screen .entry-card::after,
+  #create-screen .entry-card,
+  #create-screen .entry-card::after,
+  #join-screen .entry-card,
+  #join-screen .entry-card::after {
+    animation: none !important;
+  }
+  #home-screen .entry-card,
+  #create-screen .entry-card,
+  #join-screen .entry-card { opacity: 1; transform: none; }
+  .entry-buddy.is-reacting .buddy-avatar { transform: scale(1.08); }
+  .buddy-bubble { transition: opacity 0.3s ease !important; }
+}

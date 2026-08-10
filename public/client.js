@@ -79,6 +79,9 @@ const ICONS = {
   redo: '<path d="M21 7v6h-6"/><path d="M21 13a9 9 0 1 1-3-7.7L21 7"/>',
   sparkles: '<path d="M9.5 2 11 6.5 15.5 8 11 9.5 9.5 14 8 9.5 3.5 8 8 6.5 9.5 2z"/><path d="M18.5 13 19.5 16 22.5 17 19.5 18 18.5 21 17.5 18 14.5 17 17.5 16z"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  menu: '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>',
+  play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+  pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
 };
 
 function svgIcon(name) {
@@ -108,6 +111,32 @@ function paintIcons(root = document) {
   root.querySelectorAll('[data-icon]').forEach((el) => setIcon(el, el.dataset.icon));
 }
 paintIcons();
+
+// ---------------------------------------------------------------
+// Room Modes — a room mode is a UI/capability preset (Chat, Meet, Work,
+// Gaming, Study, Watch, Custom), NOT a permanent room category. Anyone can
+// switch it at any time; the room, its ID, participants, chat history,
+// board/pad state and every WebRTC/P2P connection stay exactly as they
+// were. The mode itself is small, persistent room-level state, synced to
+// everyone the same way the pad/board already are (see "Room mode sync"
+// further down, around roomDoc/roomState).
+// ---------------------------------------------------------------
+const ROOM_MODES = ['chat', 'meet', 'work', 'gaming', 'study', 'watch', 'custom'];
+const MODE_META = {
+  chat: { icon: '💬', label: 'Chat' },
+  meet: { icon: '🎥', label: 'Meet' },
+  work: { icon: '💼', label: 'Work' },
+  gaming: { icon: '🎮', label: 'Gaming' },
+  study: { icon: '📚', label: 'Study' },
+  watch: { icon: '🍿', label: 'Watch' },
+  custom: { icon: '✨', label: 'Custom' },
+};
+// Modes where the shared Workspace (board/code) is the primary reason
+// people are in the room — pinned into the always-visible control row
+// instead of tucked in the "more" overflow menu. Everything else keeps the
+// existing default layout (audio/video/chat first, Workspace one tap away)
+// — see applyRoomMode() below.
+const WORKSPACE_PRIMARY_MODES = new Set(['work', 'study']);
 
 // ---- DOM: screens ----
 const homeScreen = $('home-screen');
@@ -173,7 +202,47 @@ const messagesEl = $('messages');
 const messageInput = $('message-input');
 const sendBtn = $('send-btn');
 const backupBtn = $('backup-btn');
+const invitePeopleBtn = $('invite-people-btn');
 const padBtn = $('pad-btn');
+const topbarMoreWrap = $('topbar-more-wrap');
+const topbarMoreBtn = $('topbar-more-btn');
+const topbarMoreMenu = $('topbar-more-menu');
+const callControlsRow = document.querySelector('#topbar .call-controls');
+// ---- Room mode chip + switcher ----
+const roomModeWrap = $('room-mode-wrap');
+const roomModeBtn = $('room-mode-btn');
+const roomModeMenu = $('room-mode-menu');
+const roomModeIconEl = $('room-mode-icon');
+const roomModeLabelEl = $('room-mode-label');
+const modePickerEl = $('mode-picker');
+// ---- Mode presentation shell (Meet/Gaming/Work/Study/Watch layouts) ----
+const modeShell = $('mode-shell');
+const modeSidebar = $('mode-sidebar');
+const modeMain = $('mode-main');
+const modeSecondary = $('mode-secondary');
+const modeBottombar = $('mode-bottombar');
+const modeSidebarToggleBtn = $('mode-sidebar-toggle-btn');
+const modeSidebarBackdrop = $('mode-sidebar-backdrop');
+function closeMobileSidebar() {
+  modeSidebar.classList.remove('mobile-open');
+  modeSidebarBackdrop.classList.remove('mobile-open');
+}
+if (modeSidebarToggleBtn) {
+  modeSidebarToggleBtn.onclick = () => {
+    const opening = !modeSidebar.classList.contains('mobile-open');
+    modeSidebar.classList.toggle('mobile-open', opening);
+    modeSidebarBackdrop.classList.toggle('mobile-open', opening);
+  };
+}
+if (modeSidebarBackdrop) modeSidebarBackdrop.onclick = closeMobileSidebar;
+const chatAreaEl = document.getElementById('chat-area');
+const composerFooterEl = document.getElementById('composer');
+// Where chat-area/composer/typing-indicator/composer-context/etc. live
+// when nothing has docked them elsewhere — captured once at load so
+// Chat/Custom (and "no active mode shell") can always restore the exact
+// original layout instead of guessing.
+const chatHomeParent = chatAreaEl ? chatAreaEl.parentElement : null;
+const chatHomeNextSibling = chatAreaEl ? chatAreaEl.nextSibling : null;
 const codePadPanel = $('code-pad-panel');
 const codePadTextarea = $('code-pad-textarea');
 const padTabCodeBtn = $('pad-tab-code');
@@ -995,6 +1064,21 @@ function resetChatState() {
 }
 
 // ---------------------------------------------------------------
+// Create room — starting mode picker. Just seeds the room's initial mode;
+// it's stored the same way as everything else in roomState (see below) and
+// can be changed by anyone, anytime, from the in-room mode chip.
+// ---------------------------------------------------------------
+let selectedCreateMode = 'chat';
+if (modePickerEl) {
+  modePickerEl.querySelectorAll('.mode-card').forEach((card) => {
+    card.onclick = () => {
+      selectedCreateMode = card.dataset.mode;
+      modePickerEl.querySelectorAll('.mode-card').forEach((c) => c.classList.toggle('active', c === card));
+    };
+  });
+}
+
+// ---------------------------------------------------------------
 // Create room
 // ---------------------------------------------------------------
 createSubmitBtn.onclick = () => {
@@ -1009,6 +1093,10 @@ createSubmitBtn.onclick = () => {
   manualDisconnect = false;
   pendingRoom = room;
   pendingAction = 'create';
+  // Seed this room's mode before anyone else has connected — a fresh
+  // peer joining later gets it via the normal roomDoc full-sync, same as
+  // the pad/board, so there's no separate "send initial mode" message.
+  roomState.set('mode', selectedCreateMode);
   openSocket(() => {
     ws.send(JSON.stringify({ type: 'create-room', room, id: myId, name: myName, joinMode }));
   });
@@ -1567,6 +1655,11 @@ function showMainScreen() {
   statusText.textContent = 'Peer found, connecting…';
   updateEndRoomVisibility();
   updateRoomControlsEnabled();
+  // Reflects whatever roomState already has (the mode the host picked at
+  // creation, or 'chat' as a default until a full-sync arrives for a
+  // guest who just joined) — later changes flow through the
+  // roomState.observe() hook, this just handles the very first paint.
+  applyRoomMode(roomState.get('mode') || 'chat');
 }
 
 // The host's only way out is "End room" (permanent, for everyone) — there's
@@ -1582,14 +1675,49 @@ function updateEndRoomVisibility() {
 // ---------------------------------------------------------------
 // End room / Leave
 // ---------------------------------------------------------------
+// In-app replacement for window.confirm() — a blocking native dialog here
+// would (and, found live, actually did) freeze the tab's input entirely in
+// some automation/embedding contexts, and looks out of place next to the
+// rest of the app's custom UI. Mirrors the attachment-preview overlay's
+// look (dark backdrop, centered panel card) rather than introducing a new
+// visual language.
+function showConfirmOverlay({ title, body, confirmLabel, onConfirm }) {
+  const existing = document.getElementById('confirm-overlay');
+  if (existing) existing.remove();
+  const overlay = document.createElement('div');
+  overlay.id = 'confirm-overlay';
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:220;background:rgba(8,10,14,0.85);display:flex;align-items:center;justify-content:center;';
+  const card = document.createElement('div');
+  card.style.cssText = 'width:min(380px, calc(100vw - 32px));background:var(--panel);border:1px solid #2a323e;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:14px;';
+  card.innerHTML = `
+    <div style="font-weight:700;font-size:16px;">${escapeHtml(title)}</div>
+    <div style="color:var(--muted);font-size:13.5px;line-height:1.4;">${escapeHtml(body)}</div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;">
+      <button type="button" id="confirm-overlay-cancel">Cancel</button>
+      <button type="button" id="confirm-overlay-confirm" class="danger">${escapeHtml(confirmLabel)}</button>
+    </div>
+  `;
+  overlay.appendChild(card);
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  card.querySelector('#confirm-overlay-cancel').onclick = close;
+  card.querySelector('#confirm-overlay-confirm').onclick = () => { close(); onConfirm(); };
+}
 endRoomBtn.onclick = () => {
-  if (!confirm("End this room for everyone? This is permanent — you'll need to create a new room to chat again.")) return;
-  manualDisconnect = true;
-  if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
-  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'end-room' }));
-  teardownAllPeerConnections();
-  clearSession();
-  showLobbyEnded();
+  showConfirmOverlay({
+    title: 'End this room?',
+    body: "This ends the room for everyone — you'll need to create a new room to chat again. This can't be undone.",
+    confirmLabel: 'End room',
+    onConfirm: () => {
+      manualDisconnect = true;
+      if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'end-room' }));
+      teardownAllPeerConnections();
+      clearSession();
+      showLobbyEnded();
+    },
+  });
 };
 
 leaveRoomBtn.onclick = () => {
@@ -1980,6 +2108,7 @@ function attachDataChannel(id, channel) {
       addSystemMessage(`Connected to ${entry.name}. Messages are end-to-end encrypted.`);
       sendPadFullSync(id);
       sendBoardFullSync(id);
+      sendRoomFullSync(id);
       attemptResumeTransfersWith(id);
       // Someone joining mid-call has no way to have seen the original
       // 'invite' broadcast — it went out before they were even connected.
@@ -2182,6 +2311,26 @@ function attachDataChannel(id, channel) {
 
     if (payload.kind === 'board-update') {
       handleRemoteBoardUpdate(payload);
+      return;
+    }
+
+    if (payload.kind === 'room-update') {
+      handleRemoteRoomUpdate(payload);
+      return;
+    }
+
+    if (payload.kind === 'reaction') {
+      handleRemoteReaction(payload);
+      return;
+    }
+
+    if (payload.kind === 'caption') {
+      handleRemoteCaption(payload);
+      return;
+    }
+
+    if (payload.kind === 'presence-flag') {
+      handlePresenceFlag(payload);
       return;
     }
 
@@ -4575,8 +4724,16 @@ function setupCallMoreMenu(btn, menu, clipAncestor) {
     if (menu.classList.contains('hidden')) open(); else close();
   };
   // Any actual action inside the menu (switch camera, draw, pop out, ...)
-  // should close it right after, same as tapping outside would.
-  menu.addEventListener('click', (e) => { if (e.target.closest('button')) close(); });
+  // should close it right after, same as tapping outside would — except
+  // buttons that show their own success/failure feedback via flashButton()
+  // (data-defer-close): closing immediately hid that feedback inside a
+  // menu that had already disappeared, so "Invite people" silently copied
+  // the link with zero visible confirmation. Those buttons close the menu
+  // themselves once the flash has had time to be seen.
+  menu.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (btn && !btn.hasAttribute('data-defer-close')) close();
+  });
   document.addEventListener('click', (e) => {
     if (!menu.classList.contains('hidden') && !menu.contains(e.target) && e.target !== btn) close();
   });
@@ -4585,6 +4742,33 @@ function setupCallMoreMenu(btn, menu, clipAncestor) {
 }
 const closeCallMoreMenu = setupCallMoreMenu(callMoreBtn, callMoreMenu, videoArea);
 const closeGroupCallMoreMenu = setupCallMoreMenu(groupCallMoreBtn, groupCallMoreMenu, groupVideoArea);
+
+// Topbar overflow menu (Backup / Invite / Workspace-when-not-pinned) and
+// the room-mode switcher — same reusable open/close behavior, just two
+// more triggers living in the topbar instead of a call control bar. Both
+// live at the top of the screen with nothing clipping them, so neither
+// needs a clipAncestor.
+const closeTopbarMoreMenu = setupCallMoreMenu(topbarMoreBtn, topbarMoreMenu);
+const closeRoomModeMenu = setupCallMoreMenu(roomModeBtn, roomModeMenu);
+
+if (roomModeMenu) {
+  roomModeMenu.querySelectorAll('.mode-menu-item').forEach((item) => {
+    item.onclick = () => {
+      const mode = item.dataset.mode;
+      if (mode && mode !== currentRoomMode) roomState.set('mode', mode);
+    };
+  });
+}
+
+if (invitePeopleBtn) {
+  invitePeopleBtn.onclick = async () => {
+    if (!session) return;
+    const ok = await copyToClipboard(inviteLinkFor(session.room));
+    flashButton(invitePeopleBtn, `<span class="icon icon-inline" data-icon="${ok ? 'check' : 'alertTriangle'}" aria-hidden="true"></span><span>${ok ? 'Copied!' : "Couldn't copy"}</span>`);
+    paintIcons(invitePeopleBtn);
+    setTimeout(() => closeTopbarMoreMenu(), 1100);
+  };
+}
 
 // True Fullscreen API request for mobile — this is what actually hides the
 // browser's address bar (the CSS "full mobile view" alone just fills the
@@ -4691,6 +4875,7 @@ function showVideoArea(opts = {}) {
   const shouldMinimize = mobileCallMQ.matches && opts.startMinimized !== false;
   setMobileMinimized(shouldMinimize);
   updateVideoLayout();
+  refreshCurrentModeShell();
 }
 function hideVideoArea() {
   videoArea.classList.add('hidden');
@@ -4698,6 +4883,7 @@ function hideVideoArea() {
   if (document.fullscreenElement) document.exitFullscreen();
   closePip();
   if (closeCallMoreMenu) closeCallMoreMenu();
+  refreshCurrentModeShell();
 }
 
 function setMobileMinimized(minimized) {
@@ -5465,6 +5651,10 @@ function routeGroupCallTrack(id, track, stream) {
   }
   el.srcObject = stream;
   el.play().catch(() => {});
+  // Same speaking-indicator machinery as the video branch above — Gaming
+  // mode's voice participant list (and Meet's People panel) both want a
+  // "who's talking" signal for audio-only calls too, not just video ones.
+  attachSpeakerAnalyser(id, stream);
 }
 
 function teardownGroupCallAudioWith(id) {
@@ -5787,12 +5977,14 @@ function showGroupCallUI() {
   }
   startGroupCallTimer();
   updateGroupCallBarUI();
+  refreshCurrentModeShell();
 }
 function hideGroupCallUI() {
   if (groupCallBar) groupCallBar.classList.add('hidden');
   hideGroupVideoUI();
   stopGroupCallTimer();
   detachAllSpeakerAnalysers();
+  refreshCurrentModeShell();
 }
 function updateGroupCallBarUI() {
   if (!groupCallBar) return;
@@ -5945,6 +6137,11 @@ async function acceptGroupCall() {
     attachSpeakerAnalyser('self', groupCallLocalStream);
     const inviterEntry = peers.get(groupCallInviterId);
     ensureGroupVideoTile(groupCallInviterId, inviterEntry ? inviterEntry.name : 'Someone');
+  } else {
+    // Voice-only calls get no video tile, but Gaming mode's voice
+    // participant list still wants a speaking indicator — same analyser
+    // machinery as video calls, just without a tile to highlight.
+    attachSpeakerAnalyser('self', groupCallLocalStream);
   }
   for (const [pid, status] of groupCallParticipants) {
     if (status === 'in') maybeConnectGroupCallAudioTo(pid);
@@ -6027,6 +6224,8 @@ function maybeUpgradeActiveCallToGroup() {
     attachSpeakerAnalyser('self', localStream);
     const otherTile = ensureGroupVideoTile(otherId, otherName);
     if (otherTile) otherTile.querySelector('video').srcObject = remoteStream;
+  } else {
+    attachSpeakerAnalyser('self', localStream);
   }
   showGroupCallUI();
   updateTopButtonsDisabled();
@@ -6054,6 +6253,8 @@ async function sendGroupCallInvite(type = 'audio') {
   if (type === 'video') {
     const selfTile = ensureGroupVideoTile('self', 'You');
     if (selfTile) selfTile.querySelector('video').srcObject = groupCallLocalStream;
+    attachSpeakerAnalyser('self', groupCallLocalStream);
+  } else {
     attachSpeakerAnalyser('self', groupCallLocalStream);
   }
   showGroupCallUI();
@@ -6236,6 +6437,8 @@ function handleGroupCallSignal(fromId, payload) {
       attachSpeakerAnalyser('self', localStream);
       const otherTile = ensureGroupVideoTile(otherId, otherName);
       if (otherTile) otherTile.querySelector('video').srcObject = remoteStream;
+    } else {
+      attachSpeakerAnalyser('self', localStream);
     }
     showGroupCallUI();
     updateTopButtonsDisabled();
@@ -6680,6 +6883,2029 @@ function sendPadFullSync(id) {
 }
 
 codePadTextarea.addEventListener('input', () => applyLocalPadDiff(codePadTextarea.value));
+
+// ---------------------------------------------------------------
+// Room mode sync — the room's current UI preset (see Room Modes near the
+// top of this file). This is small, persistent room configuration, kept
+// deliberately separate from ephemeral stuff like cursor position, typing
+// state, or call state. Synced with its own tiny Yjs doc, using the exact
+// same broadcast/full-sync pattern as padDoc/boardDoc above: no second
+// networking system, just one more CRDT doc riding the same data channel.
+// ---------------------------------------------------------------
+const roomDoc = new Y.Doc();
+const roomState = roomDoc.getMap('state');
+
+// ---------------------------------------------------------------
+// Per-mode feature data — every one of these is just another top-level
+// shared type living inside the SAME roomDoc as `state` above, so it rides
+// the exact same broadcast-on-update / full-sync-on-connect machinery for
+// free (see the roomDoc.on('update', ...) and sendRoomFullSync() below).
+// No new networking, no new doc, no new sync path — just more structured
+// state alongside the room's mode. Kept deliberately separate from the
+// per-mode UI code further down (search "MEET MODE", "GAMING MODE", etc.)
+// so the data layer and the presentation layer don't get tangled.
+//
+//   roomTasks     — Work mode: Y.Map<taskId, {title, description,
+//                   assignee, status, priority, dueDate, createdAt}>
+//   roomPolls     — Meet/Study: Y.Map<pollId, {question, options:[string],
+//                   votes:{peerId:optionIndex}, createdBy, open, createdAt}>
+//   roomQna       — Meet: Y.Map<qId, {text, from, upvotes:{peerId:true},
+//                   answered, highlighted, createdAt}>
+//   roomQuiz      — Study: Y.Map<quizId, {question, options:[string],
+//                   correctIndex, answers:{peerId:optionIndex}, createdBy,
+//                   revealed, createdAt}>
+//   roomBreakouts — Meet: Y.Map with 'rooms': {id:{name}} and
+//                   'assignments': {peerId: breakoutId|null}
+//   roomHandRaise — Meet/Study: Y.Map<peerId, true> (persistent per the
+//                   spec — cleared explicitly, not just on disconnect)
+//   roomTimer     — Study: Y.Map {mode, running, startedAt, durationMs,
+//                   remainingMs} — an anchor timestamp + duration rather
+//                   than ticking state, so it doesn't need per-second sync
+//   roomCanvas    — Work: Y.Array<blockId> (order) + Y.Map<blockId,
+//                   {type, text, checked}> for the block-based shared doc
+// ---------------------------------------------------------------
+const roomTasks = roomDoc.getMap('tasks');
+const roomPolls = roomDoc.getMap('polls');
+const roomQna = roomDoc.getMap('qna');
+const roomQuiz = roomDoc.getMap('quiz');
+const roomBreakouts = roomDoc.getMap('breakouts');
+const roomHandRaise = roomDoc.getMap('handRaise');
+const roomTimer = roomDoc.getMap('timer');
+const roomCanvasOrder = roomDoc.getArray('canvasOrder');
+const roomCanvasBlocks = roomDoc.getMap('canvasBlocks');
+const roomWatch = roomDoc.getMap('watch');
+
+function newFeatureId() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+roomDoc.on('update', (update, origin) => {
+  if (origin === 'remote') return;
+  const msg = JSON.stringify({ kind: 'room-update', data: bufToBase64(update) });
+  for (const entry of connectedPeers()) {
+    try { entry.dataChannel.send(msg); } catch {}
+  }
+});
+
+roomState.observe(() => applyRoomMode(roomState.get('mode') || 'chat'));
+
+function handleRemoteRoomUpdate(payload) {
+  if (!payload.data) return;
+  try {
+    Y.applyUpdate(roomDoc, new Uint8Array(base64ToBuf(payload.data)), 'remote');
+  } catch (err) {
+    console.error('room update failed', err);
+  }
+}
+
+// Sends this side's full room state to ONE specific peer, right after the
+// ECDH handshake — same reasoning as sendPadFullSync/sendBoardFullSync: a
+// peer who just joined (or reconnected) has no other way to learn the
+// room's current mode, and doing this redundantly from multiple sides is
+// harmless since Yjs updates are idempotent.
+function sendRoomFullSync(id) {
+  const entry = peers.get(id);
+  if (entry && entry.dataChannel && entry.dataChannel.readyState === 'open') {
+    try {
+      const state = Y.encodeStateAsUpdate(roomDoc);
+      entry.dataChannel.send(JSON.stringify({ kind: 'room-update', data: bufToBase64(state) }));
+    } catch {}
+  }
+}
+
+// Applies a room mode to the UI — updates the mode chip + dropdown
+// checkmark, and moves the Workspace button between the always-visible
+// control row and the "more" overflow menu depending on the mode (pure DOM
+// re-parenting, so its existing click handler/listeners are untouched).
+// Called on every local or remote roomState change, so this is the one
+// place mode-dependent UI actually gets applied — never a page reload,
+// never a re-render of the room itself.
+let currentRoomMode = 'chat';
+function applyRoomMode(mode) {
+  if (!ROOM_MODES.includes(mode)) mode = 'chat';
+  currentRoomMode = mode;
+  const meta = MODE_META[mode];
+  if (roomModeIconEl) roomModeIconEl.textContent = meta.icon;
+  if (roomModeLabelEl) roomModeLabelEl.textContent = meta.label;
+  if (roomModeMenu) {
+    roomModeMenu.querySelectorAll('.mode-menu-item').forEach((item) => {
+      item.classList.toggle('active', item.dataset.mode === mode);
+    });
+  }
+  if (mainScreen) mainScreen.dataset.roomMode = mode;
+  // Pin Workspace into the primary row for Work/Study, otherwise keep it
+  // tucked in the overflow menu alongside Backup/Invite — see
+  // WORKSPACE_PRIMARY_MODES above.
+  if (padBtn && callControlsRow && topbarMoreMenu) {
+    const wantsPrimary = WORKSPACE_PRIMARY_MODES.has(mode);
+    const isPrimary = padBtn.parentElement === callControlsRow;
+    if (wantsPrimary && !isPrimary) {
+      callControlsRow.insertBefore(padBtn, topbarMoreWrap || null);
+    } else if (!wantsPrimary && isPrimary) {
+      topbarMoreMenu.insertBefore(padBtn, topbarMoreMenu.firstChild);
+    }
+  }
+  buildModeShell(mode);
+}
+
+// =================================================================
+// MODE PRESENTATION LAYER
+// =================================================================
+// Everything below turns a room mode into an actual different layout —
+// Discord-style for Gaming, Meet-style for Meet, Slack-style for Work,
+// FigJam-style for Study, Teleparty-style for Watch — WITHOUT duplicating
+// chat, calls, board, or networking. The trick is always the same: the
+// real functional DOM nodes (chat-area, video-area, group-video-area,
+// code-pad-panel) get physically re-parented into named slots
+// (#mode-sidebar / #mode-main / #mode-secondary / #mode-bottombar, see
+// index.html) for the modes that want a different arrangement, and moved
+// straight back to their original spot for Chat/Custom, which keep
+// today's layout completely untouched. Re-parenting an existing element
+// (appendChild on a node that's already in the document) moves it without
+// destroying it — same listeners, same video srcObject, same Yjs
+// bindings, it just lives in a different box afterwards.
+//
+// Every mode's *data* (tasks, polls, Q&A, breakouts, hand-raise, timer,
+// canvas, watch playback state) lives in the roomDoc Yjs maps declared
+// above this function, so it's already synced to everyone the instant it
+// changes — the render functions below just read that shared state and
+// paint it; they never hold their own copy of the truth.
+
+function dockPanel(el, className) {
+  if (!el) return;
+  el.classList.add('mode-docked');
+  if (className) el.classList.add(className);
+}
+function undockPanel(el) {
+  if (!el) return;
+  el.classList.remove('mode-docked');
+}
+
+// Moves chat-area/composer back to their static-markup home position and
+// hides them there — split out from restoreChatToHome() below so closing a
+// mode's Chat tab (restoreChatToSecondaryHome) can park the chat elements
+// without also triggering the broader panel-undocking that function does.
+// chat-area/composer only belong on screen at their home position when
+// we're actually in Chat/Custom mode (no mode-shell overlay); every other
+// mode moves them into its own panel while in use and relies on them being
+// invisible the rest of the time. The chat/custom branch of buildModeShell()
+// explicitly un-hides them again since that's the one case they should
+// actually be shown at home.
+function parkChatAtHome() {
+  if (chatAreaEl && chatHomeParent && chatAreaEl.parentElement !== chatHomeParent) {
+    chatHomeParent.insertBefore(chatAreaEl, chatHomeNextSibling);
+  }
+  if (composerFooterEl && chatHomeParent && composerFooterEl.parentElement !== chatHomeParent) {
+    // composer always immediately follows the same run of chat-adjacent
+    // elements it does in the static markup — simplest correct anchor is
+    // "right after chat-area's usual neighbors", which in the static
+    // document is handled by just appending it after chat-area returns;
+    // the elements between them (typing indicator, composer-context,
+    // attachment preview, drop zone) never move, so composer's natural
+    // position relative to chat-area is preserved by CSS flex order
+    // rather than DOM order once both are back under chat-area's parent.
+    chatHomeParent.appendChild(composerFooterEl);
+  }
+  if (chatAreaEl) chatAreaEl.classList.add('hidden');
+  if (composerFooterEl) composerFooterEl.classList.add('hidden');
+}
+
+// Restores chat-area/composer & friends to exactly where they started —
+// called at the top of every layout switch so each mode always builds up
+// from the same known-good baseline instead of layering on top of
+// whatever the previous mode left behind.
+function restoreChatToHome() {
+  parkChatAtHome();
+  [videoArea, groupVideoArea, codePadPanel].forEach(undockPanel);
+}
+
+let modeChatOpen = false; // Meet/Watch: is the side chat panel currently open?
+let workActiveTab = 'chat'; // Work sidebar: which section is showing in #mode-main
+
+// Meet/Gaming/Study/Watch render their main slot based on live call state
+// (inCall / groupCallState / groupCallType). That state can change from
+// call-lifecycle code that knows nothing about room modes (starting,
+// accepting, or ending a 1:1 or group call), so those code paths call this
+// after any such transition to re-run the current mode's layout builder —
+// cheap (it's just re-reading state into innerHTML) and keeps the mode
+// shell from showing a stale "not in a call" placeholder while a call is
+// actually live, or vice versa.
+function refreshCurrentModeShell() {
+  if (!modeShell || !modeShell.classList.contains('active')) return;
+  const mode = modeShell.dataset.roomMode;
+  if (!mode || mode === 'chat' || mode === 'custom') return;
+  buildModeShell(mode);
+}
+
+function buildModeShell(mode) {
+  restoreChatToHome();
+  // Stop Gaming's voice-quality polling interval whenever we leave (or
+  // re-enter) a mode — it was previously started once per Gaming visit and
+  // never stopped, so switching modes repeatedly leaked one live interval
+  // per visit. buildGamingLayout() restarts it immediately below if we're
+  // heading back into Gaming.
+  if (mode !== 'gaming') stopGamingQualityPolling();
+  if (mode !== 'meet') stopMeetCallSync();
+  if (mode !== 'work') stopWorkCallSync();
+  if (modeShell) modeShell.dataset.roomMode = mode;
+  if (!modeShell || !modeMain) return;
+
+  closeMobileSidebar();
+  if (mode === 'chat' || mode === 'custom') {
+    modeShell.classList.remove('active');
+    modeShell.classList.add('hidden');
+    if (modeSidebarToggleBtn) modeSidebarToggleBtn.classList.remove('mobile-visible');
+    // Chat/Custom is the one case chat-area/composer are actually meant to
+    // be visible at their home position — restoreChatToHome() above just
+    // hid them unconditionally, so undo that here.
+    if (chatAreaEl) chatAreaEl.classList.remove('hidden');
+    if (composerFooterEl) composerFooterEl.classList.remove('hidden');
+    return;
+  }
+  modeShell.classList.remove('hidden');
+  modeShell.classList.add('active');
+  modeSidebar.innerHTML = '';
+  modeMain.innerHTML = '';
+  modeSecondary.innerHTML = '';
+  modeBottombar.innerHTML = '';
+  modeSidebar.classList.add('hidden');
+  modeSecondary.classList.remove('hidden');
+  modeSecondary.classList.remove('panel-open');
+  modeBottombar.classList.add('hidden');
+  // Only Gaming (Discord-style channel list) and Work (Slack-style project
+  // nav) actually put content in #mode-sidebar - only those two need the
+  // mobile hamburger toggle that reveals it.
+  if (modeSidebarToggleBtn) modeSidebarToggleBtn.classList.toggle('mobile-visible', mode === 'gaming' || mode === 'work');
+
+  if (mode === 'meet') buildMeetLayout();
+  else if (mode === 'gaming') buildGamingLayout();
+  else if (mode === 'work') buildWorkLayout();
+  else if (mode === 'study') buildStudyLayout();
+  else if (mode === 'watch') buildWatchLayout();
+
+  paintIcons(modeShell);
+}
+
+// ---- Meet mode ---------------------------------------------------
+// Video-dominant, Google Meet-style: the call fills #mode-main, a
+// bottom-centered control bar carries the primary meeting actions, and
+// People/Chat/Activities live in a togglable side panel. If no call is
+// active yet, #mode-main shows a "start the meeting" placeholder instead
+// of an empty box.
+function buildMeetLayout() {
+  modeMain.innerHTML = '<div id="meet-video-slot"></div>';
+  const slot = document.getElementById('meet-video-slot');
+  slot.style.cssText = 'flex:1;min-height:0;display:flex;flex-direction:column;position:relative;';
+  meetCallUiState = null; // force a fresh build below regardless of prior state
+  syncMeetCallUi();
+  if (modeChatOpen) openModeSecondaryPanel(lastMeetPanel || 'people');
+  startMeetCallSync();
+}
+
+function renderMeetVideoSlot(hasGroupVideo, has1to1Video) {
+  const slot = document.getElementById('meet-video-slot');
+  if (!slot) return;
+  slot.innerHTML = '';
+  if (hasGroupVideo) {
+    slot.appendChild(groupVideoArea);
+    dockPanel(groupVideoArea);
+  } else if (has1to1Video) {
+    slot.appendChild(videoArea);
+    dockPanel(videoArea);
+  } else {
+    slot.innerHTML = `
+      <div class="mode-panel-empty" style="margin:auto;">
+        <div style="font-size:15px;margin-bottom:10px;">No one's on camera yet</div>
+        <button id="meet-start-video-btn" class="primary-btn" style="width:auto;margin:0;padding:10px 20px;">Start video</button>
+      </div>`;
+    const startBtn = document.getElementById('meet-start-video-btn');
+    if (startBtn) startBtn.onclick = () => {
+      const others = connectedPeers();
+      if (others.length > 1) sendGroupCallInvite('video');
+      else if (videoCallBtn) videoCallBtn.click();
+    };
+  }
+  const reactionsHost = hasGroupVideo ? groupVideoArea : (has1to1Video ? videoArea : slot);
+  mountReactionsOverlay(reactionsHost);
+  mountCaptionsBar(reactionsHost);
+}
+
+// Same issue class as Gaming's renderGamingMainSlot(): nothing in the call-
+// accept/call-end flow re-renders a mode's docked call panel, so clicking
+// "Start video" from Meet mode's own placeholder left "No one's on camera
+// yet" on screen even after the call connected — only leaving and
+// re-entering Meet mode picked up the new state. This is the single gate
+// for both the video slot and the bottom bar: it only touches the DOM when
+// the call-state signature actually changes, specifically so the sync
+// interval below can run every tick without blowing away an open reaction
+// picker or captions popover (both live inside modeBottombar, which
+// renderMeetBottomBar() fully rebuilds).
+let meetCallUiState = null;
+function syncMeetCallUi() {
+  const hasGroupVideo = groupCallState !== 'idle' && groupCallType === 'video';
+  const has1to1Video = inCall && !isAudioOnlyCall;
+  const inAnyCall = inCall || groupCallState === 'active';
+  const sig = `${hasGroupVideo ? 1 : 0}${has1to1Video ? 1 : 0}${inAnyCall ? 1 : 0}`;
+  if (sig === meetCallUiState) return;
+  meetCallUiState = sig;
+  renderMeetVideoSlot(hasGroupVideo, has1to1Video);
+  renderMeetBottomBar();
+}
+
+let meetCallSyncInterval = null;
+function startMeetCallSync() {
+  if (meetCallSyncInterval) return;
+  meetCallSyncInterval = setInterval(syncMeetCallUi, 1500);
+}
+function stopMeetCallSync() {
+  if (meetCallSyncInterval) { clearInterval(meetCallSyncInterval); meetCallSyncInterval = null; }
+}
+
+function meetBarBtn(id, icon, label, extra = '') {
+  return `<button type="button" class="meet-bar-btn" id="${id}" title="${label}" ${extra}>${meetIconInner(icon)}</button>`;
+}
+
+function renderMeetBottomBar() {
+  modeBottombar.classList.remove('hidden');
+  modeBottombar.innerHTML = `
+    ${meetBarBtn('meet-mic-btn', 'mic', 'Mute/unmute')}
+    ${meetBarBtn('meet-cam-btn', 'video', 'Camera on/off')}
+    <div class="meet-bar-sep"></div>
+    <button type="button" class="meet-bar-btn" id="meet-hand-btn" title="Raise hand">✋</button>
+    <div class="meet-bar-wrap" style="position:relative;">
+      <button type="button" class="meet-bar-btn" id="meet-react-btn" title="Reactions">😊</button>
+    </div>
+    ${meetBarBtn('meet-present-btn', 'screenShare', 'Present screen')}
+    <button type="button" class="meet-bar-btn" id="meet-captions-btn" title="Captions">CC</button>
+    <div class="meet-bar-sep"></div>
+    ${meetBarBtn('meet-chat-btn', 'fileText', 'Chat')}
+    <button type="button" class="meet-bar-btn" id="meet-people-btn" title="People">${meetIconInner('users')}<span id="meet-people-count" class="mode-nav-badge" style="display:none;"></span></button>
+    <button type="button" class="meet-bar-btn" id="meet-activities-btn" title="Activities">✨</button>
+    <div class="meet-bar-sep"></div>
+    <button type="button" class="meet-bar-btn danger" id="meet-leave-btn" title="Leave meeting">${meetIconInner('phoneOff')}</button>
+  `;
+
+  const micBtn = document.getElementById('meet-mic-btn');
+  const camBtn = document.getElementById('meet-cam-btn');
+  const inAnyCall = inCall || (groupCallState === 'active');
+  micBtn.classList.toggle('active', currentMicMuted());
+  camBtn.classList.toggle('active', currentCamOff());
+  micBtn.style.opacity = inAnyCall ? '1' : '0.45';
+  camBtn.style.opacity = (inAnyCall && !isAudioOnlyCall) ? '1' : '0.45';
+  micBtn.onclick = () => { if (inAnyCall) toggleMicUnified(); };
+  camBtn.onclick = () => { if (inAnyCall && groupCallType !== 'audio') toggleCameraUnified(); };
+
+  const handBtn = document.getElementById('meet-hand-btn');
+  handBtn.classList.toggle('active', !!roomHandRaise.get(myId));
+  handBtn.onclick = () => toggleHandRaise();
+
+  document.getElementById('meet-react-btn').onclick = (e) => toggleReactionPicker(e.currentTarget);
+  document.getElementById('meet-present-btn').onclick = () => {
+    if (inAnyCall) { if (panelScreenBtn) panelScreenBtn.click(); }
+    else addSystemMessage('Start or join a call first to present your screen.');
+  };
+  const capBtn = document.getElementById('meet-captions-btn');
+  capBtn.classList.toggle('active', captionsEnabled);
+  capBtn.onclick = () => toggleCaptions(capBtn);
+
+  document.getElementById('meet-chat-btn').onclick = () => toggleModeSecondaryPanel('chat');
+  document.getElementById('meet-people-btn').onclick = () => toggleModeSecondaryPanel('people');
+  document.getElementById('meet-activities-btn').onclick = () => toggleModeSecondaryPanel('activities');
+  document.getElementById('meet-leave-btn').onclick = () => {
+    if (inAnyCall) {
+      if (groupCallState === 'active' || groupCallState === 'available') leaveGroupCall();
+      else if (inCall) endCall();
+    } else {
+      addSystemMessage('Not currently in a call.');
+    }
+  };
+  updateMeetPeopleBadge();
+}
+function meetIconInner(name) { return `<span class="icon-svg" style="width:19px;height:19px;">${svgIconRaw(name)}</span>`; }
+function svgIconRaw(name) { return svgIcon(name).replace(/^<svg class="icon-svg"/, '<svg'); }
+function updateMeetPeopleBadge() {
+  const el = document.getElementById('meet-people-count');
+  if (!el) return;
+  const n = connectedPeers().length + 1;
+  el.textContent = String(n);
+  el.style.display = n > 1 ? 'flex' : 'none';
+}
+
+function currentMicMuted() {
+  if (groupCallState === 'active' || groupCallState === 'available') return groupCallMuted;
+  if (inCall && localStream) {
+    const t = localStream.getAudioTracks()[0];
+    return !!t && !t.enabled;
+  }
+  return false;
+}
+function currentCamOff() {
+  if (groupCallState === 'active' && groupCallType === 'video') return groupCameraOff;
+  if (inCall && !isAudioOnlyCall && localStream) {
+    const t = localStream.getVideoTracks()[0];
+    return !t || !t.enabled;
+  }
+  return false;
+}
+function toggleMicUnified() {
+  if (groupCallState === 'active' || groupCallState === 'available') { if (groupToggleMicBtn) groupToggleMicBtn.click(); else if (groupCallMuteBtn) groupCallMuteBtn.click(); }
+  else if (inCall) toggleMic();
+}
+function toggleCameraUnified() {
+  if (groupCallState === 'active' && groupCallType === 'video') { if (groupToggleCamBtn) groupToggleCamBtn.click(); }
+  else if (inCall && !isAudioOnlyCall) toggleCamera();
+}
+
+// ---- Meet/Watch side panel (Chat / People / Activities) ----
+let lastMeetPanel = 'people';
+function toggleModeSecondaryPanel(which) {
+  if (modeSecondary.classList.contains('panel-open') && lastMeetPanel === which) {
+    modeSecondary.classList.remove('panel-open');
+    modeChatOpen = false;
+    if (which === 'chat') restoreChatToSecondaryHome();
+    return;
+  }
+  openModeSecondaryPanel(which);
+}
+function openModeSecondaryPanel(which) {
+  lastMeetPanel = which;
+  modeChatOpen = true;
+  modeSecondary.classList.add('panel-open');
+  if (which === 'chat') {
+    modeSecondary.innerHTML = '';
+    modeSecondary.appendChild(chatAreaEl);
+    modeSecondary.appendChild(composerFooterEl);
+    // chatAreaEl/composerFooterEl pick up `.hidden` from parkChatAtHome()
+    // whenever they're not the active view — docking them into the
+    // secondary panel here needs to explicitly undo that, otherwise the
+    // panel opens with an invisible chat (the panel itself gets
+    // `.panel-open`, but its two children stay display:none).
+    chatAreaEl.classList.remove('hidden');
+    composerFooterEl.classList.remove('hidden');
+  } else if (which === 'people') {
+    renderPeoplePanel(modeSecondary);
+  } else if (which === 'activities') {
+    renderActivitiesPanel(modeSecondary);
+  } else if (which === 'breakouts') {
+    renderBreakoutsPanel(modeSecondary);
+  } else if (which === 'timer') {
+    renderTimerPanel(modeSecondary);
+  } else if (which === 'quiz') {
+    renderQuizPanel(modeSecondary);
+  }
+}
+function restoreChatToSecondaryHome() {
+  // Chat isn't shown right now but its nodes are still parked inside the
+  // (now-closed) secondary panel — pull them back to the real chat-area
+  // home so they don't just vanish along with the panel's innerHTML on
+  // the next render. Deliberately calling parkChatAtHome() rather than the
+  // full restoreChatToHome() here: that also undocks codePadPanel/videoArea/
+  // groupVideoArea, which is correct when actually switching modes but
+  // wrong here — this runs when merely closing a mode's own Chat tab while
+  // staying in the *same* mode, and undocking the mode's own main-view
+  // panel left Study's whiteboard (and equally Work's Board/Code tab)
+  // undocked and blank until the user manually switched tabs away and back.
+  if (chatAreaEl && chatAreaEl.parentElement === modeSecondary) parkChatAtHome();
+}
+
+// ---- People panel (Meet/Gaming/Watch) -----------------------------
+// One shared renderer for "who's here and what's their state" — reused
+// by Meet's People tab and available to any other mode that wants it.
+// Reads directly from the same peers/groupCall*/roomHandRaise state
+// everything else already uses; holds no state of its own.
+function isPeerSpeaking(id) { return currentActiveSpeakerId === id; }
+function isPeerMuted(id) {
+  if (id === 'self' || id === myId) return currentMicMuted();
+  const st = groupRemoteMediaState.get(id);
+  if (st && typeof st.muted === 'boolean') return st.muted;
+  return false;
+}
+function isPeerCamOff(id) {
+  if (id === 'self' || id === myId) return currentCamOff();
+  const st = groupRemoteMediaState.get(id);
+  if (st && typeof st.camOff === 'boolean') return st.camOff;
+  return true;
+}
+function initialsFor(name) { return (name || '?').trim().slice(0, 1).toUpperCase(); }
+
+function renderPeoplePanel(container) {
+  const others = peerList();
+  container.innerHTML = `
+    <div class="mode-panel">
+      <div class="mode-nav-header">People — ${others.length + 1}</div>
+      <div class="mode-panel-body" id="people-panel-body"></div>
+    </div>`;
+  const body = container.querySelector('#people-panel-body');
+  const rows = [{ id: 'self', name: `${myName || 'You'} (you)` }, ...others.map((p) => ({ id: p.id, name: p.name }))];
+  body.innerHTML = rows.map((r) => {
+    const speaking = isPeerSpeaking(r.id === 'self' ? 'self' : r.id);
+    const muted = isPeerMuted(r.id);
+    const raised = !!roomHandRaise.get(r.id === 'self' ? myId : r.id);
+    return `
+      <div class="people-row">
+        <div class="vp-avatar" style="${speaking ? 'box-shadow:0 0 0 2px var(--accent-2);' : ''}">${initialsFor(r.name)}</div>
+        <span class="people-name">${escapeHtml(r.name)}</span>
+        <span class="people-flags">
+          ${raised ? '<span class="raised">✋</span>' : ''}
+          <span class="icon-svg" style="width:14px;height:14px;${muted ? 'color:var(--danger);' : ''}">${svgIconRaw(muted ? 'micOff' : 'mic')}</span>
+        </span>
+      </div>`;
+  }).join('');
+}
+
+// ---- Activities panel (Meet: Polls / Q&A / Breakout rooms) --------
+function renderActivitiesPanel(container) {
+  container.innerHTML = `
+    <div class="mode-panel">
+      <div class="mode-panel-tabs">
+        <button class="mode-panel-tab active" data-atab="polls">Polls</button>
+        <button class="mode-panel-tab" data-atab="qna">Q&amp;A</button>
+        <button class="mode-panel-tab" data-atab="breakouts">Breakouts</button>
+      </div>
+      <div class="mode-panel-body" id="activities-body"></div>
+    </div>`;
+  container.querySelectorAll('.mode-panel-tab').forEach((tab) => {
+    tab.onclick = () => {
+      container.querySelectorAll('.mode-panel-tab').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      renderActivitiesTab(tab.dataset.atab, container.querySelector('#activities-body'));
+    };
+  });
+  renderActivitiesTab('polls', container.querySelector('#activities-body'));
+}
+function renderActivitiesTab(tab, body) {
+  if (tab === 'polls') renderPollsTab(body);
+  else if (tab === 'qna') renderQnaTab(body);
+  else if (tab === 'breakouts') renderBreakoutsTab(body);
+}
+
+// ---- Reactions (ephemeral — not stored in roomState) --------------
+function toggleReactionPicker(anchorBtn) {
+  let picker = document.getElementById('reaction-picker-popover');
+  if (picker) { picker.remove(); return; }
+  picker = document.createElement('div');
+  picker.id = 'reaction-picker-popover';
+  picker.className = 'call-more-menu reaction-picker';
+  picker.style.cssText = 'position:absolute;top:auto;bottom:56px;left:50%;right:auto;transform:translateX(-50%);display:flex;flex-direction:row;width:max-content;min-width:0;';
+  ['👍', '❤️', '😂', '😮', '👏', '🎉'].forEach((emoji) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = emoji;
+    b.onclick = () => { sendReaction(emoji); picker.remove(); };
+    picker.appendChild(b);
+  });
+  anchorBtn.parentElement.style.position = 'relative';
+  anchorBtn.parentElement.appendChild(picker);
+  setTimeout(() => {
+    document.addEventListener('click', function onDoc(e) {
+      if (!picker.contains(e.target) && e.target !== anchorBtn) { picker.remove(); document.removeEventListener('click', onDoc); }
+    });
+  }, 0);
+}
+function sendReaction(emoji) {
+  broadcastRaw({ kind: 'reaction', emoji, from: myId });
+  showReaction(emoji, myName || 'You');
+}
+function handleRemoteReaction(payload) {
+  const fromEntry = peers.get(payload.from);
+  showReaction(payload.emoji, fromEntry ? fromEntry.name : 'Someone');
+}
+function mountReactionsOverlay(host) {
+  if (!host) return;
+  let overlay = host.querySelector(':scope > #reactions-overlay');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'reactions-overlay';
+    host.style.position = host.style.position || 'relative';
+    host.appendChild(overlay);
+  }
+  currentReactionsHost = overlay;
+}
+let currentReactionsHost = null;
+function showReaction(emoji, fromName) {
+  const host = currentReactionsHost || document.body;
+  const el = document.createElement('div');
+  el.className = 'reaction-float';
+  el.textContent = emoji;
+  el.style.left = (20 + Math.random() * 60) + '%';
+  el.title = fromName;
+  host.appendChild(el);
+  setTimeout(() => el.remove(), 2300);
+}
+
+// ---- Hand raise (persistent — roomHandRaise) -----------------------
+function toggleHandRaise() {
+  if (roomHandRaise.get(myId)) roomHandRaise.delete(myId);
+  else roomHandRaise.set(myId, true);
+  refreshHandRaiseUI();
+}
+// Snapshot used purely to detect raise/lower *transitions* below — the Yjs
+// observer fires on any change but doesn't hand us a before/after diff, so
+// this shadow copy is how we tell "someone just raised" from "still raised".
+let handRaiseSnapshot = new Map();
+roomHandRaise.observe(() => {
+  // Announce raises/lowers in chat so every participant sees it regardless
+  // of mode. Previously this only updated Meet mode's own hand button and
+  // People panel — in Study mode (which has no People panel at all) a
+  // raised hand synced silently with no visible feedback for anyone but
+  // the person who raised it.
+  for (const [pid, val] of roomHandRaise.entries()) {
+    if (val && !handRaiseSnapshot.get(pid)) {
+      const name = pid === myId ? 'You' : (peers.get(pid) ? peers.get(pid).name : 'Someone');
+      addSystemMessage(pid === myId ? 'You raised your hand.' : `${name} raised their hand.`);
+    }
+  }
+  for (const pid of handRaiseSnapshot.keys()) {
+    if (handRaiseSnapshot.get(pid) && !roomHandRaise.get(pid)) {
+      const name = pid === myId ? 'You' : (peers.get(pid) ? peers.get(pid).name : 'Someone');
+      addSystemMessage(pid === myId ? 'You lowered your hand.' : `${name} lowered their hand.`);
+    }
+  }
+  handRaiseSnapshot = new Map(roomHandRaise.entries());
+  refreshHandRaiseUI();
+});
+function refreshHandRaiseUI() {
+  const iRaised = !!roomHandRaise.get(myId);
+  const handBtn = document.getElementById('meet-hand-btn');
+  if (handBtn) handBtn.classList.toggle('active', iRaised);
+  const studyHandBtn = document.getElementById('study-hand-btn');
+  if (studyHandBtn) studyHandBtn.classList.toggle('active', iRaised);
+  if (modeChatOpen && lastMeetPanel === 'people') renderPeoplePanel(modeSecondary);
+  const anyRaised = [...roomHandRaise.entries()].some(([, v]) => v);
+  const peopleBtn = document.getElementById('meet-people-btn');
+  if (peopleBtn) peopleBtn.classList.toggle('active', anyRaised);
+}
+
+// ---- Captions (Web Speech API on local mic, broadcast transcript) --
+let captionsEnabled = false;
+let speechRecognizer = null;
+const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+function toggleCaptions(btn) {
+  if (!SpeechRecognitionCtor) {
+    addSystemMessage("Captions aren't supported in this browser — try Chrome or Edge.");
+    return;
+  }
+  captionsEnabled = !captionsEnabled;
+  if (btn) btn.classList.toggle('active', captionsEnabled);
+  if (captionsEnabled) startCaptions(); else stopCaptions();
+}
+function startCaptions() {
+  try {
+    speechRecognizer = new SpeechRecognitionCtor();
+    speechRecognizer.continuous = true;
+    speechRecognizer.interimResults = true;
+    speechRecognizer.lang = navigator.language || 'en-US';
+    speechRecognizer.onresult = (e) => {
+      const res = e.results[e.results.length - 1];
+      const text = res[0].transcript.trim();
+      if (!text) return;
+      showCaption(myName || 'You', text);
+      if (res.isFinal) broadcastRaw({ kind: 'caption', text, from: myId });
+    };
+    speechRecognizer.onerror = () => {};
+    speechRecognizer.onend = () => { if (captionsEnabled) { try { speechRecognizer.start(); } catch {} } };
+    speechRecognizer.start();
+  } catch {
+    addSystemMessage('Could not start captions on this device.');
+    captionsEnabled = false;
+  }
+}
+function stopCaptions() {
+  if (speechRecognizer) { try { speechRecognizer.onend = null; speechRecognizer.stop(); } catch {} speechRecognizer = null; }
+  hideCaption();
+}
+function handleRemoteCaption(payload) {
+  const fromEntry = peers.get(payload.from);
+  showCaption(fromEntry ? fromEntry.name : 'Someone', payload.text);
+}
+let captionHideTimer = null;
+function mountCaptionsBar(host) {
+  if (!host) return;
+  let bar = host.querySelector(':scope > #captions-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'captions-bar';
+    host.appendChild(bar);
+  }
+  currentCaptionsBar = bar;
+}
+let currentCaptionsBar = null;
+function showCaption(name, text) {
+  const bar = currentCaptionsBar;
+  if (!bar) return;
+  bar.textContent = `${name}: ${text}`;
+  bar.classList.add('showing');
+  if (captionHideTimer) clearTimeout(captionHideTimer);
+  captionHideTimer = setTimeout(hideCaption, 4000);
+}
+function hideCaption() { if (currentCaptionsBar) currentCaptionsBar.classList.remove('showing'); }
+
+// ---- Polls (Meet + Study — same engine, both just render into a tab) --
+// Stored as plain objects keyed by id in roomPolls (a flat Yjs Map) —
+// simple last-write-wins per poll, which is the right tradeoff for a
+// lightweight room poll (occasional simultaneous votes on the exact same
+// poll self-correct on the next render; this isn't a ledger).
+function createPoll(question, options) {
+  const id = newFeatureId();
+  roomPolls.set(id, { question, options, votes: {}, createdBy: myId, open: true, createdAt: Date.now() });
+}
+function voteOnPoll(pollId, optionIndex) {
+  const poll = roomPolls.get(pollId);
+  if (!poll || !poll.open) return;
+  const votes = { ...poll.votes, [myId]: optionIndex };
+  roomPolls.set(pollId, { ...poll, votes });
+}
+function closePoll(pollId) {
+  const poll = roomPolls.get(pollId);
+  if (!poll) return;
+  roomPolls.set(pollId, { ...poll, open: false });
+}
+function deletePoll(pollId) { roomPolls.delete(pollId); }
+
+function renderPollsTab(body) {
+  const polls = [...roomPolls.entries()].sort((a, b) => b[1].createdAt - a[1].createdAt);
+  body.innerHTML = `
+    <div class="poll-create-form">
+      <input type="text" id="poll-q-input" placeholder="Ask a question…" maxlength="140" />
+      <input type="text" id="poll-opts-input" placeholder="Options, comma-separated (e.g. Yes, No, Maybe)" maxlength="200" />
+      <button type="button" class="secondary-btn" id="poll-create-btn" style="width:100%;">Create poll</button>
+    </div>
+    <div id="polls-list"></div>
+  `;
+  body.querySelector('#poll-create-btn').onclick = () => {
+    const q = body.querySelector('#poll-q-input').value.trim();
+    const opts = body.querySelector('#poll-opts-input').value.split(',').map((s) => s.trim()).filter(Boolean);
+    if (!q || opts.length < 2) { addSystemMessage('A poll needs a question and at least 2 options.'); return; }
+    createPoll(q, opts.slice(0, 8));
+    body.querySelector('#poll-q-input').value = '';
+    body.querySelector('#poll-opts-input').value = '';
+  };
+  const list = body.querySelector('#polls-list');
+  if (polls.length === 0) { list.innerHTML = '<div class="mode-panel-empty">No polls yet.</div>'; return; }
+  list.innerHTML = polls.map(([id, poll]) => {
+    const total = Object.keys(poll.votes).length;
+    const myVote = poll.votes[myId];
+    const optionsHtml = poll.options.map((opt, i) => {
+      const count = Object.values(poll.votes).filter((v) => v === i).length;
+      const pct = total ? Math.round((count / total) * 100) : 0;
+      return `<div class="poll-option ${myVote === i ? 'voted' : ''}" data-poll="${id}" data-opt="${i}">
+        <div class="poll-option-fill" style="width:${pct}%;"></div>
+        <div class="poll-option-label"><span>${escapeHtml(opt)}</span><span>${pct}% (${count})</span></div>
+      </div>`;
+    }).join('');
+    const isMine = poll.createdBy === myId;
+    return `<div class="poll-card">
+      <div class="poll-question">${escapeHtml(poll.question)}</div>
+      ${optionsHtml}
+      <div class="poll-meta"><span>${total} vote${total === 1 ? '' : 's'} · ${poll.open ? 'Open' : 'Closed'}</span>
+      ${isMine ? `<span><button type="button" data-close-poll="${id}" style="background:none;border:none;color:var(--muted);cursor:pointer;">${poll.open ? 'Close' : 'Delete'}</button></span>` : ''}</div>
+    </div>`;
+  }).join('');
+  list.querySelectorAll('.poll-option').forEach((el) => {
+    el.onclick = () => voteOnPoll(el.dataset.poll, Number(el.dataset.opt));
+  });
+  list.querySelectorAll('[data-close-poll]').forEach((btn) => {
+    btn.onclick = () => {
+      const id = btn.dataset.closePoll;
+      const poll = roomPolls.get(id);
+      if (poll && poll.open) closePoll(id); else deletePoll(id);
+    };
+  });
+}
+roomPolls.observe(() => { if (document.getElementById('polls-list')) renderPollsTab(document.getElementById('polls-list').parentElement); });
+
+// ---- Q&A (Meet) -----------------------------------------------------
+function submitQuestion(text) {
+  const id = newFeatureId();
+  roomQna.set(id, { text, from: myId, fromName: myName || 'Someone', upvotes: {}, answered: false, highlighted: false, createdAt: Date.now() });
+}
+function toggleUpvote(id) {
+  const q = roomQna.get(id);
+  if (!q) return;
+  const upvotes = { ...q.upvotes };
+  if (upvotes[myId]) delete upvotes[myId]; else upvotes[myId] = true;
+  roomQna.set(id, { ...q, upvotes });
+}
+function markAnswered(id) { const q = roomQna.get(id); if (q) roomQna.set(id, { ...q, answered: !q.answered }); }
+function toggleHighlight(id) { const q = roomQna.get(id); if (q) roomQna.set(id, { ...q, highlighted: !q.highlighted }); }
+function removeQuestion(id) { roomQna.delete(id); }
+
+function renderQnaTab(body) {
+  const isHost = !!(session && session.isInitiator);
+  const items = [...roomQna.entries()].sort((a, b) => {
+    if (a[1].highlighted !== b[1].highlighted) return a[1].highlighted ? -1 : 1;
+    const av = Object.keys(a[1].upvotes).length, bv = Object.keys(b[1].upvotes).length;
+    if (av !== bv) return bv - av;
+    return a[1].createdAt - b[1].createdAt;
+  });
+  body.innerHTML = `
+    <div class="poll-create-form">
+      <input type="text" id="qna-input" placeholder="Ask a question…" maxlength="240" />
+      <button type="button" class="secondary-btn" id="qna-submit-btn" style="width:100%;">Submit question</button>
+    </div>
+    <div id="qna-list"></div>
+  `;
+  body.querySelector('#qna-submit-btn').onclick = () => {
+    const input = body.querySelector('#qna-input');
+    const text = input.value.trim();
+    if (!text) return;
+    submitQuestion(text);
+    input.value = '';
+  };
+  const list = body.querySelector('#qna-list');
+  if (items.length === 0) { list.innerHTML = '<div class="mode-panel-empty">No questions yet.</div>'; return; }
+  list.innerHTML = items.map(([id, q]) => `
+    <div class="qna-card ${q.answered ? 'answered' : ''} ${q.highlighted ? 'highlighted' : ''}">
+      <div class="qna-text">${escapeHtml(q.text)}</div>
+      <div class="qna-meta">
+        <span>${escapeHtml(q.fromName || 'Someone')}</span>
+        <button type="button" data-upvote="${id}" class="${q.upvotes[myId] ? 'upvoted' : ''}">▲ ${Object.keys(q.upvotes).length}</button>
+        ${isHost ? `<button type="button" data-highlight="${id}">${q.highlighted ? 'Unhighlight' : 'Highlight'}</button>
+        <button type="button" data-answered="${id}">${q.answered ? 'Reopen' : 'Mark answered'}</button>
+        <button type="button" data-remove="${id}">Remove</button>` : ''}
+      </div>
+    </div>`).join('');
+  list.querySelectorAll('[data-upvote]').forEach((b) => b.onclick = () => toggleUpvote(b.dataset.upvote));
+  list.querySelectorAll('[data-highlight]').forEach((b) => b.onclick = () => toggleHighlight(b.dataset.highlight));
+  list.querySelectorAll('[data-answered]').forEach((b) => b.onclick = () => markAnswered(b.dataset.answered));
+  list.querySelectorAll('[data-remove]').forEach((b) => b.onclick = () => removeQuestion(b.dataset.remove));
+}
+roomQna.observe(() => { if (document.getElementById('qna-list')) renderQnaTab(document.getElementById('qna-list').parentElement); });
+
+// ---- Breakout rooms (Meet) -------------------------------------------
+// Logical grouping, not separate signaling rooms — everyone stays on the
+// same P2P mesh/room the whole time (per the architecture rules: no
+// second networking system). Being "in" a breakout just means: your
+// group-call audio/video from peers outside your breakout gets muted
+// locally, and chat messages you send while assigned get tagged with your
+// breakout id so the message list can show/hide them appropriately. The
+// host can always see everyone (no filtering applied to the host's own
+// call/chat rendering) so they can float between rooms.
+function breakoutState() {
+  return { rooms: roomBreakouts.get('rooms') || {}, assignments: roomBreakouts.get('assignments') || {} };
+}
+function createBreakoutRoom(name) {
+  const { rooms } = breakoutState();
+  const id = newFeatureId();
+  roomBreakouts.set('rooms', { ...rooms, [id]: { name: name || `Room ${Object.keys(rooms).length + 1}` } });
+}
+function renameBreakoutRoom(id, name) {
+  const { rooms } = breakoutState();
+  if (!rooms[id]) return;
+  roomBreakouts.set('rooms', { ...rooms, [id]: { ...rooms[id], name } });
+}
+function closeBreakoutRoom(id) {
+  const { rooms, assignments } = breakoutState();
+  const newRooms = { ...rooms }; delete newRooms[id];
+  const newAssign = { ...assignments };
+  for (const pid of Object.keys(newAssign)) { if (newAssign[pid] === id) delete newAssign[pid]; }
+  roomBreakouts.set('rooms', newRooms);
+  roomBreakouts.set('assignments', newAssign);
+  applyBreakoutFiltering();
+}
+function assignToBreakout(peerId, roomId) {
+  const { assignments } = breakoutState();
+  roomBreakouts.set('assignments', { ...assignments, [peerId]: roomId || null });
+  applyBreakoutFiltering();
+}
+function closeAllBreakouts() {
+  roomBreakouts.set('rooms', {});
+  roomBreakouts.set('assignments', {});
+  applyBreakoutFiltering();
+}
+function myBreakoutId() { return breakoutState().assignments[myId] || null; }
+// Applies local media muting based on breakout assignment — the host
+// (session.isInitiator) never filters their own view, matching "host can
+// still see/hear everyone" expectations for a room facilitator.
+function applyBreakoutFiltering() {
+  const isHost = !!(session && session.isInitiator);
+  const mine = myBreakoutId();
+  for (const [id, el] of groupCallAudioEls) {
+    const theirs = breakoutState().assignments[id] || null;
+    const sameRoom = isHost || mine === theirs;
+    el.muted = !sameRoom;
+  }
+  for (const [id, tile] of groupVideoTiles) {
+    if (id === 'self') continue;
+    const theirs = breakoutState().assignments[id] || null;
+    const sameRoom = isHost || mine === theirs;
+    tile.classList.toggle('breakout-hidden', !sameRoom);
+    const v = tile.querySelector('video');
+    if (v) v.muted = !sameRoom;
+  }
+}
+roomBreakouts.observe(() => {
+  applyBreakoutFiltering();
+  const panel = document.getElementById('breakouts-list');
+  if (panel) renderBreakoutsTab(panel.parentElement);
+});
+
+function renderBreakoutsPanel(container) { renderActivitiesPanel(container); container.querySelectorAll('[data-atab="breakouts"]').forEach((t) => t.click()); }
+function renderBreakoutsTab(body) {
+  const isHost = !!(session && session.isInitiator);
+  const { rooms, assignments } = breakoutState();
+  const roomIds = Object.keys(rooms);
+  const allPeople = [{ id: myId, name: myName || 'You' }, ...peerList().map((p) => ({ id: p.id, name: p.name }))];
+  body.innerHTML = `
+    ${isHost ? `<button type="button" class="secondary-btn" id="bo-create-btn" style="width:100%;margin-bottom:10px;">+ Create breakout room</button>` : ''}
+    <div id="breakouts-list"></div>
+    ${isHost && roomIds.length ? `<button type="button" class="secondary-btn" id="bo-close-all-btn" style="width:100%;margin-top:8px;">Bring everyone back</button>` : ''}
+  `;
+  if (isHost) {
+    body.querySelector('#bo-create-btn').onclick = () => createBreakoutRoom();
+    const closeAllBtn = body.querySelector('#bo-close-all-btn');
+    if (closeAllBtn) closeAllBtn.onclick = () => closeAllBreakouts();
+  }
+  const list = body.querySelector('#breakouts-list');
+  if (roomIds.length === 0) { list.innerHTML = '<div class="mode-panel-empty">No breakout rooms yet.</div>'; return; }
+  list.innerHTML = roomIds.map((id) => {
+    const members = allPeople.filter((p) => assignments[p.id] === id);
+    return `<div class="breakout-room-card">
+      <div class="breakout-room-title"><span>${escapeHtml(rooms[id].name)}</span>
+      ${isHost ? `<button type="button" data-close-bo="${id}" style="background:none;border:none;color:var(--muted);cursor:pointer;">✕</button>` : ''}</div>
+      <div>${members.map((m) => `<span class="breakout-member-chip">${escapeHtml(m.name)}</span>`).join('') || '<span class="mode-panel-empty" style="padding:4px 0;">Empty</span>'}</div>
+      ${isHost ? `<select data-assign-bo="${id}" style="margin-top:8px;width:100%;padding:5px;border-radius:6px;background:var(--panel);color:var(--text);border:1px solid #2a323e;">
+        <option value="">Move someone in…</option>
+        ${allPeople.filter((p) => assignments[p.id] !== id).map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('')}
+      </select>` : ''}
+    </div>`;
+  }).join('');
+  if (isHost) {
+    list.querySelectorAll('[data-close-bo]').forEach((b) => b.onclick = () => closeBreakoutRoom(b.dataset.closeBo));
+    list.querySelectorAll('[data-assign-bo]').forEach((sel) => {
+      sel.onchange = () => { if (sel.value) { assignToBreakout(sel.value, sel.dataset.assignBo); sel.value = ''; } };
+    });
+  }
+}
+
+// ---- Gaming mode -------------------------------------------------
+// Discord-style: a left rail carries room identity + a chat entry point +
+// the live voice participant list + quick controls; the main area is
+// reserved for whatever's actually being shared (a stream/screen-share or
+// video call). Voice-first — the always-visible controls are mute/
+// deafen/camera/screen-share/leave, exactly what someone mid-game needs
+// without hunting through menus.
+let deafened = false;
+let pushToTalkEnabled = false;
+let pushToTalkHeld = false;
+const participantVolumes = new Map(); // peerId -> 0..1, local listening preference only (never synced)
+let gamingQualityInterval = null;
+
+function buildGamingLayout() {
+  modeSidebar.classList.remove('hidden');
+  modeSidebar.innerHTML = `
+    <div class="mode-nav-header">🎮 Room</div>
+    <button type="button" class="mode-nav-item" id="gaming-chat-nav"><span class="icon-svg" style="width:16px;height:16px;">${svgIconRaw('fileText')}</span> Chat</button>
+    <div class="mode-nav-section">Voice — <span id="gaming-voice-count">0</span></div>
+    <div class="voice-participant-list" id="gaming-voice-list"></div>
+    <div class="gaming-quick-controls" id="gaming-quick-controls"></div>
+  `;
+  document.getElementById('gaming-chat-nav').onclick = () => toggleModeSecondaryPanel('chat');
+  renderGamingQuickControls();
+  renderVoiceParticipantList();
+
+  modeMain.innerHTML = '<div id="gaming-main-slot"></div>';
+  const slot = document.getElementById('gaming-main-slot');
+  slot.style.cssText = 'flex:1;min-height:0;display:flex;flex-direction:column;position:relative;background:#000;';
+  gamingVoiceUiState = null; // force a fresh build below regardless of prior state
+  renderGamingMainSlot(true);
+  mountReactionsOverlay(slot);
+  startGamingQualityPolling();
+}
+
+// Tracks the last-rendered voice/call state so renderGamingMainSlot() can
+// skip rebuilding the slot (which would tear down a live <video>/<audio>
+// element mid-call) unless something actually changed. Called both at
+// mode-entry and on every quality-poll tick, since nothing else in the
+// call-accept/call-end flow knows to refresh a mode's docked panel —
+// without this, clicking "Join voice" from inside Gaming mode left the
+// placeholder ("Not in voice yet") on screen even after the call connected.
+let gamingVoiceUiState = null;
+function renderGamingMainSlot(force) {
+  const slot = document.getElementById('gaming-main-slot');
+  if (!slot) return;
+  const inVoice = groupCallState === 'active' || groupCallState === 'available';
+  const hasVideo = inVoice && groupCallType === 'video';
+  const has1to1Video = inCall && !isAudioOnlyCall;
+  const sig = `${hasVideo ? 1 : 0}${has1to1Video ? 1 : 0}${(inVoice || inCall) ? 1 : 0}`;
+  if (!force && sig === gamingVoiceUiState) return;
+  gamingVoiceUiState = sig;
+  const showingVoice = inVoice || inCall;
+  slot.innerHTML = '';
+  if (hasVideo) { slot.appendChild(groupVideoArea); dockPanel(groupVideoArea); }
+  else if (has1to1Video) { slot.appendChild(videoArea); dockPanel(videoArea); }
+  else {
+    slot.innerHTML = `<div class="mode-panel-empty" style="margin:auto;color:var(--muted);">
+      <div style="font-size:15px;margin-bottom:10px;">${showingVoice ? 'Voice connected — no stream or camera active' : 'Not in voice yet'}</div>
+      ${!showingVoice ? '<button type="button" class="primary-btn" id="gaming-join-voice-btn" style="width:auto;margin:0;padding:10px 20px;">Join voice</button>' : '<button type="button" class="secondary-btn" id="gaming-share-btn">Share screen</button>'}
+    </div>`;
+    const joinBtn = document.getElementById('gaming-join-voice-btn');
+    if (joinBtn) joinBtn.onclick = () => {
+      const others = connectedPeers();
+      if (others.length > 1) sendGroupCallInvite('audio');
+      else if (audioCallBtn) audioCallBtn.click();
+    };
+    const shareBtn = document.getElementById('gaming-share-btn');
+    if (shareBtn) shareBtn.onclick = () => addSystemMessage('Start a video call or turn your camera on to share a stream.');
+  }
+  mountReactionsOverlay(slot);
+}
+
+function renderGamingQuickControls() {
+  const el = document.getElementById('gaming-quick-controls');
+  if (!el) return;
+  const inVoice = groupCallState === 'active' || groupCallState === 'available' || inCall;
+  el.innerHTML = `
+    <button type="button" id="gq-mic-btn" title="Mute/unmute">${meetIconInner('mic')}</button>
+    <button type="button" id="gq-deafen-btn" title="Deafen">${meetIconInner('micOff')}</button>
+    <button type="button" id="gq-cam-btn" title="Camera">${meetIconInner('video')}</button>
+    <button type="button" id="gq-ptt-btn" title="Push-to-talk (hold Space)">PTT</button>
+    <button type="button" id="gq-leave-btn" class="danger-active" title="Leave voice" style="${inVoice ? '' : 'display:none;'}">${meetIconInner('phoneOff')}</button>
+  `;
+  const micBtn = el.querySelector('#gq-mic-btn');
+  micBtn.classList.toggle('active', currentMicMuted());
+  micBtn.onclick = () => toggleMicUnified();
+  const deafenBtn = el.querySelector('#gq-deafen-btn');
+  deafenBtn.classList.toggle('danger-active', deafened);
+  deafenBtn.onclick = () => toggleDeafen();
+  const camBtn = el.querySelector('#gq-cam-btn');
+  camBtn.style.opacity = (groupCallType === 'video' || (inCall && !isAudioOnlyCall)) ? '1' : '0.4';
+  camBtn.onclick = () => toggleCameraUnified();
+  const pttBtn = el.querySelector('#gq-ptt-btn');
+  pttBtn.classList.toggle('active', pushToTalkEnabled);
+  pttBtn.onclick = () => togglePushToTalk(pttBtn);
+  const leaveBtn = el.querySelector('#gq-leave-btn');
+  if (leaveBtn) leaveBtn.onclick = () => { if (groupCallState !== 'idle') leaveGroupCall(); else if (inCall) endCall(); };
+}
+
+function toggleDeafen() {
+  deafened = !deafened;
+  for (const el of groupCallAudioEls.values()) el.muted = deafened;
+  for (const tile of groupVideoTiles.values()) {
+    if (tile.dataset.peerId === 'self') continue;
+    const v = tile.querySelector('video');
+    if (v) v.muted = deafened;
+  }
+  // Discord convention: deafening also mutes your own mic, since there's
+  // no point talking into a call you can't hear.
+  if (deafened && !currentMicMuted()) toggleMicUnified();
+  renderGamingQuickControls();
+  broadcastRaw({ kind: 'presence-flag', flag: 'deafened', value: deafened, from: myId });
+}
+
+function togglePushToTalk(btn) {
+  pushToTalkEnabled = !pushToTalkEnabled;
+  if (btn) btn.classList.toggle('active', pushToTalkEnabled);
+  if (pushToTalkEnabled && !currentMicMuted()) toggleMicUnified(); // start muted, hold-to-talk
+}
+document.addEventListener('keydown', (e) => {
+  if (!pushToTalkEnabled || pushToTalkHeld) return;
+  if (e.code !== 'Space') return;
+  const tag = (e.target && e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || (e.target && e.target.isContentEditable)) return;
+  pushToTalkHeld = true;
+  if (currentMicMuted()) toggleMicUnified();
+});
+document.addEventListener('keyup', (e) => {
+  if (!pushToTalkEnabled || e.code !== 'Space') return;
+  pushToTalkHeld = false;
+  if (!currentMicMuted()) toggleMicUnified();
+});
+
+function renderVoiceParticipantList() {
+  const list = document.getElementById('gaming-voice-list');
+  const countEl = document.getElementById('gaming-voice-count');
+  if (!list) return;
+  const inVoice = groupCallState === 'active' || groupCallState === 'available';
+  const rows = inVoice
+    ? [{ id: 'self', name: myName || 'You' }, ...[...groupCallParticipants.entries()].filter(([, s]) => s === 'in').map(([pid]) => { const p = peers.get(pid); return { id: pid, name: p ? p.name : 'Someone' }; })]
+    : (inCall ? [{ id: 'self', name: myName || 'You' }, { id: callEligiblePeer() ? callEligiblePeer().id : 'peer', name: callEligiblePeer() ? callEligiblePeer().name : 'Peer' }] : []);
+  if (countEl) countEl.textContent = String(rows.length);
+  if (rows.length === 0) { list.innerHTML = '<div class="mode-panel-empty" style="padding:14px 6px;">Not in voice</div>'; return; }
+  list.innerHTML = rows.map((r) => {
+    const speaking = isPeerSpeaking(r.id === 'self' ? 'self' : r.id);
+    const muted = isPeerMuted(r.id);
+    const quality = r.id === 'self' ? 'good' : (participantQuality.get(r.id) || 'good');
+    return `<div class="voice-participant ${speaking ? 'speaking' : ''}" data-vp="${r.id}">
+      <div class="vp-avatar">${initialsFor(r.name)}</div>
+      <span class="vp-name">${escapeHtml(r.name)}${r.id === 'self' ? ' (you)' : ''}</span>
+      <span class="vp-flags">
+        <span class="vp-quality-dot ${quality}" title="Connection: ${quality}"></span>
+        ${deafened && r.id === 'self' ? '<span class="vp-deafened icon-svg" style="width:13px;height:13px;">' + svgIconRaw('micOff') + '</span>' : ''}
+        <span class="${muted ? 'vp-muted' : ''} icon-svg" style="width:13px;height:13px;">${svgIconRaw(muted ? 'micOff' : 'mic')}</span>
+      </span>
+    </div>
+    ${r.id !== 'self' ? `<div class="vp-volume-row"><input type="range" min="0" max="100" value="${Math.round((participantVolumes.get(r.id) ?? 1) * 100)}" data-vol="${r.id}" title="Volume for ${escapeHtml(r.name)}" /></div>` : ''}`;
+  }).join('');
+  list.querySelectorAll('[data-vol]').forEach((input) => {
+    input.oninput = () => {
+      const id = input.dataset.vol;
+      const v = Number(input.value) / 100;
+      participantVolumes.set(id, v);
+      const audioEl = groupCallAudioEls.get(id);
+      if (audioEl) audioEl.volume = v;
+      const tile = groupVideoTiles.get(id);
+      if (tile) { const vEl = tile.querySelector('video'); if (vEl) vEl.volume = v; }
+    };
+  });
+}
+
+// ---- Per-participant connection quality (Gaming voice list) --------
+// This tick also doubles as the general "did the call state change while
+// we're sitting in Gaming mode" heartbeat — renderGamingMainSlot() and
+// renderGamingQuickControls() are cheap no-ops when nothing changed (see
+// their internal diffing), so calling them every tick is safe and is what
+// makes the "Join voice" button actually reflect a call connecting without
+// requiring the user to leave and re-enter Gaming mode.
+const participantQuality = new Map();
+async function pollParticipantQuality() {
+  renderGamingQuickControls();
+  renderGamingMainSlot();
+  const inVoice = groupCallState === 'active' || groupCallState === 'available';
+  if (inVoice || inCall) {
+    const ids = inVoice ? [...groupCallParticipants.entries()].filter(([, s]) => s === 'in').map(([pid]) => pid) : (callEligiblePeer() ? [callEligiblePeer().id] : []);
+    for (const id of ids) {
+      const entry = peers.get(id);
+      if (!entry || !entry.pc) continue;
+      try {
+        const found = await getSelectedCandidatePair(entry.pc);
+        const rtt = found && typeof found.pair.currentRoundTripTime === 'number' ? found.pair.currentRoundTripTime * 1000 : null;
+        let q = 'good';
+        if (rtt === null) q = 'good';
+        else if (rtt > 250) q = 'poor';
+        else if (rtt > 100) q = 'fair';
+        participantQuality.set(id, q);
+      } catch { /* stats are a nice-to-have */ }
+    }
+  }
+  // Always refresh the list (not just when inVoice/inCall) so it correctly
+  // clears back to "Not in voice" the moment a call ends, instead of
+  // showing stale participants until the mode is re-entered.
+  const list = document.getElementById('gaming-voice-list');
+  if (list) renderVoiceParticipantList();
+}
+function startGamingQualityPolling() {
+  if (gamingQualityInterval) return;
+  gamingQualityInterval = setInterval(pollParticipantQuality, 1500);
+  pollParticipantQuality();
+}
+function stopGamingQualityPolling() {
+  if (gamingQualityInterval) { clearInterval(gamingQualityInterval); gamingQualityInterval = null; }
+}
+
+function handlePresenceFlag(payload) {
+  // Currently just "deafened" — a lightweight ephemeral presence signal,
+  // same spirit as the existing mute/cam-off broadcasts, shown as a badge
+  // rather than persisted anywhere.
+  if (payload.flag === 'deafened') {
+    const st = groupRemoteMediaState.get(payload.from) || {};
+    st.deafened = !!payload.value;
+    groupRemoteMediaState.set(payload.from, st);
+    if (document.getElementById('gaming-voice-list')) renderVoiceParticipantList();
+  }
+}
+
+// ---- Work mode -----------------------------------------------------
+// Slack-style: a sidebar of destinations (Chat / People / Files / Tasks /
+// Workspace / Huddle), a tabbed workspace surface as the main area. Chat
+// and People open as the side panel (same mechanism Meet uses); Files/
+// Tasks/Workspace/Canvas are tabs within the main workspace surface, and
+// Huddle docks the actual call there instead.
+const WORK_TABS = ['board', 'code', 'canvas', 'tasks', 'files'];
+function buildWorkLayout() {
+  modeSidebar.classList.remove('hidden');
+  modeSidebar.innerHTML = `
+    <div class="mode-nav-header">💼 Work</div>
+    <button type="button" class="mode-nav-item" data-work-nav="chat">${navIcon('fileText')} Chat</button>
+    <button type="button" class="mode-nav-item" data-work-nav="people">${navIcon('users')} People</button>
+    <div class="mode-nav-section">Workspace</div>
+    <button type="button" class="mode-nav-item" data-work-nav="board">${navIcon('grid')} Board</button>
+    <button type="button" class="mode-nav-item" data-work-nav="code">${navIcon('code')} Code</button>
+    <button type="button" class="mode-nav-item" data-work-nav="canvas">${navIcon('fileText')} Canvas</button>
+    <button type="button" class="mode-nav-item" data-work-nav="tasks">${navIcon('grid')} Tasks</button>
+    <button type="button" class="mode-nav-item" data-work-nav="files">${navIcon('paperclip')} Files</button>
+    <div class="mode-nav-section">Call</div>
+    <button type="button" class="mode-nav-item" data-work-nav="huddle">${navIcon('phone')} Huddle</button>
+  `;
+  modeSidebar.querySelectorAll('[data-work-nav]').forEach((btn) => {
+    btn.onclick = () => selectWorkNav(btn.dataset.workNav);
+  });
+  // 'huddle' is deliberately excluded from WORK_TABS (it isn't shown in the
+  // regular workspace tab row — see renderWorkMain), but it's still a valid
+  // tab a user can be sitting on. Without allowing it here too, any full
+  // mode-shell rebuild — e.g. the existing refreshCurrentModeShell() call
+  // that fires whenever a call ends — silently bounced the user out of an
+  // open Huddle tab back to Board.
+  selectWorkNav((WORK_TABS.includes(workActiveTab) || workActiveTab === 'huddle') ? workActiveTab : 'board');
+  startWorkCallSync();
+}
+function navIcon(name) { return `<span class="icon-svg" style="width:16px;height:16px;">${svgIconRaw(name)}</span>`; }
+
+function selectWorkNav(which) {
+  modeSidebar.querySelectorAll('[data-work-nav]').forEach((b) => b.classList.toggle('active', b.dataset.workNav === which));
+  if (which === 'chat') { toggleModeSecondaryPanel('chat'); return; }
+  if (which === 'people') { toggleModeSecondaryPanel('people'); return; }
+  workActiveTab = which;
+  modeSecondary.classList.remove('panel-open');
+  restoreChatToSecondaryHome();
+  renderWorkMain(which);
+}
+
+function renderWorkMain(which) {
+  modeMain.innerHTML = `
+    <div class="workspace-tabs" id="work-tabs"></div>
+    <div class="workspace-tab-body" id="work-tab-body"></div>
+  `;
+  const tabsEl = document.getElementById('work-tabs');
+  const labels = { board: 'Board', code: 'Code', canvas: 'Canvas', tasks: 'Tasks', files: 'Files', huddle: 'Huddle' };
+  const shown = which === 'huddle' ? ['huddle'] : WORK_TABS;
+  tabsEl.innerHTML = shown.map((t) => `<button type="button" class="workspace-tab ${t === which ? 'active' : ''}" data-wtab="${t}">${labels[t]}</button>`).join('');
+  tabsEl.querySelectorAll('[data-wtab]').forEach((b) => b.onclick = () => selectWorkNav(b.dataset.wtab));
+  const body = document.getElementById('work-tab-body');
+  if (which === 'board' || which === 'code') {
+    body.appendChild(codePadPanel);
+    dockPanel(codePadPanel);
+    codePadPanel.classList.remove('hidden');
+    if (padTabCodeBtn && padTabBoardBtn) {
+      if (which === 'board') padTabBoardBtn.click(); else padTabCodeBtn.click();
+    }
+  } else if (which === 'canvas') {
+    renderCanvasTab(body);
+  } else if (which === 'tasks') {
+    renderTasksBoard(body);
+  } else if (which === 'files') {
+    renderFilesPanel(body);
+  } else if (which === 'huddle') {
+    renderHuddle(body);
+  }
+}
+
+// ---- Tasks (Work) ----------------------------------------------------
+function createTask(title) {
+  const id = newFeatureId();
+  roomTasks.set(id, { title, description: '', assignee: null, status: 'todo', priority: 'medium', dueDate: null, createdAt: Date.now() });
+}
+function updateTask(id, patch) {
+  const t = roomTasks.get(id);
+  if (!t) return;
+  roomTasks.set(id, { ...t, ...patch });
+}
+function deleteTask(id) { roomTasks.delete(id); }
+
+function renderTasksBoard(body) {
+  body.innerHTML = '<div class="tasks-board" id="tasks-board"></div>';
+  const board = body.querySelector('#tasks-board');
+  const columns = [['todo', 'To Do'], ['in-progress', 'In Progress'], ['done', 'Done']];
+  const allPeople = [{ id: myId, name: myName || 'You' }, ...peerList().map((p) => ({ id: p.id, name: p.name }))];
+  board.innerHTML = columns.map(([status, label]) => {
+    const tasks = [...roomTasks.entries()].filter(([, t]) => t.status === status).sort((a, b) => a[1].createdAt - b[1].createdAt);
+    return `<div class="tasks-column" data-status="${status}">
+      <div class="tasks-column-header">${label} (${tasks.length})</div>
+      <div class="tasks-column-body">
+        ${tasks.map(([id, t]) => `
+          <div class="task-card" data-task="${id}">
+            <div class="task-card-title">${escapeHtml(t.title)}</div>
+            <div class="task-card-meta">
+              <span class="task-priority ${t.priority}">${t.priority}</span>
+              ${t.assignee ? `<span>${escapeHtml((allPeople.find((p) => p.id === t.assignee) || {}).name || 'Someone')}</span>` : ''}
+              ${t.dueDate ? `<span>${escapeHtml(t.dueDate)}</span>` : ''}
+            </div>
+          </div>`).join('')}
+        ${status === 'todo' ? '<button type="button" class="task-add-btn" id="task-add-btn">+ New task</button>' : ''}
+        ${status === 'todo' ? '<div class="task-add-form hidden" id="task-add-form"><input type="text" id="task-add-input" placeholder="Task title" maxlength="120" /><div class="task-add-form-actions"><button type="button" class="primary-btn" id="task-add-confirm">Add</button><button type="button" class="secondary-btn" id="task-add-cancel">Cancel</button></div></div>' : ''}
+      </div>
+    </div>`;
+  }).join('');
+  const addBtn = board.querySelector('#task-add-btn');
+  const addForm = board.querySelector('#task-add-form');
+  const addInput = board.querySelector('#task-add-input');
+  if (addBtn && addForm) {
+    addBtn.onclick = () => {
+      addBtn.classList.add('hidden');
+      addForm.classList.remove('hidden');
+      addInput.focus();
+    };
+    const cancel = () => { addForm.classList.add('hidden'); addBtn.classList.remove('hidden'); };
+    const submit = () => {
+      const title = addInput.value.trim();
+      if (title) createTask(title);
+      cancel();
+    };
+    board.querySelector('#task-add-confirm').onclick = submit;
+    board.querySelector('#task-add-cancel').onclick = cancel;
+    addInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); submit(); }
+      else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    });
+  }
+  board.querySelectorAll('[data-task]').forEach((card) => {
+    card.onclick = () => openTaskEditor(card.dataset.task, allPeople);
+  });
+}
+
+function closeTaskEditor() {
+  const el = document.getElementById('task-editor-backdrop');
+  if (el) el.remove();
+}
+function openTaskEditor(id, allPeople) {
+  const t = roomTasks.get(id);
+  if (!t) return;
+  closeTaskEditor();
+  const statusOrder = [['todo', 'To Do'], ['in-progress', 'In Progress'], ['done', 'Done']];
+  const backdrop = document.createElement('div');
+  backdrop.id = 'task-editor-backdrop';
+  backdrop.className = 'task-modal-backdrop';
+  backdrop.innerHTML = `
+    <div class="task-modal" role="dialog" aria-label="Edit task">
+      <div class="task-modal-header">
+        <input type="text" id="task-modal-title" maxlength="120" />
+        <button type="button" class="icon-btn" id="task-modal-close" title="Close">${svgIconRaw('x')}</button>
+      </div>
+      <div class="task-modal-row">
+        <span class="task-modal-label">Status</span>
+        <div class="task-modal-btns" id="task-modal-status">
+          ${statusOrder.map(([s, label]) => `<button type="button" class="task-modal-chip ${t.status === s ? 'active' : ''}" data-status="${s}">${label}</button>`).join('')}
+        </div>
+      </div>
+      <div class="task-modal-row">
+        <span class="task-modal-label">Priority</span>
+        <div class="task-modal-btns" id="task-modal-priority">
+          ${['low', 'medium', 'high'].map((p) => `<button type="button" class="task-modal-chip task-priority ${p} ${t.priority === p ? 'active' : ''}" data-priority="${p}">${p}</button>`).join('')}
+        </div>
+      </div>
+      <div class="task-modal-row">
+        <span class="task-modal-label">Assignee</span>
+        <select id="task-modal-assignee">
+          <option value="">Unassigned</option>
+          ${allPeople.map((p) => `<option value="${p.id}" ${t.assignee === p.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="task-modal-footer">
+        <button type="button" class="danger-btn" id="task-modal-delete">Delete task</button>
+      </div>
+    </div>`;
+  document.body.appendChild(backdrop);
+  paintIcons(backdrop);
+  const titleInput = backdrop.querySelector('#task-modal-title');
+  titleInput.value = t.title;
+  titleInput.addEventListener('change', () => {
+    const v = titleInput.value.trim();
+    if (v) updateTask(id, { title: v });
+  });
+  backdrop.querySelector('#task-modal-status').querySelectorAll('[data-status]').forEach((btn) => {
+    btn.onclick = () => { updateTask(id, { status: btn.dataset.status }); closeTaskEditor(); };
+  });
+  backdrop.querySelector('#task-modal-priority').querySelectorAll('[data-priority]').forEach((btn) => {
+    btn.onclick = () => {
+      updateTask(id, { priority: btn.dataset.priority });
+      backdrop.querySelectorAll('#task-modal-priority .task-modal-chip').forEach((b) => b.classList.toggle('active', b === btn));
+    };
+  });
+  backdrop.querySelector('#task-modal-assignee').onchange = (e) => {
+    updateTask(id, { assignee: e.target.value || null });
+  };
+  backdrop.querySelector('#task-modal-delete').onclick = () => { deleteTask(id); closeTaskEditor(); };
+  backdrop.querySelector('#task-modal-close').onclick = () => closeTaskEditor();
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeTaskEditor(); });
+}
+roomTasks.observe(() => { const b = document.getElementById('tasks-board'); if (b) renderTasksBoard(b.parentElement); });
+
+// ---- Canvas (Work) — block-based collaborative doc -------------------
+// Not full rich-text (no ProseMirror/contentEditable-HTML diffing here —
+// too fragile to sync char-by-char across peers reliably in the time
+// available) — instead each block is its own small Yjs-tracked record
+// {type, text, checked}, diffed the same safe way the code pad already
+// diffs its plain-text content, just scoped to one block at a time so a
+// remote edit to block A never disturbs whoever's mid-sentence in block B.
+function canvasBlockOrder() { return roomCanvasOrder.toArray(); }
+function addCanvasBlock(afterId, type = 'p') {
+  const id = newFeatureId();
+  roomCanvasBlocks.set(id, { type, text: '', checked: false });
+  const order = canvasBlockOrder();
+  const idx = afterId ? order.indexOf(afterId) : order.length - 1;
+  roomDoc.transact(() => roomCanvasOrder.insert(idx + 1, [id]));
+  return id;
+}
+function ensureCanvasHasOneBlock() {
+  if (canvasBlockOrder().length === 0) addCanvasBlock(null, 'h1');
+}
+function setCanvasBlockText(id, text) {
+  const b = roomCanvasBlocks.get(id);
+  if (b) roomCanvasBlocks.set(id, { ...b, text });
+}
+function setCanvasBlockType(id, type) {
+  const b = roomCanvasBlocks.get(id);
+  if (b) roomCanvasBlocks.set(id, { ...b, type });
+}
+function toggleCanvasChecked(id) {
+  const b = roomCanvasBlocks.get(id);
+  if (b) roomCanvasBlocks.set(id, { ...b, checked: !b.checked });
+}
+function deleteCanvasBlock(id) {
+  const order = canvasBlockOrder();
+  const idx = order.indexOf(id);
+  if (idx === -1) return;
+  roomDoc.transact(() => roomCanvasOrder.delete(idx, 1));
+  roomCanvasBlocks.delete(id);
+}
+let canvasRenderScheduled = false;
+function scheduleCanvasRender() {
+  if (canvasRenderScheduled) return;
+  canvasRenderScheduled = true;
+  requestAnimationFrame(() => { canvasRenderScheduled = false; const el = document.getElementById('canvas-doc'); if (el) renderCanvasDoc(el); });
+}
+roomCanvasOrder.observe(scheduleCanvasRender);
+roomCanvasBlocks.observe(scheduleCanvasRender);
+
+function renderCanvasTab(body) {
+  ensureCanvasHasOneBlock();
+  body.innerHTML = `
+    <div class="canvas-toolbar">
+      <button type="button" data-cv-add="p">+ Text</button>
+      <button type="button" data-cv-add="h1">+ Heading</button>
+      <button type="button" data-cv-add="bullet">+ Bullet</button>
+      <button type="button" data-cv-add="checklist">+ Checklist</button>
+    </div>
+    <div class="canvas-doc" id="canvas-doc"></div>
+  `;
+  body.querySelectorAll('[data-cv-add]').forEach((btn) => {
+    btn.onclick = () => {
+      const order = canvasBlockOrder();
+      const newId = addCanvasBlock(order[order.length - 1], btn.dataset.cvAdd);
+      const container = body.querySelector('#canvas-doc');
+      if (container) renderCanvasDoc(container);
+      // Focus + place the caret in the freshly-created block so typing
+      // works immediately — without this the button visibly does nothing
+      // (an empty contenteditable block has no placeholder text, so a
+      // newly added block that never gets focus is indistinguishable from
+      // the click having failed).
+      requestAnimationFrame(() => {
+        const el = document.getElementById('canvas-doc');
+        const n = el ? el.querySelector(`[data-id="${newId}"]`) : null;
+        if (!n) return;
+        n.focus();
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        range.collapse(false);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      });
+    };
+  });
+  renderCanvasDoc(body.querySelector('#canvas-doc'));
+}
+function renderCanvasDoc(container) {
+  const order = canvasBlockOrder();
+  const focusedId = document.activeElement && document.activeElement.closest ? (document.activeElement.closest('.canvas-block') || {}).dataset?.id : null;
+  container.innerHTML = order.map((id) => {
+    const b = roomCanvasBlocks.get(id);
+    if (!b) return '';
+    return `<div class="canvas-block" data-id="${id}" data-type="${b.type}" data-checked="${!!b.checked}" contenteditable="true">
+      ${b.type === 'checklist' ? `<input type="checkbox" class="canvas-block-checkbox" ${b.checked ? 'checked' : ''} />` : ''}
+      <span class="canvas-block-menu"><button type="button" data-cv-del="${id}" title="Delete">✕</button></span>
+    </div>`;
+  }).join('');
+  order.forEach((id) => {
+    const b = roomCanvasBlocks.get(id);
+    const el = container.querySelector(`[data-id="${id}"]`);
+    if (!el || !b) return;
+    // Set text content without clobbering the checkbox/menu children.
+    let textNode = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
+    if (!textNode) { textNode = document.createTextNode(''); el.insertBefore(textNode, el.firstChild ? el.firstChild.nextSibling : null); }
+    if (textNode.nodeValue !== b.text) textNode.nodeValue = b.text;
+    el.oninput = () => {
+      const t = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.nodeValue).join('');
+      setCanvasBlockText(id, t);
+    };
+    el.onkeydown = (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); const newId = addCanvasBlock(id, b.type === 'h1' || b.type === 'h2' ? 'p' : b.type); setTimeout(() => { const n = container.querySelector(`[data-id="${newId}"]`); if (n) n.focus(); }, 30); }
+    };
+    const cb = el.querySelector('.canvas-block-checkbox');
+    if (cb) cb.onclick = (e) => { e.stopPropagation(); toggleCanvasChecked(id); };
+    const delBtn = el.querySelector('[data-cv-del]');
+    if (delBtn) delBtn.onclick = (e) => { e.stopPropagation(); deleteCanvasBlock(id); };
+  });
+  if (focusedId) { const el = container.querySelector(`[data-id="${focusedId}"]`); if (el) el.focus(); }
+}
+
+// ---- Files panel (Work) — surfaces the existing file-transfer history --
+function renderFilesPanel(body) {
+  const files = chatLog.filter((m) => (m.kind === 'file' || m.kind === 'voice') && m.fileMeta && !m.deleted);
+  if (files.length === 0) { body.innerHTML = '<div class="mode-panel-empty">No files shared yet — send one from Chat.</div>'; return; }
+  body.innerHTML = files.map((m) => `
+    <div class="files-list-row">
+      <span class="icon-svg">${svgIconRaw(m.kind === 'voice' ? 'mic' : 'fileText')}</span>
+      <span class="files-name">${escapeHtml(m.fileMeta.name || (m.kind === 'voice' ? 'Voice message' : 'File'))}</span>
+      <span class="files-from">${escapeHtml(m.from === 'me' ? 'You' : (m.name || 'Someone'))}</span>
+    </div>`).join('');
+  body.style.padding = '8px 14px';
+}
+
+// ---- Huddle (Work) — the group call docked inline, plus a shared-notes
+// side panel (reuses the Workspace pad, just relabeled in context). ----
+function renderHuddle(body) {
+  body.innerHTML = '<div id="huddle-slot" style="height:100%;display:flex;flex-direction:column;position:relative;background:#000;"></div>';
+  huddleUiState = null; // force a fresh fill below regardless of prior state
+  fillHuddleSlot(true);
+}
+
+// Two bugs fixed here together, found live with a 2-person room:
+// 1) Reactive-docking gap (same class as Gaming/Meet): clicking "Start
+//    huddle" from inside the already-open Huddle tab connected the call
+//    fine, but the tab kept showing "No huddle running" until the user
+//    clicked away and back. fillHuddleSlot() is now also driven by a sync
+//    interval (see startWorkCallSync below) that only touches the DOM when
+//    the call-state signature actually changes.
+// 2) With only 2 people in the room, "Start huddle" falls back to a plain
+//    1:1 call (see the else-branch below — sendGroupCallInvite only fires
+//    when there's more than one other peer), but the original "inVoice"
+//    check only recognized *group* calls (groupCallState active/
+//    available). That meant a 2-person huddle could never show as
+//    connected — it was stuck on "No huddle running" forever, not just
+//    stale. showingVoice below also counts a plain 1:1 call as "in voice",
+//    mirroring the equivalent fix already made in Gaming mode.
+let huddleUiState = null;
+function fillHuddleSlot(force) {
+  const slot = document.getElementById('huddle-slot');
+  if (!slot) return;
+  const inVoice = groupCallState === 'active' || groupCallState === 'available';
+  const hasVideo = inVoice && groupCallType === 'video';
+  const has1to1Video = inCall && !isAudioOnlyCall;
+  const showingVoice = inVoice || inCall;
+  const sig = `${hasVideo ? 1 : 0}${has1to1Video ? 1 : 0}${showingVoice ? 1 : 0}`;
+  if (!force && sig === huddleUiState) return;
+  huddleUiState = sig;
+  slot.innerHTML = '';
+  if (hasVideo) { slot.appendChild(groupVideoArea); dockPanel(groupVideoArea); }
+  else if (has1to1Video) { slot.appendChild(videoArea); dockPanel(videoArea); }
+  else {
+    slot.innerHTML = `<div class="mode-panel-empty" style="margin:auto;">
+      <div style="font-size:15px;margin-bottom:10px;">${showingVoice ? 'Huddle connected (audio)' : 'No huddle running'}</div>
+      ${!showingVoice ? '<button type="button" class="primary-btn" id="huddle-start-btn" style="width:auto;margin:0;padding:10px 20px;">Start huddle</button>' : ''}
+    </div>`;
+    const startBtn = document.getElementById('huddle-start-btn');
+    if (startBtn) startBtn.onclick = () => {
+      const others = connectedPeers();
+      if (others.length > 1) sendGroupCallInvite('audio');
+      else if (audioCallBtn) audioCallBtn.click();
+    };
+  }
+  mountReactionsOverlay(slot);
+}
+
+// Only runs its DOM-touching work when the Huddle tab is the one currently
+// showing (fillHuddleSlot() itself no-ops if #huddle-slot isn't mounted,
+// but checking workActiveTab first avoids even that lookup on every tick).
+let workCallSyncInterval = null;
+function startWorkCallSync() {
+  if (workCallSyncInterval) return;
+  workCallSyncInterval = setInterval(() => { if (workActiveTab === 'huddle') fillHuddleSlot(); }, 1500);
+}
+function stopWorkCallSync() {
+  if (workCallSyncInterval) { clearInterval(workCallSyncInterval); workCallSyncInterval = null; }
+}
+
+// ---- Study mode ------------------------------------------------------
+// FigJam-style: the board dominates the entire main area (docked full-
+// bleed, no chrome competing with it), with a bottom tool row for the
+// things a study session actually needs — timer, quiz, hand-raise, and
+// quick access to chat/video/screen-share without leaving the board.
+function buildStudyLayout() {
+  modeMain.innerHTML = '<div id="study-board-slot"></div>';
+  const slot = document.getElementById('study-board-slot');
+  slot.style.cssText = 'flex:1;min-height:0;display:flex;flex-direction:column;';
+  slot.appendChild(codePadPanel);
+  dockPanel(codePadPanel);
+  codePadPanel.classList.remove('hidden');
+  if (padTabBoardBtn) padTabBoardBtn.click();
+
+  modeBottombar.classList.remove('hidden');
+  modeBottombar.innerHTML = `
+    <div class="study-tool-row">
+      <button type="button" class="study-tool-btn" id="study-timer-btn">⏱ Timer</button>
+      <span id="study-timer-display"></span>
+      <button type="button" class="study-tool-btn" id="study-quiz-btn">📝 Quiz</button>
+      <button type="button" class="study-tool-btn" id="study-hand-btn">✋ Raise hand</button>
+      <button type="button" class="study-tool-btn" id="study-chat-btn">💬 Chat</button>
+      <button type="button" class="study-tool-btn" id="study-video-btn">🎥 Video</button>
+      <button type="button" class="study-tool-btn" id="study-screen-btn">🖥 Screen</button>
+    </div>
+  `;
+  document.getElementById('study-timer-btn').onclick = () => toggleModeSecondaryPanel('timer');
+  document.getElementById('study-quiz-btn').onclick = () => toggleModeSecondaryPanel('quiz');
+  document.getElementById('study-hand-btn').onclick = () => { toggleHandRaise(); document.getElementById('study-hand-btn').classList.toggle('active', !!roomHandRaise.get(myId)); };
+  document.getElementById('study-chat-btn').onclick = () => toggleModeSecondaryPanel('chat');
+  document.getElementById('study-video-btn').onclick = () => {
+    const others = connectedPeers();
+    if (others.length > 1) sendGroupCallInvite('video'); else if (videoCallBtn) videoCallBtn.click();
+  };
+  document.getElementById('study-screen-btn').onclick = () => { if (inCall || groupCallState !== 'idle') { if (panelScreenBtn) panelScreenBtn.click(); } else addSystemMessage('Start a video call first to share your screen.'); };
+  document.getElementById('study-hand-btn').classList.toggle('active', !!roomHandRaise.get(myId));
+  renderStudyTimerDisplay();
+  if (modeChatOpen && ['timer', 'quiz', 'chat'].includes(lastMeetPanel)) openModeSecondaryPanel(lastMeetPanel);
+}
+
+// ---- Timer (Study) — anchor-based sync: only broadcasts on start/pause/
+// reset/mode-change, each client renders its own local tick from the
+// synced start timestamp + duration rather than syncing every second. ----
+function startTimer(mode, durationMs) {
+  roomTimer.set('mode', mode);
+  roomTimer.set('running', true);
+  roomTimer.set('startedAt', Date.now());
+  roomTimer.set('durationMs', durationMs || 0);
+}
+function pauseTimer() {
+  if (!roomTimer.get('running')) return;
+  const elapsed = Date.now() - (roomTimer.get('startedAt') || Date.now());
+  const remaining = Math.max(0, (roomTimer.get('durationMs') || 0) - elapsed);
+  roomTimer.set('running', false);
+  roomTimer.set('durationMs', roomTimer.get('mode') === 'stopwatch' ? elapsed : remaining);
+}
+function resetTimer() {
+  roomTimer.set('running', false);
+  roomTimer.set('durationMs', 0);
+  roomTimer.set('startedAt', Date.now());
+}
+let studyTimerRAF = null;
+function renderStudyTimerDisplay() {
+  const el = document.getElementById('study-timer-display');
+  if (!el) { if (studyTimerRAF) { cancelAnimationFrame(studyTimerRAF); studyTimerRAF = null; } return; }
+  const mode = roomTimer.get('mode') || 'stopwatch';
+  const running = roomTimer.get('running');
+  const startedAt = roomTimer.get('startedAt') || Date.now();
+  const durationMs = roomTimer.get('durationMs') || 0;
+  let ms;
+  if (mode === 'stopwatch') ms = running ? Date.now() - startedAt : durationMs;
+  else ms = running ? Math.max(0, durationMs - (Date.now() - startedAt)) : durationMs;
+  const totalSec = Math.floor(ms / 1000);
+  const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+  const ss = String(totalSec % 60).padStart(2, '0');
+  el.textContent = `${mm}:${ss}`;
+  if (running) studyTimerRAF = requestAnimationFrame(renderStudyTimerDisplay);
+}
+roomTimer.observe(() => { renderStudyTimerDisplay(); const p = document.getElementById('timer-panel-body'); if (p) renderTimerPanel(p); });
+
+function renderTimerPanel(container) {
+  const mode = roomTimer.get('mode') || 'stopwatch';
+  const running = roomTimer.get('running');
+  container.innerHTML = `
+    <div class="mode-panel">
+      <div class="mode-nav-header">Timer</div>
+      <div class="mode-panel-body" id="timer-panel-body">
+        <div style="text-align:center;font-size:38px;font-variant-numeric:tabular-nums;font-weight:700;margin:14px 0;" id="timer-big-display"></div>
+        <div style="display:flex;gap:8px;justify-content:center;margin-bottom:14px;">
+          <button type="button" class="study-tool-btn ${mode === 'stopwatch' ? 'active' : ''}" data-tmode="stopwatch">Stopwatch</button>
+          <button type="button" class="study-tool-btn ${mode === 'countdown' ? 'active' : ''}" data-tmode="countdown">Countdown</button>
+          <button type="button" class="study-tool-btn ${mode === 'pomodoro' ? 'active' : ''}" data-tmode="pomodoro">Pomodoro</button>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:center;">
+          <button type="button" class="secondary-btn" id="timer-start-btn" style="width:auto;margin:0;">${running ? 'Pause' : 'Start'}</button>
+          <button type="button" class="secondary-btn" id="timer-reset-btn" style="width:auto;margin:0;">Reset</button>
+        </div>
+      </div>
+    </div>`;
+  const bigEl = container.querySelector('#timer-big-display');
+  const tick = () => {
+    if (!container.isConnected) return;
+    const m = roomTimer.get('mode') || 'stopwatch';
+    const r = roomTimer.get('running');
+    const st = roomTimer.get('startedAt') || Date.now();
+    const dur = roomTimer.get('durationMs') || 0;
+    let ms = m === 'stopwatch' ? (r ? Date.now() - st : dur) : (r ? Math.max(0, dur - (Date.now() - st)) : dur);
+    const s = Math.floor(ms / 1000);
+    bigEl.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    requestAnimationFrame(tick);
+  };
+  tick();
+  container.querySelectorAll('[data-tmode]').forEach((b) => b.onclick = () => {
+    const durations = { stopwatch: 0, countdown: 10 * 60 * 1000, pomodoro: 25 * 60 * 1000 };
+    startTimer(b.dataset.tmode, durations[b.dataset.tmode]);
+  });
+  container.querySelector('#timer-start-btn').onclick = () => {
+    if (roomTimer.get('running')) pauseTimer();
+    else startTimer(mode, roomTimer.get('durationMs') || (mode === 'countdown' ? 10 * 60 * 1000 : mode === 'pomodoro' ? 25 * 60 * 1000 : 0));
+  };
+  container.querySelector('#timer-reset-btn').onclick = () => resetTimer();
+}
+
+// ---- Quiz (Study) ------------------------------------------------------
+function createQuiz(question, options, correctIndex) {
+  const id = newFeatureId();
+  roomQuiz.set(id, { question, options, correctIndex, answers: {}, createdBy: myId, revealed: false, createdAt: Date.now() });
+}
+function answerQuiz(id, optionIndex) {
+  const q = roomQuiz.get(id);
+  if (!q) return;
+  roomQuiz.set(id, { ...q, answers: { ...q.answers, [myId]: optionIndex } });
+}
+function revealQuiz(id) { const q = roomQuiz.get(id); if (q) roomQuiz.set(id, { ...q, revealed: true }); }
+function deleteQuiz(id) { roomQuiz.delete(id); }
+
+function renderQuizPanel(container) {
+  container.innerHTML = `
+    <div class="mode-panel">
+      <div class="mode-nav-header">Quiz</div>
+      <div class="mode-panel-body" id="quiz-panel-body"></div>
+    </div>`;
+  renderQuizBody(container.querySelector('#quiz-panel-body'));
+}
+function renderQuizBody(body) {
+  const isHost = !!(session && session.isInitiator);
+  const quizzes = [...roomQuiz.entries()].sort((a, b) => b[1].createdAt - a[1].createdAt);
+  body.innerHTML = `
+    ${isHost ? `<div class="poll-create-form">
+      <input type="text" id="quiz-q-input" placeholder="Question…" />
+      <input type="text" id="quiz-opts-input" placeholder="Options, comma-separated" />
+      <input type="text" id="quiz-correct-input" placeholder="Correct option (exact text)" />
+      <button type="button" class="secondary-btn" id="quiz-create-btn" style="width:100%;">Create quiz question</button>
+    </div>` : ''}
+    <div id="quiz-list"></div>
+  `;
+  if (isHost) {
+    body.querySelector('#quiz-create-btn').onclick = () => {
+      const q = body.querySelector('#quiz-q-input').value.trim();
+      const opts = body.querySelector('#quiz-opts-input').value.split(',').map((s) => s.trim()).filter(Boolean);
+      const correctText = body.querySelector('#quiz-correct-input').value.trim();
+      const correctIndex = opts.findIndex((o) => o.toLowerCase() === correctText.toLowerCase());
+      if (!q || opts.length < 2 || correctIndex === -1) { addSystemMessage('Quiz needs a question, 2+ options, and the correct one spelled exactly as an option.'); return; }
+      createQuiz(q, opts, correctIndex);
+      body.querySelector('#quiz-q-input').value = ''; body.querySelector('#quiz-opts-input').value = ''; body.querySelector('#quiz-correct-input').value = '';
+    };
+  }
+  const list = body.querySelector('#quiz-list');
+  if (quizzes.length === 0) { list.innerHTML = '<div class="mode-panel-empty">No quiz questions yet.</div>'; return; }
+  list.innerHTML = quizzes.map(([id, q]) => {
+    const myAnswer = q.answers[myId];
+    const answeredCount = Object.keys(q.answers).length;
+    return `<div class="poll-card">
+      <div class="poll-question">${escapeHtml(q.question)}</div>
+      ${q.options.map((opt, i) => {
+        let cls = 'quiz-option';
+        if (myAnswer === i) cls += ' picked';
+        if (q.revealed && i === q.correctIndex) cls += ' correct';
+        else if (q.revealed && myAnswer === i && i !== q.correctIndex) cls += ' incorrect';
+        return `<button type="button" class="${cls}" data-quiz="${id}" data-opt="${i}" ${myAnswer !== undefined ? 'disabled' : ''}>${escapeHtml(opt)}</button>`;
+      }).join('')}
+      <div class="poll-meta"><span>${answeredCount} answered${q.revealed ? ' · Revealed' : ''}</span>
+      ${isHost ? `<span>${!q.revealed ? `<button type="button" data-reveal="${id}" style="background:none;border:none;color:var(--muted);cursor:pointer;">Reveal</button>` : ''} <button type="button" data-delquiz="${id}" style="background:none;border:none;color:var(--muted);cursor:pointer;">Delete</button></span>` : ''}</div>
+    </div>`;
+  }).join('');
+  list.querySelectorAll('[data-quiz]').forEach((b) => b.onclick = () => answerQuiz(b.dataset.quiz, Number(b.dataset.opt)));
+  list.querySelectorAll('[data-reveal]').forEach((b) => b.onclick = () => revealQuiz(b.dataset.reveal));
+  list.querySelectorAll('[data-delquiz]').forEach((b) => b.onclick = () => deleteQuiz(b.dataset.delquiz));
+}
+roomQuiz.observe(() => { const p = document.getElementById('quiz-panel-body'); if (p) renderQuizBody(p); });
+
+// ---- Watch mode --------------------------------------------------------
+// Teleparty-style: a shared HTML5 <video> is the authoritative source,
+// its play/pause/seek state synced through roomWatch (persistent — see
+// STATE MANAGEMENT). Anyone can load a source (direct video file URL, or
+// a local file picked via <input type="file"> + object URL, which only
+// plays back for people who also have that exact file locally — this is
+// an honest limitation of a serverless P2P app, not a bug: browsers
+// can't extract or relay DRM-protected streams from services like
+// Netflix/Disney+/Prime Video, so this deliberately does NOT try to
+// embed or fake support for them.
+function watchState() { return { url: roomWatch.get('url') || null, playing: !!roomWatch.get('playing'), positionAt: roomWatch.get('positionAt') || 0, position: roomWatch.get('position') || 0, controllerId: roomWatch.get('controllerId') || null }; }
+function setWatchSource(url) {
+  roomWatch.set('url', url);
+  roomWatch.set('playing', false);
+  roomWatch.set('position', 0);
+  roomWatch.set('positionAt', Date.now());
+  roomWatch.set('controllerId', myId);
+}
+// Local files can't be relayed to other participants (see the note above
+// watchLocalFile), so this only broadcasts the filename as a marker and
+// keeps the actual File/blob URL local to this client.
+function setWatchLocalSource(file) {
+  if (watchLocalFile) { try { URL.revokeObjectURL(watchLocalFile.blobUrl); } catch {} }
+  watchLocalFile = { name: file.name, blobUrl: URL.createObjectURL(file) };
+  roomWatch.set('url', 'local:' + encodeURIComponent(file.name));
+  roomWatch.set('playing', false);
+  roomWatch.set('position', 0);
+  roomWatch.set('positionAt', Date.now());
+  roomWatch.set('controllerId', myId);
+}
+// Drops back to the "load something to watch" screen for everyone in the
+// room — the only way to switch titles or bail out of a video nobody
+// wants to finish, since until this there was no way back once a source
+// was loaded.
+function clearWatchSource() {
+  if (watchLocalFile) { try { URL.revokeObjectURL(watchLocalFile.blobUrl); } catch {} watchLocalFile = null; }
+  roomWatch.set('url', '');
+  roomWatch.set('playing', false);
+  roomWatch.set('position', 0);
+  roomWatch.set('positionAt', Date.now());
+  roomWatch.set('controllerId', myId);
+}
+function setWatchPlayback(playing, position) {
+  roomWatch.set('playing', playing);
+  roomWatch.set('position', position);
+  roomWatch.set('positionAt', Date.now());
+  roomWatch.set('controllerId', myId);
+}
+let watchVideoEl = null;
+let watchApplyingRemote = false;
+// A blob: URL only resolves inside the browser tab that created it — it is
+// NOT a real shareable resource, so broadcasting one peer's
+// URL.createObjectURL() result through Yjs looked like it worked (the
+// loader's own video played fine) but silently failed to load for every
+// other participant. Local files are handled separately from remote URLs:
+// the room only shares the *filename* as a marker (roomWatch's url becomes
+// "local:<name>"), each participant picks their own on-disk copy of that
+// same file, and only playback position/play-state (already synced below)
+// keeps everyone in step. watchLocalFile holds *this* client's own local
+// pick, keyed by filename, and is never itself sent over Yjs.
+let watchLocalFile = null;
+// Tracks which of the three distinct Watch screens is currently rendered
+// ('empty' / 'waiting-for-local-copy' / 'video'), so the Yjs observer below
+// can tell exactly when a rebuild is needed. The old check only compared
+// "is there a #watch-video element", which couldn't tell 'empty' apart from
+// 'waiting-for-local-copy' — both have no video element — so clearing a
+// local-file source while on the "choose your copy" screen looked like a
+// no-op transition and silently failed to rebuild.
+let watchLayoutKind = null;
+function watchLayoutKindFor(st) {
+  if (!st.url) return 'empty';
+  if (st.url.startsWith('local:')) {
+    const filename = decodeURIComponent(st.url.slice('local:'.length));
+    return (watchLocalFile && watchLocalFile.name === filename) ? 'video' : 'waiting';
+  }
+  return 'video';
+}
+function buildWatchLayout() {
+  modeMain.innerHTML = `<div id="watch-video-wrap"></div>`;
+  const wrap = document.getElementById('watch-video-wrap');
+  const st = watchState();
+  if (!st.url) {
+    wrap.innerHTML = `
+      <div id="watch-source-form">
+        <div style="font-size:15px;font-weight:600;">Load something to watch together</div>
+        <p>Paste a direct video file URL (.mp4/.webm), or pick a local file everyone in the room also has — Troxengy can't play DRM-protected streaming services (Netflix, Disney+, Prime Video, etc.) since browsers don't allow extracting or relaying that content. A local file isn't transferred to others — each person picks their own copy of the same file and playback stays in sync.</p>
+        <input type="text" id="watch-url-input" placeholder="https://example.com/video.mp4" />
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="primary-btn" id="watch-load-url-btn" style="width:auto;margin:0;">Load URL</button>
+          <button type="button" class="secondary-btn" id="watch-load-file-btn" style="width:auto;margin:0;">Choose local file</button>
+        </div>
+        <input type="file" id="watch-file-input" accept="video/*" class="hidden" />
+      </div>`;
+    document.getElementById('watch-load-url-btn').onclick = () => {
+      const url = document.getElementById('watch-url-input').value.trim();
+      if (url) setWatchSource(url);
+    };
+    document.getElementById('watch-load-file-btn').onclick = () => document.getElementById('watch-file-input').click();
+    document.getElementById('watch-file-input').onchange = (e) => {
+      const f = e.target.files[0];
+      if (f) setWatchLocalSource(f);
+    };
+  } else if (st.url.startsWith('local:')) {
+    const filename = decodeURIComponent(st.url.slice('local:'.length));
+    if (watchLocalFile && watchLocalFile.name === filename) {
+      wrap.innerHTML = `<video id="watch-video" playsinline></video>`;
+      watchVideoEl = document.getElementById('watch-video');
+      watchVideoEl.src = watchLocalFile.blobUrl;
+      wireWatchVideoEvents();
+      syncWatchVideoToState();
+    } else {
+      watchVideoEl = null;
+      wrap.innerHTML = `
+        <div id="watch-source-form">
+          <div style="font-size:15px;font-weight:600;">${st.controllerId === myId ? 'Your local file' : 'A local file was picked'}</div>
+          <p>"${escapeHtml(filename)}" was chosen from a local disk — it can't be sent to other people in the room, so you'll need your own copy of the exact same file to watch together. Pick it below to join in sync.</p>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="primary-btn" id="watch-load-file-btn" style="width:auto;margin:0;">Choose my copy of "${escapeHtml(filename)}"</button>
+          </div>
+          <input type="file" id="watch-file-input" accept="video/*" class="hidden" />
+        </div>`;
+      document.getElementById('watch-load-file-btn').onclick = () => document.getElementById('watch-file-input').click();
+      document.getElementById('watch-file-input').onchange = (e) => {
+        const f = e.target.files[0];
+        if (f) {
+          if (watchLocalFile) { try { URL.revokeObjectURL(watchLocalFile.blobUrl); } catch {} }
+          watchLocalFile = { name: f.name, blobUrl: URL.createObjectURL(f) };
+          buildWatchLayout();
+        }
+      };
+    }
+  } else {
+    wrap.innerHTML = `<video id="watch-video" playsinline></video>`;
+    watchVideoEl = document.getElementById('watch-video');
+    watchVideoEl.src = st.url;
+    wireWatchVideoEvents();
+    syncWatchVideoToState();
+  }
+  watchLayoutKind = watchLayoutKindFor(st);
+  mountReactionsOverlay(wrap);
+  renderWatchBottomBar();
+  // Watch's layout keeps chat visible alongside the video by default (see
+  // the spec's mockup) rather than tucked behind a toggle like Meet's.
+  openModeSecondaryPanel('chat');
+}
+function wireWatchVideoEvents() {
+  if (!watchVideoEl) return;
+  watchVideoEl.onplay = () => { if (!watchApplyingRemote) setWatchPlayback(true, watchVideoEl.currentTime); };
+  watchVideoEl.onpause = () => { if (!watchApplyingRemote) setWatchPlayback(false, watchVideoEl.currentTime); };
+  watchVideoEl.onseeked = () => { if (!watchApplyingRemote) setWatchPlayback(!watchVideoEl.paused, watchVideoEl.currentTime); };
+  // A bad/unreachable/unsupported URL fails completely silently otherwise —
+  // readyState stays 0 and the player just sits on a permanently black
+  // frame with a Play button that does nothing when clicked, with no
+  // indication of *why*. Surface it so the room finds out the link didn't
+  // work instead of assuming the app (or their own connection) is broken.
+  watchVideoEl.onerror = () => {
+    const wrap = document.getElementById('watch-video-wrap');
+    if (wrap && !document.getElementById('watch-video-error')) {
+      const err = document.createElement('div');
+      err.id = 'watch-video-error';
+      err.className = 'mode-panel-empty';
+      err.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:rgba(8,10,14,0.7);color:#fff;font-size:14.5px;';
+      err.textContent = "Couldn't load this video — the link may be broken, unreachable, or in a format your browser can't play. Try \"Change video\" with a different link.";
+      wrap.style.position = wrap.style.position || 'relative';
+      wrap.appendChild(err);
+    }
+    addSystemMessage("Couldn't load the video — the link may be broken, unreachable, or in an unsupported format.");
+  };
+}
+function syncWatchVideoToState() {
+  if (!watchVideoEl) return;
+  const st = watchState();
+  const targetTime = st.position + (st.playing ? (Date.now() - st.positionAt) / 1000 : 0);
+  watchApplyingRemote = true;
+  if (Math.abs(watchVideoEl.currentTime - targetTime) > 1.2) watchVideoEl.currentTime = Math.max(0, targetTime);
+  if (st.playing && watchVideoEl.paused) watchVideoEl.play().catch(() => {});
+  if (!st.playing && !watchVideoEl.paused) watchVideoEl.pause();
+  setTimeout(() => { watchApplyingRemote = false; }, 150);
+  renderWatchBottomBar();
+}
+document.addEventListener('fullscreenchange', () => {
+  // Keeps the maximize/minimize icon honest whether fullscreen was
+  // toggled from our own button, the browser's Esc-to-exit, or the OS.
+  if (modeShell && modeShell.dataset.roomMode === 'watch') renderWatchBottomBar();
+});
+roomWatch.observe(() => {
+  // Watch's playback state is a shared Yjs map, so this observer fires on
+  // every client regardless of which mode THEY currently have open. Bail
+  // out entirely when this client isn't looking at Watch mode - otherwise
+  // syncWatchVideoToState()'s only guard is `if (!watchVideoEl) return`,
+  // which checks a stale JS variable rather than whether Watch is actually
+  // showing, so it fell through to renderWatchBottomBar() and overwrote
+  // whatever mode-bottombar content the *actually active* mode (e.g. a
+  // Meet call's transport bar) had just built.
+  if (!modeShell || modeShell.dataset.roomMode !== 'watch') return;
+  // Only rebuild the whole layout when the screen we should be showing
+  // actually changes (empty / waiting-for-a-local-copy / playing a video —
+  // see watchLayoutKindFor) — anything else (play/pause/seek) is handled in
+  // place by syncWatchVideoToState() so typing in the URL field elsewhere
+  // doesn't get wiped mid-keystroke. This used to compare "is there a
+  // #watch-video element" against "is there a url", which couldn't tell
+  // 'empty' apart from 'waiting-for-a-local-copy' (neither has a video
+  // element), so clearing a local-file source while on the "choose your
+  // copy" screen looked like a no-op and silently failed to rebuild.
+  const targetKind = watchLayoutKindFor(watchState());
+  if (document.getElementById('watch-video-wrap') && targetKind !== watchLayoutKind) buildWatchLayout();
+  else syncWatchVideoToState();
+});
+
+let watchDriftInterval = null;
+function renderWatchBottomBar() {
+  const st = watchState();
+  if (!st.url) { modeBottombar.innerHTML = ''; modeBottombar.classList.add('hidden'); return; }
+  const controllerEntry = st.controllerId === myId ? 'You' : (peers.get(st.controllerId) || {}).name || 'Someone';
+  modeBottombar.classList.remove('hidden');
+  modeBottombar.innerHTML = `
+    <div class="watch-transport">
+      <button type="button" class="meet-bar-btn" id="watch-playpause-btn">${meetIconInner(st.playing ? 'pause' : 'play')}</button>
+      <input type="range" id="watch-seek" min="0" max="100" value="0" />
+      <span id="watch-time">0:00</span>
+      <span class="watch-controller-chip">Controlled by ${escapeHtml(controllerEntry)}</span>
+      <button type="button" class="secondary-btn" id="watch-resync-btn" style="width:auto;margin:0;padding:6px 10px;">Sync to host</button>
+      <button type="button" class="secondary-btn" id="watch-theater-btn" style="width:auto;margin:0;padding:6px 10px;">Theater</button>
+      <button type="button" class="meet-bar-btn" id="watch-fullscreen-btn" title="Fullscreen">${meetIconInner(document.fullscreenElement ? 'minimize' : 'maximize')}</button>
+      <button type="button" class="secondary-btn" id="watch-change-btn" style="width:auto;margin:0;padding:6px 10px;">Change video</button>
+    </div>`;
+  const playBtn = document.getElementById('watch-playpause-btn');
+  playBtn.onclick = () => { if (watchVideoEl) { if (watchVideoEl.paused) watchVideoEl.play(); else watchVideoEl.pause(); } };
+  document.getElementById('watch-resync-btn').onclick = () => syncWatchVideoToState();
+  document.getElementById('watch-theater-btn').onclick = () => modeShell.classList.toggle('theater-mode');
+  document.getElementById('watch-fullscreen-btn').onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else modeShell.requestFullscreen().catch(() => {});
+  };
+  document.getElementById('watch-change-btn').onclick = () => clearWatchSource();
+  if (watchVideoEl) {
+    const seek = document.getElementById('watch-seek');
+    const timeEl = document.getElementById('watch-time');
+    const updateTime = () => {
+      if (!watchVideoEl.duration) return;
+      seek.max = String(Math.floor(watchVideoEl.duration));
+      seek.value = String(Math.floor(watchVideoEl.currentTime));
+      const m = Math.floor(watchVideoEl.currentTime / 60), s = Math.floor(watchVideoEl.currentTime % 60);
+      timeEl.textContent = `${m}:${String(s).padStart(2, '0')}`;
+    };
+    watchVideoEl.ontimeupdate = updateTime;
+    seek.oninput = () => { watchVideoEl.currentTime = Number(seek.value); };
+  }
+}
 
 // ---------------------------------------------------------------
 // Collaborative Whiteboard ("Board" tab) — Miro/FigJam-inspired but
@@ -7643,6 +9869,11 @@ function boardRefreshMetaUI() {
   boardBgSwatches.querySelectorAll('.board-bg-swatch').forEach((el) => el.classList.toggle('active', el.dataset.bg === bg));
 }
 boardMeta.observe(() => { boardRefreshMetaUI(); if (boardIsOpen) renderBoard(); });
+// Remote edits land in boardObjects via BoardSync.applyRemoteOp (origin:
+// 'remote') and must repaint the canvas the same way every local mutation
+// path already does — without this, a peer's shapes/strokes only appear
+// after something else happens to call renderBoard() (e.g. switching tabs).
+boardObjects.observe(() => { if (boardIsOpen) renderBoard(); });
 boardGridToggle.onclick = () => boardDoc.transact(() => boardMeta.set('grid', boardMeta.get('grid') === false), 'local');
 boardBgSwatches.querySelectorAll('.board-bg-swatch').forEach((el) => { el.onclick = () => boardDoc.transact(() => boardMeta.set('background', el.dataset.bg), 'local'); });
 
@@ -7908,11 +10139,16 @@ window.addEventListener('beforeunload', () => {
 
 // ---------------------------------------------------------------
 // Startup: resume a saved session (page reload while connected),
-// or follow an invite link (?room=...), or show the home screen.
+// follow an invite link (?room=...), jump straight to the create or
+// join form for landing-page links that already declared intent
+// (?go=create / ?go=join), or fall back to the create/join choice
+// screen (home-screen) for a plain, intent-less /app.html visit.
 // ---------------------------------------------------------------
 function bootstrap() {
-  const urlRoom = new URLSearchParams(location.search).get('room');
-  if (urlRoom) history.replaceState(null, '', location.pathname);
+  const params = new URLSearchParams(location.search);
+  const urlRoom = params.get('room');
+  const urlGo = params.get('go');
+  if (urlRoom || urlGo) history.replaceState(null, '', location.pathname);
 
   const saved = loadSession();
   if (saved && saved.room && saved.id) {
@@ -7934,6 +10170,16 @@ function bootstrap() {
 
   if (urlRoom) {
     enterJoinScreen(urlRoom);
+    return;
+  }
+
+  if (urlGo === 'create') {
+    enterCreateScreen();
+    return;
+  }
+
+  if (urlGo === 'join') {
+    enterJoinScreen();
     return;
   }
 
