@@ -3,15 +3,15 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Troxengy — Talk directly. Nothing in between.</title>
-<meta name="description" content="Troxengy connects you straight to the people you're talking to — encrypted, peer-to-peer, no accounts, nothing stored. Create a room and share a link." />
+<title>Troxengy — Create a room. Not an account.</title>
+<meta name="description" content="Troxengy is chat, calls, screen share, files, and voice messages in one room you open in seconds. No signup, no login, no workspace to set up — just create a room and share the link." />
 <link rel="icon" type="image/png" sizes="512x512" href="logo-icon-512.png?v=20260808r" />
 <link rel="icon" type="image/x-icon" href="favicon.ico?v=20260808r" />
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=20260808r" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="landing.css?v=5" />
+<link rel="stylesheet" href="landing.css?v=6" />
 </head>
 <body>
 
@@ -28,8 +28,8 @@
   </a>
   <nav class="nav-links">
     <a href="#how" data-magnetic>How it works</a>
-    <a href="#mesh" data-magnetic>The mesh</a>
-    <a href="#modes" data-magnetic>Modes</a>
+    <a href="#modes" data-magnetic>One room</a>
+    <a href="#temporary" data-magnetic>No account needed</a>
     <a href="#trust" data-magnetic>Privacy</a>
   </nav>
   <a href="/app.html" class="nav-cta" data-magnetic>Enter app</a>
@@ -46,10 +46,10 @@
     </div>
 
     <div class="hero-content">
-      <p class="eyebrow" data-reveal>No accounts&nbsp;&middot;&nbsp;no cloud&nbsp;&middot;&nbsp;no in&#8209;between</p>
+      <p class="eyebrow" data-reveal>No signup&nbsp;&middot;&nbsp;no setup&nbsp;&middot;&nbsp;just collaborate</p>
       <h1 class="hero-title">
-        <span class="line" data-reveal>Talk to them.</span>
-        <span class="line hero-title-accent" data-reveal>Not through them.</span>
+        <span class="line" data-reveal>Create a room.</span>
+        <span class="line hero-title-accent" data-reveal>Not an account.</span>
       </h1>
 
       <div class="hero-link-stage" data-reveal>
@@ -57,9 +57,9 @@
       </div>
 
       <p class="hero-sub" data-reveal>
-        Troxengy opens a direct, end‑to‑end encrypted line between the people in a room —
-        chat, calls, files, a shared whiteboard — carried peer to peer. The server hands you
-        the door, then gets out of the way.
+        Chat, calls, screen share, file transfer, and voice messages — all in one room you can open
+        in seconds. No password to invent, no profile to fill out, no workspace to configure first.
+        Create the room, send the link, and start.
       </p>
       <div class="hero-actions" data-reveal>
         <a href="/app.html?go=create" class="btn btn-primary" data-magnetic>
@@ -72,18 +72,18 @@
       </div>
       <div class="hero-meta" data-reveal>
         <div class="hero-meta-item">
-          <span class="hero-meta-num">AES‑256</span>
-          <span class="hero-meta-label">end‑to‑end, on top of WebRTC</span>
+          <span class="hero-meta-num">0</span>
+          <span class="hero-meta-label">accounts, passwords, or profiles</span>
         </div>
         <div class="hero-meta-div"></div>
         <div class="hero-meta-item">
-          <span class="hero-meta-num">0</span>
-          <span class="hero-meta-label">messages ever touch a server</span>
+          <span class="hero-meta-num">AES‑256</span>
+          <span class="hero-meta-label">end‑to‑end encryption, by default</span>
         </div>
         <div class="hero-meta-div"></div>
         <div class="hero-meta-item">
           <span class="hero-meta-num">≤5</span>
-          <span class="hero-meta-label">people, full encrypted mesh</span>
+          <span class="hero-meta-label">people, connected directly</span>
         </div>
       </div>
     </div>
@@ -97,87 +97,86 @@
   <!-- ============================= MARQUEE ============================= -->
   <div class="marquee-band" aria-hidden="true">
     <div class="marquee-track">
+      <span>NO&nbsp;SIGNUP</span><span>·</span>
+      <span>A&nbsp;ROOM&nbsp;IN&nbsp;SECONDS</span><span>·</span>
       <span>PEER&nbsp;TO&nbsp;PEER</span><span>·</span>
+      <span>NOTHING&nbsp;TO&nbsp;INSTALL</span><span>·</span>
       <span>END&#8209;TO&#8209;END&nbsp;ENCRYPTED</span><span>·</span>
-      <span>NO&nbsp;ACCOUNTS</span><span>·</span>
-      <span>SELF&#8209;HOSTABLE</span><span>·</span>
-      <span>NOTHING&nbsp;STORED</span><span>·</span>
+      <span>NO&nbsp;SIGNUP</span><span>·</span>
+      <span>A&nbsp;ROOM&nbsp;IN&nbsp;SECONDS</span><span>·</span>
       <span>PEER&nbsp;TO&nbsp;PEER</span><span>·</span>
+      <span>NOTHING&nbsp;TO&nbsp;INSTALL</span><span>·</span>
       <span>END&#8209;TO&#8209;END&nbsp;ENCRYPTED</span><span>·</span>
-      <span>NO&nbsp;ACCOUNTS</span><span>·</span>
-      <span>SELF&#8209;HOSTABLE</span><span>·</span>
-      <span>NOTHING&nbsp;STORED</span><span>·</span>
     </div>
   </div>
 
-  <!-- ============================= HOW IT WORKS ============================= -->
+  <!-- ============================= GETTING STARTED (friction contrast) ============================= -->
   <section id="how" class="section">
     <div class="section-head">
-      <span class="section-kicker" data-reveal>001 — How it works</span>
-      <h2 data-reveal>Three steps. No waiting room, no download.</h2>
+      <span class="section-kicker" data-reveal>001 — Getting started</span>
+      <h2 data-reveal>No workspace to build. Just a room to open.</h2>
+      <p class="section-lede" data-reveal>Here's the whole difference, side by side.</p>
+    </div>
+
+    <div class="friction-compare" data-reveal>
+      <div class="flow-row flow-before">
+        <span class="flow-label">Most platforms</span>
+        <div class="flow-chain">
+          <span class="flow-chip">Sign up</span><span class="flow-arrow">→</span>
+          <span class="flow-chip">Verify email</span><span class="flow-arrow">→</span>
+          <span class="flow-chip">Log in</span><span class="flow-arrow">→</span>
+          <span class="flow-chip">Set up workspace</span><span class="flow-arrow">→</span>
+          <span class="flow-chip">Invite people</span><span class="flow-arrow">→</span>
+          <span class="flow-chip flow-chip-end">Finally collaborate</span>
+        </div>
+      </div>
+      <div class="flow-row flow-after">
+        <span class="flow-label">Troxengy</span>
+        <div class="flow-chain">
+          <span class="flow-chip flow-chip-accent">Create a room</span><span class="flow-arrow flow-arrow-accent">→</span>
+          <span class="flow-chip flow-chip-accent">Share the link</span><span class="flow-arrow flow-arrow-accent">→</span>
+          <span class="flow-chip flow-chip-accent">Collaborate</span>
+        </div>
+      </div>
     </div>
 
     <div class="steps">
       <div class="step" data-reveal>
         <span class="step-num">01</span>
-        <h3>Open a room</h3>
-        <p>Pick a mode — Chat, Meet, Work, whatever the moment calls for — and Troxengy generates a private room, right in your browser.</p>
+        <h3>Create a room</h3>
+        <p>Pick a mode — Chat, Meet, Work, whatever the moment calls for — and Troxengy opens a private room, right in your browser. No account, no email, no password.</p>
       </div>
       <div class="step" data-reveal>
         <span class="step-num">02</span>
-        <h3>Send one link</h3>
-        <p>A link or a QR code is all it takes. No sign‑up, no app store, no waiting for someone to "accept an invite" by email.</p>
+        <h3>Share one link</h3>
+        <p>A link or a QR code is all it takes. Whoever you send it to can join immediately — no download, no sign‑up, no waiting on an accepted invite.</p>
       </div>
       <div class="step" data-reveal>
         <span class="step-num">03</span>
-        <h3>Connect directly</h3>
-        <p>Your browsers find each other and open an encrypted line straight between you. From here, the server's job is finished.</p>
+        <h3>Start collaborating</h3>
+        <p>Chat, call, share a screen, or send a voice message — everyone's connected directly, and there was never a setup step standing between you and the conversation.</p>
       </div>
     </div>
   </section>
 
-  <!-- ============================= MESH ============================= -->
-  <section id="mesh" class="section section-dark">
-    <div class="mesh-grid">
-      <div class="mesh-copy">
-        <span class="section-kicker" data-reveal>002 — The mesh</span>
-        <h2 data-reveal>Every person holds their own line to everyone else.</h2>
-        <p data-reveal>
-          Most calls run through a server that decrypts, mixes, and re‑sends your
-          audio and video. Troxengy doesn't. Up to five people form a full mesh —
-          every connection is direct, every connection is encrypted, and there's no
-          single machine in the middle that could see, store, or lose what you send.
-        </p>
-        <ul class="mesh-list" data-reveal>
-          <li><span>No relay‑through‑host</span> — if one person's connection struggles, it doesn't take the room down with it.</li>
-          <li><span>No single point of failure</span> — the "server" only ever introduces peers, then steps aside.</li>
-          <li><span>Verify it yourself</span> — a short safety number, derived from both sides' keys, confirms no one is listening in.</li>
-        </ul>
-      </div>
-      <div class="mesh-visual" data-reveal>
-        <svg id="mesh-svg" viewBox="0 0 440 440" aria-hidden="true"></svg>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================= MODES ============================= -->
-  <section id="modes" class="section">
+  <!-- ============================= ONE ROOM, EVERYTHING ============================= -->
+  <section id="modes" class="section section-dark">
     <div class="section-head">
-      <span class="section-kicker" data-reveal>003 — One room, any shape</span>
-      <h2 data-reveal>Switch the room's mode mid‑conversation — nothing resets.</h2>
-      <p class="section-lede" data-reveal>The same encrypted room can look like a call, a whiteboard, a game night, or a movie screen. Everyone stays connected while it changes underneath them.</p>
+      <span class="section-kicker" data-reveal>002 — One room, everything</span>
+      <h2 data-reveal>One room instead of five different apps.</h2>
+      <p class="section-lede" data-reveal>Chat, voice messages, audio and video calls, file transfer, and screen sharing all live in the same room, all peer‑to‑peer — and switching between them never resets the conversation.</p>
     </div>
 
     <div class="modes-rail" id="modes-rail">
       <article class="mode-panel" data-reveal>
         <span class="mode-index">01</span>
         <h3>Chat</h3>
-        <p>Reply, edit, react — a fast, private thread with reliable file transfer built in.</p>
+        <p>Reply, edit, react — a fast, private thread with reliable file transfer and voice messages built in.</p>
       </article>
       <article class="mode-panel" data-reveal>
         <span class="mode-index">02</span>
         <h3>Meet</h3>
-        <p>Face‑to‑face group video with active‑speaker focus, hand‑raise, and reactions.</p>
+        <p>Face‑to‑face group video with screen sharing, active‑speaker focus, hand‑raise, and reactions.</p>
       </article>
       <article class="mode-panel" data-reveal>
         <span class="mode-index">03</span>
@@ -212,14 +211,94 @@
     </div>
   </section>
 
-  <!-- ============================= TRUST ============================= -->
-  <section id="trust" class="section section-dark">
+  <!-- ============================= NOT EVERY COLLABORATION NEEDS AN ACCOUNT ============================= -->
+  <section id="temporary" class="section">
     <div class="section-head">
-      <span class="section-kicker" data-reveal>004 — Nothing to hand over</span>
-      <h2 data-reveal>You can't leak what you never stored.</h2>
+      <span class="section-kicker" data-reveal>003 — Built for right now</span>
+      <h2 data-reveal>Not every collaboration needs an account.</h2>
+      <p class="section-lede" data-reveal>
+        A quick group call, a one‑time file drop, a private conversation, a five‑minute screen‑share to
+        help someone out — none of it needs a permanent home. You shouldn't have to build a workspace
+        for a conversation that ends today.
+      </p>
     </div>
 
-    <div class="trust-grid">
+    <ul class="mesh-list temp-list" data-reveal>
+      <li><span>Quick group discussions</span> — pull people in, talk it out, done.</li>
+      <li><span>One‑time meetings</span> — no recurring workspace left behind afterward.</li>
+      <li><span>Sharing files with a few people</span> — no drive, no folder permissions to manage.</li>
+      <li><span>Private conversations</span> — that don't need an account tied to your name.</li>
+      <li><span>Remote help, screen to screen</span> — in and out in the time it takes to fix the thing.</li>
+      <li><span>Short‑lived projects</span> — that wrap up in an afternoon, not a quarter.</li>
+    </ul>
+  </section>
+
+  <!-- ============================= WHEN THE ROOM IS OVER, IT'S OVER ============================= -->
+  <section id="lifecycle" class="section section-dark">
+    <div class="mesh-grid lifecycle-grid">
+      <div class="mesh-copy">
+        <span class="section-kicker" data-reveal>004 — No cleanup required</span>
+        <h2 data-reveal>When the room is over, it's over.</h2>
+        <p data-reveal>
+          There's no permanent workspace sitting around waiting for you. A room exists only while it's
+          open — nothing about it is written to a database or saved on our server. When the host ends
+          it, or simply doesn't come back, the room is gone for everyone and its code is immediately
+          free for someone else to use.
+        </p>
+        <p data-reveal>
+          Your own browser keeps just enough of the visible conversation to survive an accidental
+          refresh — and clears its copy the moment you leave or the room ends. Files, images, and
+          voice messages are never kept even that long.
+        </p>
+        <ul class="mesh-list" data-reveal>
+          <li><span>Nothing in a database</span> — room state only ever lives in memory, while the room is open.</li>
+          <li><span>Ending the room is instant</span> — every seat clears and the room code is free again right away.</li>
+          <li><span>Your browser cleans up too</span> — its own copy of the conversation clears itself when you leave.</li>
+        </ul>
+      </div>
+      <div class="lifecycle-visual" data-reveal aria-hidden="true">
+        <div class="lifecycle-node lifecycle-node-1"><span></span></div>
+        <div class="lifecycle-line"></div>
+        <div class="lifecycle-node lifecycle-node-2"><span></span></div>
+        <div class="lifecycle-line lifecycle-line-fade"></div>
+        <div class="lifecycle-node lifecycle-node-3"><span></span></div>
+        <div class="lifecycle-labels">
+          <span>Create</span>
+          <span>Collaborate</span>
+          <span>Room ends</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================= PRIVACY WITHOUT THE FRICTION ============================= -->
+  <section id="trust" class="section">
+    <div class="section-head">
+      <span class="section-kicker" data-reveal>005 — Privacy without the friction</span>
+      <h2 data-reveal>You shouldn't have to choose between convenience and privacy.</h2>
+      <p class="section-lede" data-reveal>Removing the sign‑up doesn't mean losing control of the conversation. Here's exactly what's happening underneath.</p>
+    </div>
+
+    <div class="mesh-grid" id="mesh">
+      <div class="mesh-copy">
+        <h3 data-reveal>Every connection is direct — nothing routes through us.</h3>
+        <p data-reveal>
+          Calls and chats don't pass through a server that could see, store, or lose them. Once your
+          browsers find each other, up to five people hold direct, encrypted lines straight to each
+          other — for as long as the room's open, and not a moment longer.
+        </p>
+        <ul class="mesh-list" data-reveal>
+          <li><span>No relay‑through‑host</span> — if one person's connection struggles, it doesn't take the room down with it.</li>
+          <li><span>No server in the middle</span> — it only ever introduces peers, then steps aside.</li>
+          <li><span>Verify it yourself</span> — a short safety number, derived from both sides' keys, confirms no one is listening in.</li>
+        </ul>
+      </div>
+      <div class="mesh-visual" data-reveal>
+        <svg id="mesh-svg" viewBox="0 0 440 440" aria-hidden="true"></svg>
+      </div>
+    </div>
+
+    <div class="trust-grid privacy-stats">
       <div class="trust-item" data-reveal>
         <span class="trust-num" data-count="0">0</span>
         <p>chat logs, files, or call recordings kept on our server — there's nowhere for them to sit</p>
@@ -243,12 +322,15 @@
   <section id="final-cta" class="section">
     <div class="cta-atmosphere" aria-hidden="true"></div>
     <span class="section-kicker" data-reveal>Ready when you are</span>
-    <h2 data-reveal>Open the door. Then get out of the way.</h2>
-    <p data-reveal>Creating a room takes a few seconds. Nobody needs to install anything to join you.</p>
+    <h2 data-reveal>No signup. No setup. Just collaborate.</h2>
+    <p data-reveal>Creating a room takes a few seconds, and there's nothing to install to join you. When you're done, you're done — no workspace to clean up after.</p>
     <div class="hero-actions cta-actions" data-reveal>
       <a href="/app.html?go=create" class="btn btn-primary btn-lg" data-magnetic>
         <span>Create your first room</span>
         <svg viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+      <a href="#how" class="btn btn-ghost" data-magnetic>
+        <span>Learn how it works</span>
       </a>
     </div>
   </section>
@@ -261,7 +343,7 @@
       <img src="logo-icon.png?v=20260808r" alt="" class="nav-mark" />
       <span>Troxengy</span>
     </a>
-    <p>Self‑hosted, peer‑to‑peer chat and calling. Built to be run on your own server, by you.</p>
+    <p>Open a room, share the link, and start talking — no account required.</p>
   </div>
   <div class="footer-bottom">
     <span>© <span id="footer-year"></span> Troxengy</span>

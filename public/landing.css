@@ -351,7 +351,9 @@ body.cursor-ready a, body.cursor-ready button { cursor: none; }
 ======================================================================= */
 .mesh-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 70px; align-items: center; }
 .mesh-copy h2 { margin: 18px 0 24px; font-size: clamp(26px, 3.6vw, 38px); }
-.mesh-copy > p { font-size: 15.5px; max-width: 480px; }
+.mesh-copy h3 { margin: 18px 0 20px; font-size: clamp(22px, 3vw, 30px); }
+.mesh-copy > p { font-size: 15.5px; max-width: 480px; margin-bottom: 16px; }
+.mesh-copy > p:last-of-type { margin-bottom: 0; }
 .mesh-list { list-style: none; margin: 32px 0 0; padding: 0; display: flex; flex-direction: column; gap: 18px; max-width: 480px; }
 .mesh-list li { font-size: 14px; color: var(--ink-dim); line-height: 1.7; padding-left: 22px; position: relative; }
 .mesh-list li::before {
@@ -426,6 +428,89 @@ body.cursor-ready a, body.cursor-ready button { cursor: none; }
 .trust-item p { font-size: 13.5px; max-width: 220px; }
 @media (max-width: 900px) { .trust-grid { grid-template-columns: 1fr 1fr; gap: 36px 28px; } }
 @media (max-width: 520px) { .trust-grid { grid-template-columns: 1fr; } }
+.privacy-stats { margin-top: 110px; }
+@media (max-width: 900px) { .privacy-stats { margin-top: 80px; } }
+
+/* =======================================================================
+   FRICTION CONTRAST — "most platforms" vs "Troxengy", as two chained rows
+   of pill chips rather than a literal diagram. Reuses the same pill/chip
+   language as .btn and .nav-cta so it reads as part of the same system.
+======================================================================= */
+.friction-compare {
+  display: flex; flex-direction: column; gap: 30px;
+  margin-bottom: 72px; padding: 34px clamp(20px, 4vw, 40px);
+  border: 1px solid var(--line); border-radius: 4px;
+  background: linear-gradient(160deg, var(--surface-2), var(--void-2));
+}
+.section-dark .friction-compare { background: linear-gradient(160deg, rgba(255,255,255,0.03), transparent); }
+.flow-row { display: flex; flex-direction: column; gap: 14px; }
+.flow-label {
+  font-family: "Space Grotesk", sans-serif; font-size: 11.5px; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--ink-faint);
+}
+.flow-chain { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 8px; }
+.flow-chip {
+  font-family: "Space Grotesk", sans-serif; font-size: 12.5px; color: var(--ink-dim);
+  border: 1px solid var(--line); border-radius: 100px; padding: 7px 14px;
+  background: rgba(255,255,255,0.02); white-space: nowrap;
+}
+.flow-chip-end { border-style: dashed; opacity: 0.7; }
+.flow-arrow { color: var(--ink-faint); font-size: 13px; }
+.flow-chip-accent {
+  color: var(--ink); border-color: rgba(124,107,255,0.4);
+  background: linear-gradient(140deg, rgba(124,107,255,0.14), rgba(52,224,255,0.08));
+  font-weight: 500;
+}
+.flow-arrow-accent {
+  background: var(--grad-line); -webkit-background-clip: text; background-clip: text; color: transparent;
+  font-weight: 600;
+}
+.flow-after .flow-label { color: var(--ink-dim); }
+@media (max-width: 620px) { .friction-compare { padding: 26px 20px; gap: 26px; } }
+
+/* =======================================================================
+   TEMPORARY-USE LIST — reuses .mesh-list's left-accented row styling,
+   laid out in two loose columns on wider screens.
+======================================================================= */
+.temp-list { max-width: 900px; column-count: 2; column-gap: 56px; }
+.temp-list li { break-inside: avoid; margin-bottom: 20px; max-width: none; }
+@media (max-width: 760px) { .temp-list { column-count: 1; } }
+
+/* =======================================================================
+   LIFECYCLE VISUAL — three nodes, Create → Collaborate → Room ends, the
+   last one drawn dissolving rather than solid. Pure CSS, no canvas/SVG
+   scripting needed; direction flips to a horizontal row on wide screens.
+======================================================================= */
+.lifecycle-visual {
+  display: grid; grid-template-columns: auto 1fr auto 1fr auto;
+  grid-template-rows: auto auto; align-items: center; justify-content: center;
+  gap: 0; max-width: 420px; margin: 0 auto;
+}
+.lifecycle-node {
+  width: 46px; height: 46px; border-radius: 50%;
+  border: 1.4px solid var(--ink); display: flex; align-items: center; justify-content: center;
+  background: var(--void);
+}
+.lifecycle-node span { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+.lifecycle-node-1 { border-color: var(--cyan); }
+.lifecycle-node-1 span { background: var(--cyan); }
+.lifecycle-node-2 { border-color: var(--violet); }
+.lifecycle-node-2 span { background: var(--violet); }
+.lifecycle-node-3 {
+  border-color: var(--ink-faint); border-style: dashed; opacity: 0.55;
+  animation: lifecycle-fade 2.6s ease-in-out infinite;
+}
+.lifecycle-node-3 span { background: var(--ink-faint); }
+@keyframes lifecycle-fade { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.2; } }
+.lifecycle-line { height: 1.4px; background: linear-gradient(90deg, var(--cyan), var(--violet)); margin: 0 6px; }
+.lifecycle-line-fade { background: linear-gradient(90deg, var(--violet), transparent); }
+.lifecycle-labels {
+  grid-column: 1 / -1; display: flex; justify-content: space-between;
+  margin-top: 16px; font-family: "Space Grotesk", sans-serif; font-size: 11.5px;
+  color: var(--ink-faint); letter-spacing: 0.03em;
+}
+.lifecycle-labels span:last-child { color: var(--ink-faint); }
+@media (prefers-reduced-motion: reduce) { .lifecycle-node-3 { animation: none; opacity: 0.4; } }
 
 /* =======================================================================
    FINAL CTA
