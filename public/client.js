@@ -35,6 +35,13 @@ const ICONS = {
   videoOff: '<path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5.66 0H14a2 2 0 0 1 2 2v3.34l1 1L23 7v10"/><line x1="1" y1="1" x2="23" y2="23"/>',
   mic: '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>',
   micOff: '<path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/><line x1="1" y1="1" x2="23" y2="23"/>',
+  // Headphones (Deafen) — deliberately a different silhouette from mic/
+  // micOff above so Mute and Deafen read as two distinct controls at a
+  // glance, matching the headphone-based convention Discord/Zoom/Teams
+  // all use for "can't hear anything" rather than reusing a mic icon for
+  // a control that's actually about your ears, not your voice.
+  headphones: '<path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="1" y="14" width="6" height="8" rx="2"/><rect x="17" y="14" width="6" height="8" rx="2"/>',
+  headphonesOff: '<path d="M3 14v-2a9 9 0 0 1 15.6-6.16M21 12.8V12a9 9 0 0 0-1.05-4.22"/><rect x="1" y="14" width="6" height="8" rx="2"/><rect x="17" y="14" width="6" height="8" rx="2"/><line x1="1" y1="1" x2="23" y2="23"/>',
   refreshCw: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
   screenShare: '<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/><polyline points="9 10 12 7 15 10"/><line x1="12" y1="7" x2="12" y2="13"/>',
   pip: '<rect x="2" y="4" width="20" height="14" rx="2"/><rect x="12" y="12" width="8" height="6" rx="1"/>',
@@ -46,6 +53,7 @@ const ICONS = {
   check: '<polyline points="20 6 9 17 4 12"/>',
   paperclip: '<path d="M21.44 11.05 12.25 20.24a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
   send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
+  smile: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><circle cx="9" cy="9" r="0.6" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="0.6" fill="currentColor" stroke="none"/>',
   pencil: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>',
   trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>',
   reply: '<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
@@ -377,6 +385,36 @@ const groupCallMoreMenu = $('group-call-more-menu');
 const attachBtn = $('attach-btn');
 const fileInput = $('file-input');
 const voiceBtn = $('voice-btn');
+const emojiBtn = $('emoji-btn');
+const composerPlusBtn = $('composer-plus-btn');
+const composerPlusMenu = $('composer-plus-menu');
+
+// "+" submenu (Attach file / Emoji) — a single trigger instead of two
+// always-visible icon buttons, opened as a small dropdown above the
+// composer. Reuses the same floating-popover pattern as the call-control
+// "more" menus elsewhere in the app.
+function closeComposerPlusMenu() {
+  if (composerPlusMenu) composerPlusMenu.classList.add('hidden');
+  if (composerPlusBtn) composerPlusBtn.classList.remove('active');
+}
+function toggleComposerPlusMenu() {
+  if (!composerPlusMenu) return;
+  const opening = composerPlusMenu.classList.contains('hidden');
+  closeEmojiPicker();
+  composerPlusMenu.classList.toggle('hidden', !opening);
+  composerPlusBtn.classList.toggle('active', opening);
+  if (opening) {
+    setTimeout(() => {
+      document.addEventListener('click', function onDoc(e) {
+        if (!composerPlusMenu.contains(e.target) && e.target !== composerPlusBtn && !composerPlusBtn.contains(e.target)) {
+          closeComposerPlusMenu();
+          document.removeEventListener('click', onDoc);
+        }
+      });
+    }, 0);
+  }
+}
+if (composerPlusBtn) composerPlusBtn.onclick = () => toggleComposerPlusMenu();
 
 // Attachment preview (before-send) + drag-and-drop hint overlay.
 const attachmentPreviewOverlay = $('attachment-preview-overlay');
@@ -510,6 +548,18 @@ function callEligiblePeer() {
   return null;
 }
 function connectedPeers() { return peerList().filter((e) => e.dataChannel && e.dataChannel.readyState === 'open'); }
+
+// Who's the room's host, from any peer's point of view — see the
+// isInitiator field added to the 'key' handshake in attachDataChannel().
+// Assumes at most one host is ever present (true today: it's whoever
+// created the room), which is why this can just return the first match.
+function amRoomHost() { return !!(session && session.isInitiator); }
+function isRoomHost(id) { return id === myId ? amRoomHost() : !!(peers.get(id) && peers.get(id).isInitiator); }
+function hostPeerId() {
+  if (amRoomHost()) return myId;
+  for (const [id, entry] of peers) { if (entry.isInitiator) return id; }
+  return null;
+}
 
 // Keeps the legacy bare call/screen-share/annotation code (which predates
 // mesh support and only ever needs to know about ONE other person) pointed
@@ -1688,11 +1738,11 @@ function showConfirmOverlay({ title, body, confirmLabel, onConfirm }) {
   overlay.id = 'confirm-overlay';
   overlay.style.cssText = 'position:fixed;inset:0;z-index:220;background:rgba(8,10,14,0.85);display:flex;align-items:center;justify-content:center;';
   const card = document.createElement('div');
-  card.style.cssText = 'width:min(380px, calc(100vw - 32px));background:var(--panel);border:1px solid #2a323e;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:14px;';
+  card.className = 'confirm-overlay-card';
   card.innerHTML = `
-    <div style="font-weight:700;font-size:16px;">${escapeHtml(title)}</div>
-    <div style="color:var(--muted);font-size:13.5px;line-height:1.4;">${escapeHtml(body)}</div>
-    <div style="display:flex;justify-content:flex-end;gap:10px;">
+    <div class="confirm-overlay-title">${escapeHtml(title)}</div>
+    <div class="confirm-overlay-body">${escapeHtml(body)}</div>
+    <div class="confirm-overlay-actions">
       <button type="button" id="confirm-overlay-cancel">Cancel</button>
       <button type="button" id="confirm-overlay-confirm" class="danger">${escapeHtml(confirmLabel)}</button>
     </div>
@@ -2070,7 +2120,7 @@ function attachDataChannel(id, channel) {
 
   channel.onopen = async () => {
     await ensureKeyPair();
-    channel.send(JSON.stringify({ kind: 'key', key: myRawPubKeyB64, name: myName, firefox: isFirefoxBased() }));
+    channel.send(JSON.stringify({ kind: 'key', key: myRawPubKeyB64, name: myName, firefox: isFirefoxBased(), isInitiator: !!(session && session.isInitiator) }));
     syncPrimaryMirror();
     updateGlobalOnlineState();
     updateRoster();
@@ -2094,6 +2144,14 @@ function attachDataChannel(id, channel) {
     if (payload.kind === 'key') {
       entry.name = payload.name || entry.name || 'Peer';
       entry.isFirefox = !!payload.firefox;
+      // Every peer only knows locally whether *they themselves* are the
+      // room's original creator (session.isInitiator) — there's no shared
+      // presence map — so this rides along on the same handshake message
+      // that already carries the peer's name, letting every client work
+      // out who the host is without any new plumbing. Used for host-only
+      // gating that has to work across peers, like the screen-share
+      // permission request flow.
+      entry.isInitiator = !!payload.isInitiator;
       entry.peerPublicKeyB64 = payload.key;
       entry.sharedKey = await deriveSharedKeyFor(payload.key);
       // A short numeric code both sides can compare out-of-band (voice,
@@ -2160,6 +2218,37 @@ function attachDataChannel(id, channel) {
 
     if (payload.kind === 'presence') {
       setPeerPresence(id, payload.activity || null);
+      return;
+    }
+
+    if (payload.kind === 'group-screen') {
+      if (payload.action === 'start') {
+        groupPresentingPeers.add(id);
+        markPresentingTile(id, true);
+      } else if (payload.action === 'end') {
+        groupPresentingPeers.delete(id);
+        markPresentingTile(id, false);
+        // Switch that tile back to their camera feed, if we ever saw one —
+        // stopping a screen share doesn't re-fire ontrack for their
+        // already-flowing camera track, so without this the tile would
+        // just sit on the last (now-dead) screen-share frame.
+        const tile = groupVideoTiles.get(id);
+        const cam = groupCameraStreamByPeer.get(id);
+        if (tile && cam) { const v = tile.querySelector('video'); if (v) v.srcObject = cam; }
+      }
+      return;
+    }
+
+    if (payload.kind === 'screen-share-req') {
+      handleScreenShareRequest(id, payload.reqId, payload.fromName);
+      return;
+    }
+    if (payload.kind === 'screen-share-req-cancel') {
+      handleScreenShareRequestCancel(id);
+      return;
+    }
+    if (payload.kind === 'screen-share-resp') {
+      handleScreenShareResponse(payload.reqId, !!payload.approved);
       return;
     }
 
@@ -2475,6 +2564,9 @@ function updateGlobalOnlineState() {
   sendBtn.disabled = !anyReady;
   attachBtn.disabled = !anyReady;
   voiceBtn.disabled = !anyReady;
+  if (emojiBtn) emojiBtn.disabled = !anyReady;
+  if (composerPlusBtn) composerPlusBtn.disabled = !anyReady;
+  if (!anyReady) closeComposerPlusMenu();
   isOnline = anyReady;
   updateRoster();
   updateTopButtonsDisabled();
@@ -3332,6 +3424,7 @@ function renderMessageEntry(entry) {
   }
 
   if (isNew) { maybeInsertDateDivider(entry); messagesEl.appendChild(div); }
+  if (isNew) { updateMeetBadges(); updateWorkBadges(); }
 }
 
 function snippetFor(entry) {
@@ -3384,6 +3477,57 @@ messageInput.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && (replyContext || editContext)) setComposerContext(null);
 });
 sendBtn.onclick = sendChatMessage;
+
+// ---- Emoji picker (chat composer) -------------------------------------
+// A fixed set of common emojis grouped loosely by category — fully local,
+// no network calls — that insert into the composer at the cursor position
+// rather than just appending, so picking one mid-sentence works the way
+// people expect. Reuses the same floating-popover pattern as the existing
+// message-reaction picker (toggleReactionPicker) for visual consistency.
+const EMOJI_PICKER_SET = [
+  '😀', '😂', '🥹', '😊', '😍', '😘', '😉', '😎', '🤔', '😅',
+  '😭', '😢', '😡', '🥳', '😴', '🤗', '🙄', '😬', '🤯', '🥰',
+  '👍', '👎', '👏', '🙏', '💪', '🤝', '✌️', '👌', '🤞', '👋',
+  '❤️', '🔥', '🎉', '✨', '💯', '⭐', '☕', '🍕', '🎮', '💻',
+];
+function closeEmojiPicker() {
+  const el = document.getElementById('emoji-picker-popover');
+  if (el) el.remove();
+}
+function insertEmojiIntoComposer(emoji) {
+  const start = messageInput.selectionStart ?? messageInput.value.length;
+  const end = messageInput.selectionEnd ?? messageInput.value.length;
+  messageInput.value = messageInput.value.slice(0, start) + emoji + messageInput.value.slice(end);
+  const caret = start + emoji.length;
+  messageInput.focus();
+  messageInput.setSelectionRange(caret, caret);
+}
+function toggleEmojiPicker() {
+  if (document.getElementById('emoji-picker-popover')) { closeEmojiPicker(); return; }
+  // Anchor to the always-visible "+" wrapper rather than emojiBtn's own
+  // parent — emojiBtn lives inside the "+" dropdown, which gets hidden the
+  // moment it's clicked, and a hidden ancestor would take this popover down
+  // with it.
+  const anchor = (composerPlusBtn && composerPlusBtn.parentElement) || emojiBtn.parentElement;
+  const picker = document.createElement('div');
+  picker.id = 'emoji-picker-popover';
+  picker.className = 'call-more-menu emoji-picker-grid';
+  EMOJI_PICKER_SET.forEach((emoji) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = emoji;
+    b.onclick = () => insertEmojiIntoComposer(emoji);
+    picker.appendChild(b);
+  });
+  anchor.style.position = anchor.style.position || 'relative';
+  anchor.appendChild(picker);
+  setTimeout(() => {
+    document.addEventListener('click', function onDoc(e) {
+      if (!picker.contains(e.target) && e.target !== emojiBtn) { picker.remove(); document.removeEventListener('click', onDoc); }
+    });
+  }, 0);
+}
+if (emojiBtn) emojiBtn.onclick = () => { closeComposerPlusMenu(); toggleEmojiPicker(); };
 
 // Broadcasts an already-JSON-serializable control message to every
 // currently connected peer's data channel (used for things like message
@@ -3845,7 +3989,7 @@ messageInput.addEventListener('input', () => {
 // ---------------------------------------------------------------
 // File & voice message transfer (chunked, AES-GCM encrypted)
 // ---------------------------------------------------------------
-attachBtn.onclick = () => fileInput.click();
+attachBtn.onclick = () => { closeComposerPlusMenu(); fileInput.click(); };
 
 fileInput.onchange = () => {
   queueAttachmentFiles(fileInput.files);
@@ -5365,7 +5509,12 @@ function updateCallTimer() {
 // peer connection. Your microphone track is completely separate
 // and untouched by any of this.
 // ---------------------------------------------------------------
-async function toggleScreenShare() {
+// `preStream` lets a caller that already captured the screen (see
+// requestScreenShare()/performScreenShare() below) hand it straight in
+// instead of this function opening its own getDisplayMedia() picker —
+// used when the direct-share entry point already grabbed the stream
+// before deciding which call system to attach it to.
+async function toggleScreenShare(preStream) {
   if (!pc || !inCall || isAudioOnlyCall) return;
 
   if (!supportsScreenShare) {
@@ -5378,10 +5527,14 @@ async function toggleScreenShare() {
     return;
   }
 
-  try {
-    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-  } catch (err) {
-    return; // user cancelled the picker
+  if (preStream) {
+    screenStream = preStream;
+  } else {
+    try {
+      screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    } catch (err) {
+      return; // user cancelled the picker
+    }
   }
 
   const screenVideoTrack = screenStream.getVideoTracks()[0];
@@ -5626,21 +5779,36 @@ function sendGroupCallSignalTo(id, action, callId, extra = {}) {
 }
 
 // Routes one peer's incoming media track to their own hidden <audio>
-// element (audio calls) or their own grid tile's <video> (video calls) —
-// called from setupPeerConnection()'s ontrack handler whenever
-// peers.size > 1, since 1:1 video/screen-share never add a track in that case.
+// element (audio-only tracks) or their own grid tile's <video> (any video
+// track) — called from setupPeerConnection()'s ontrack handler whenever
+// peers.size > 1, since 1:1 video/screen-share never add a track in that
+// case. Routing used to switch on `groupCallType === 'video'`, which meant
+// a screen-share video track arriving during an audio-only group call was
+// silently dropped (fell through to the `track.kind !== 'audio'` bail
+// below) — direct screen sharing needs this to work regardless of what
+// type the call originally started as, so this now switches on the
+// track's own kind instead.
+const groupCameraStreamByPeer = new Map(); // peerId -> their camera MediaStream (first video stream seen from them)
 function routeGroupCallTrack(id, track, stream) {
-  if (groupCallType === 'video') {
+  if (track.kind === 'video') {
     const fromEntry = peers.get(id);
     const tile = ensureGroupVideoTile(id, fromEntry ? fromEntry.name : 'Someone');
     const videoEl = tile.querySelector('video');
+    const alreadyPresenting = groupPresentingPeers.has(id);
+    if (!groupCameraStreamByPeer.has(id) && !alreadyPresenting) {
+      // First video stream seen from them, and nothing already told us
+      // they're presenting — this is their camera. Remembered so a later
+      // "they stopped presenting" signal can switch the tile back to it.
+      groupCameraStreamByPeer.set(id, stream);
+    }
     if (videoEl && videoEl.srcObject !== stream) {
       videoEl.srcObject = stream;
       attachSpeakerAnalyser(id, stream);
     }
+    showGroupVideoUI(); // reveal the grid even if the call itself started as audio-only
     return;
   }
-  if (track.kind !== 'audio') return; // shouldn't happen — video/screen-share are 1:1-only
+  if (track.kind !== 'audio') return;
   let el = groupCallAudioEls.get(id);
   if (!el) {
     el = document.createElement('audio');
@@ -5666,6 +5834,9 @@ function teardownGroupCallAudioWith(id) {
   removeGroupVideoTile(id);
   groupRemoteMediaState.delete(id);
   detachSpeakerAnalyser(id);
+  groupPresentingPeers.delete(id);
+  groupCameraStreamByPeer.delete(id);
+  if (incomingScreenShareRequests.delete(id)) renderScreenShareRequests();
 }
 
 function ensureGroupAudioCtx() {
@@ -5879,6 +6050,13 @@ function maybeConnectGroupCallAudioTo(id) {
   if (!entry || !entry.pc) return;
   groupCallLocalStream.getTracks().forEach((track) => entry.pc.addTrack(track, groupCallLocalStream));
   groupCallTracksAdded.add(id);
+  // If I'm already presenting my screen when this peer joins/accepts, give
+  // them the screen track too — otherwise anyone who joins mid-share would
+  // never see it at all.
+  if (sharingGroupScreen && groupScreenStream) {
+    if (groupScreenVideoTrack) entry.pc.addTrack(groupScreenVideoTrack, groupScreenStream);
+    if (groupScreenAudioTrack) entry.pc.addTrack(groupScreenAudioTrack, groupScreenStream);
+  }
 }
 
 function removeGroupCallSendersFrom(id) {
@@ -5888,6 +6066,249 @@ function removeGroupCallSendersFrom(id) {
   entry.pc.getSenders().forEach((s) => {
     if (s.track && myTracks.includes(s.track)) { try { entry.pc.removeTrack(s); } catch {} }
   });
+}
+
+// ---------------------------------------------------------------
+// Direct screen sharing — the single entry point every "Present"/share-
+// screen control (Meet, Study, Gaming) should call. Screen sharing used
+// to only work from inside an already-active, manually-started 1:1 call
+// (toggleScreenShare() above requires `inCall`, and group calls never
+// added a screen track to any connection at all — see the routing fix on
+// routeGroupCallTrack()). This makes clicking "share your screen" always
+// work on its own: it captures the screen first, then transparently
+// brings up whatever call plumbing is needed to actually deliver it,
+// instead of making the user go start a call first as a separate step.
+// Non-hosts in a room with a host go through an Allow/Deny round-trip
+// with the host before the screen picker even opens.
+// ---------------------------------------------------------------
+let sharingGroupScreen = false;
+let groupScreenStream = null;
+let groupScreenVideoTrack = null;
+let groupScreenAudioTrack = null;
+const groupPresentingPeers = new Set(); // peerIds (not 'self') we've been told are currently presenting
+let outgoingScreenShareReqId = null; // requester side: my outstanding request, if any
+const incomingScreenShareRequests = new Map(); // host side: fromId -> { reqId, fromName }
+
+function updatePresentButtonsActive() {
+  const active = sharingScreen || sharingGroupScreen;
+  const pending = !!outgoingScreenShareReqId;
+  [document.getElementById('meet-present-btn'), document.getElementById('study-screen-btn'), panelScreenBtn].forEach((btn) => {
+    if (!btn) return;
+    btn.classList.toggle('active', active);
+    btn.title = active ? 'Stop presenting' : (pending ? 'Waiting for host to allow screen sharing — click to cancel' : 'Present screen');
+  });
+}
+
+function markPresentingTile(id, on) {
+  const tile = groupVideoTiles.get(id);
+  if (!tile) return;
+  tile.classList.toggle('presenting', on);
+  let label = tile.querySelector('.gv-presenting-label');
+  if (on) {
+    if (!label) {
+      label = document.createElement('span');
+      label.className = 'gv-presenting-label';
+      label.textContent = 'Presenting';
+      tile.appendChild(label);
+    }
+  } else if (label) {
+    label.remove();
+  }
+}
+
+async function requestScreenShare() {
+  if (!supportsScreenShare) {
+    addSystemMessage("Screen sharing isn't supported by this browser — most mobile browsers don't expose it. Try a desktop browser to share your screen.");
+    return;
+  }
+  if (sharingScreen) { stopScreenShare(); return; }
+  if (sharingGroupScreen) { stopGroupScreenShare(); return; }
+  if (outgoingScreenShareReqId) { cancelScreenShareRequest(); return; }
+  const others = connectedPeers();
+  if (others.length === 0) {
+    addSystemMessage("No one else is here yet to share your screen with.");
+    return;
+  }
+  if (!amRoomHost() && hostPeerId()) {
+    beginScreenShareRequestFlow();
+    return;
+  }
+  await performScreenShare();
+}
+
+async function performScreenShare() {
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+  } catch (err) {
+    return; // user cancelled the OS picker
+  }
+  // Already mid a formal 1:1 call — share directly on that connection,
+  // same as the original in-call Present button always has.
+  if (inCall && pc) {
+    await toggleScreenShare(stream);
+    return;
+  }
+  // Otherwise always go through the group-call system to deliver it, even
+  // in a 2-person room: group calls connect immediately and don't block
+  // your own media on the other side accepting an invite first (unlike
+  // the 1:1 ring/accept flow), which is exactly what "share directly, no
+  // separate call step" needs.
+  await startGroupScreenShareFlow(stream);
+}
+
+async function startGroupScreenShareFlow(stream) {
+  if (groupCallState === 'idle') {
+    await sendGroupCallInvite('video');
+  } else if (groupCallState === 'available') {
+    await acceptGroupCall();
+  }
+  if (groupCallState !== 'active') {
+    // Mic/camera permission was denied, or something else stopped the
+    // call from actually coming up — nothing to attach the share to.
+    stream.getTracks().forEach((t) => t.stop());
+    return;
+  }
+
+  groupScreenStream = stream;
+  groupScreenVideoTrack = stream.getVideoTracks()[0] || null;
+  groupScreenAudioTrack = stream.getAudioTracks()[0] || null;
+  sharingGroupScreen = true;
+
+  for (const entry of connectedPeers()) {
+    if (!entry.pc) continue;
+    if (groupScreenVideoTrack) entry.pc.addTrack(groupScreenVideoTrack, groupScreenStream);
+    if (groupScreenAudioTrack) entry.pc.addTrack(groupScreenAudioTrack, groupScreenStream);
+  }
+  broadcastRaw({ kind: 'group-screen', action: 'start', from: myId });
+
+  const selfTile = groupVideoTiles.get('self');
+  if (selfTile) {
+    const v = selfTile.querySelector('video');
+    if (v) v.srcObject = groupScreenStream;
+  }
+  markPresentingTile('self', true);
+  addSystemMessage('Sharing your screen with everyone in the call.');
+  updatePresentButtonsActive();
+
+  groupScreenVideoTrack.onended = () => stopGroupScreenShare();
+  if (groupScreenAudioTrack) groupScreenAudioTrack.onended = () => { if (sharingGroupScreen) stopGroupScreenShare(); };
+}
+
+function stopGroupScreenShare() {
+  if (!sharingGroupScreen) return;
+  sharingGroupScreen = false;
+  if (groupScreenStream) groupScreenStream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
+  for (const entry of connectedPeers()) {
+    if (!entry.pc) continue;
+    entry.pc.getSenders().forEach((s) => {
+      if (s.track && (s.track === groupScreenVideoTrack || s.track === groupScreenAudioTrack)) {
+        try { entry.pc.removeTrack(s); } catch {}
+      }
+    });
+  }
+  broadcastRaw({ kind: 'group-screen', action: 'end', from: myId });
+  groupScreenStream = null;
+  groupScreenVideoTrack = null;
+  groupScreenAudioTrack = null;
+
+  const selfTile = groupVideoTiles.get('self');
+  if (selfTile) {
+    const v = selfTile.querySelector('video');
+    if (v) v.srcObject = groupCallLocalStream;
+  }
+  markPresentingTile('self', false);
+  addSystemMessage('Screen sharing stopped.');
+  updatePresentButtonsActive();
+}
+
+// ---- Non-host screen-share permission (Meet/Study: anyone but the room
+// host needs the host's OK before their screen picker even opens) ------
+function genScreenShareReqId() { return 'ssr-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7); }
+
+function beginScreenShareRequestFlow() {
+  const hostId = hostPeerId();
+  const entry = hostId && peers.get(hostId);
+  if (!entry || !entry.dataChannel || entry.dataChannel.readyState !== 'open') {
+    addSystemMessage("Can't reach the room host right now to ask for screen-share permission.");
+    return;
+  }
+  const reqId = outgoingScreenShareReqId || genScreenShareReqId();
+  outgoingScreenShareReqId = reqId;
+  entry.dataChannel.send(JSON.stringify({ kind: 'screen-share-req', reqId, fromName: myName }));
+  addSystemMessage('Asking the host for permission to share your screen…');
+  updatePresentButtonsActive();
+}
+
+function cancelScreenShareRequest() {
+  if (!outgoingScreenShareReqId) return;
+  const hostId = hostPeerId();
+  const entry = hostId && peers.get(hostId);
+  if (entry && entry.dataChannel && entry.dataChannel.readyState === 'open') {
+    entry.dataChannel.send(JSON.stringify({ kind: 'screen-share-req-cancel', reqId: outgoingScreenShareReqId }));
+  }
+  outgoingScreenShareReqId = null;
+  addSystemMessage('Cancelled your screen-share request.');
+  updatePresentButtonsActive();
+}
+
+function handleScreenShareResponse(reqId, approved) {
+  if (reqId !== outgoingScreenShareReqId) return; // stale — a cancelled/superseded request
+  outgoingScreenShareReqId = null;
+  updatePresentButtonsActive();
+  if (approved) {
+    addSystemMessage('The host allowed your screen share.');
+    performScreenShare();
+  } else {
+    addSystemMessage('The host denied your screen-share request.');
+  }
+}
+
+// Host side — someone asked to share their screen. Shown as a small
+// floating request card, same look as the existing join-request cards
+// (.request-card/.accept-btn/.decline-btn), since it's the same shape of
+// decision (someone's asking permission for something room-wide).
+function handleScreenShareRequest(fromId, reqId, fromName) {
+  incomingScreenShareRequests.set(fromId, { reqId, fromName: fromName || 'Someone' });
+  renderScreenShareRequests();
+}
+function handleScreenShareRequestCancel(fromId) {
+  if (incomingScreenShareRequests.delete(fromId)) renderScreenShareRequests();
+}
+function respondToScreenShareRequest(fromId, approved) {
+  const req = incomingScreenShareRequests.get(fromId);
+  if (!req) return;
+  incomingScreenShareRequests.delete(fromId);
+  renderScreenShareRequests();
+  const entry = peers.get(fromId);
+  if (entry && entry.dataChannel && entry.dataChannel.readyState === 'open') {
+    entry.dataChannel.send(JSON.stringify({ kind: 'screen-share-resp', reqId: req.reqId, approved }));
+  }
+}
+function ensureScreenShareRequestsEl() {
+  let el = document.getElementById('screen-share-requests');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'screen-share-requests';
+    el.className = 'hidden';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function renderScreenShareRequests() {
+  const el = ensureScreenShareRequestsEl();
+  if (incomingScreenShareRequests.size === 0) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+  el.classList.remove('hidden');
+  el.innerHTML = [...incomingScreenShareRequests.entries()].map(([fromId, req]) => `
+    <div class="request-card">
+      <span><span class="request-name">${escapeHtml(req.fromName)}</span><span class="request-sub">wants to share their screen</span></span>
+      <span class="request-actions">
+        <button type="button" class="accept-btn" data-ssr-allow="${escapeHtml(fromId)}">Allow</button>
+        <button type="button" class="decline-btn" data-ssr-deny="${escapeHtml(fromId)}">Deny</button>
+      </span>
+    </div>`).join('');
+  el.querySelectorAll('[data-ssr-allow]').forEach((b) => { b.onclick = () => respondToScreenShareRequest(b.dataset.ssrAllow, true); });
+  el.querySelectorAll('[data-ssr-deny]').forEach((b) => { b.onclick = () => respondToScreenShareRequest(b.dataset.ssrDeny, false); });
 }
 
 function resetGroupCallButtonIcons() {
@@ -7238,9 +7659,9 @@ function renderMeetBottomBar() {
     ${meetBarBtn('meet-present-btn', 'screenShare', 'Present screen')}
     <button type="button" class="meet-bar-btn" id="meet-captions-btn" title="Captions">CC</button>
     <div class="meet-bar-sep"></div>
-    ${meetBarBtn('meet-chat-btn', 'fileText', 'Chat')}
+    <button type="button" class="meet-bar-btn" id="meet-chat-btn" title="Chat">${meetIconInner('fileText')}<span id="meet-chat-count" class="mode-nav-badge" style="display:none;"></span></button>
     <button type="button" class="meet-bar-btn" id="meet-people-btn" title="People">${meetIconInner('users')}<span id="meet-people-count" class="mode-nav-badge" style="display:none;"></span></button>
-    <button type="button" class="meet-bar-btn" id="meet-activities-btn" title="Activities">✨</button>
+    <button type="button" class="meet-bar-btn" id="meet-activities-btn" title="Activities">✨<span id="meet-activities-count" class="mode-nav-badge" style="display:none;"></span></button>
     <div class="meet-bar-sep"></div>
     <button type="button" class="meet-bar-btn danger" id="meet-leave-btn" title="Leave meeting">${meetIconInner('phoneOff')}</button>
   `;
@@ -7260,10 +7681,12 @@ function renderMeetBottomBar() {
   handBtn.onclick = () => toggleHandRaise();
 
   document.getElementById('meet-react-btn').onclick = (e) => toggleReactionPicker(e.currentTarget);
-  document.getElementById('meet-present-btn').onclick = () => {
-    if (inAnyCall) { if (panelScreenBtn) panelScreenBtn.click(); }
-    else addSystemMessage('Start or join a call first to present your screen.');
-  };
+  // requestScreenShare() handles everything on its own now — capturing the
+  // screen, transparently starting/joining whatever call is needed to
+  // actually deliver it, and (for non-hosts) asking the room host first —
+  // so this no longer needs to gate on inAnyCall or fall back to a "start
+  // a call first" message.
+  document.getElementById('meet-present-btn').onclick = () => requestScreenShare();
   const capBtn = document.getElementById('meet-captions-btn');
   capBtn.classList.toggle('active', captionsEnabled);
   capBtn.onclick = () => toggleCaptions(capBtn);
@@ -7271,6 +7694,8 @@ function renderMeetBottomBar() {
   document.getElementById('meet-chat-btn').onclick = () => toggleModeSecondaryPanel('chat');
   document.getElementById('meet-people-btn').onclick = () => toggleModeSecondaryPanel('people');
   document.getElementById('meet-activities-btn').onclick = () => toggleModeSecondaryPanel('activities');
+  updateMeetBadges();
+  updatePresentButtonsActive();
   document.getElementById('meet-leave-btn').onclick = () => {
     if (inAnyCall) {
       if (groupCallState === 'active' || groupCallState === 'available') leaveGroupCall();
@@ -7342,12 +7767,15 @@ function openModeSecondaryPanel(which) {
     // `.panel-open`, but its two children stay display:none).
     chatAreaEl.classList.remove('hidden');
     composerFooterEl.classList.remove('hidden');
+    markChatSeen();
   } else if (which === 'people') {
     renderPeoplePanel(modeSecondary);
   } else if (which === 'activities') {
     renderActivitiesPanel(modeSecondary);
+    markPollsSeen(); // Polls is the tab shown by default when Activities opens
   } else if (which === 'breakouts') {
     renderBreakoutsPanel(modeSecondary);
+    markBreakoutsSeen();
   } else if (which === 'timer') {
     renderTimerPanel(modeSecondary);
   } else if (which === 'quiz') {
@@ -7418,9 +7846,9 @@ function renderActivitiesPanel(container) {
   container.innerHTML = `
     <div class="mode-panel">
       <div class="mode-panel-tabs">
-        <button class="mode-panel-tab active" data-atab="polls">Polls</button>
-        <button class="mode-panel-tab" data-atab="qna">Q&amp;A</button>
-        <button class="mode-panel-tab" data-atab="breakouts">Breakouts</button>
+        <button class="mode-panel-tab active" data-atab="polls">Polls<span id="atab-polls-count" class="tab-badge" style="display:none;"></span></button>
+        <button class="mode-panel-tab" data-atab="qna">Q&amp;A<span id="atab-qna-count" class="tab-badge" style="display:none;"></span></button>
+        <button class="mode-panel-tab" data-atab="breakouts">Breakouts<span id="atab-breakouts-count" class="tab-badge" style="display:none;"></span></button>
       </div>
       <div class="mode-panel-body" id="activities-body"></div>
     </div>`;
@@ -7429,8 +7857,12 @@ function renderActivitiesPanel(container) {
       container.querySelectorAll('.mode-panel-tab').forEach((t) => t.classList.remove('active'));
       tab.classList.add('active');
       renderActivitiesTab(tab.dataset.atab, container.querySelector('#activities-body'));
+      if (tab.dataset.atab === 'polls') markPollsSeen();
+      else if (tab.dataset.atab === 'qna') markQnaSeen();
+      else if (tab.dataset.atab === 'breakouts') markBreakoutsSeen();
     };
   });
+  updateMeetBadges();
   renderActivitiesTab('polls', container.querySelector('#activities-body'));
 }
 function renderActivitiesTab(tab, body) {
@@ -7672,7 +8104,7 @@ function renderPollsTab(body) {
     };
   });
 }
-roomPolls.observe(() => { if (document.getElementById('polls-list')) renderPollsTab(document.getElementById('polls-list').parentElement); });
+roomPolls.observe(() => { updateMeetBadges(); if (document.getElementById('polls-list')) renderPollsTab(document.getElementById('polls-list').parentElement); });
 
 // ---- Q&A (Meet) -----------------------------------------------------
 function submitQuestion(text) {
@@ -7730,17 +8162,24 @@ function renderQnaTab(body) {
   list.querySelectorAll('[data-answered]').forEach((b) => b.onclick = () => markAnswered(b.dataset.answered));
   list.querySelectorAll('[data-remove]').forEach((b) => b.onclick = () => removeQuestion(b.dataset.remove));
 }
-roomQna.observe(() => { if (document.getElementById('qna-list')) renderQnaTab(document.getElementById('qna-list').parentElement); });
+roomQna.observe(() => { updateMeetBadges(); if (document.getElementById('qna-list')) renderQnaTab(document.getElementById('qna-list').parentElement); });
 
 // ---- Breakout rooms (Meet) -------------------------------------------
 // Logical grouping, not separate signaling rooms — everyone stays on the
 // same P2P mesh/room the whole time (per the architecture rules: no
-// second networking system). Being "in" a breakout just means: your
-// group-call audio/video from peers outside your breakout gets muted
-// locally, and chat messages you send while assigned get tagged with your
-// breakout id so the message list can show/hide them appropriately. The
-// host can always see everyone (no filtering applied to the host's own
-// call/chat rendering) so they can float between rooms.
+// second networking system). Being "in" a breakout means: your group-call
+// audio/video to/from peers outside your breakout gets muted and hidden
+// locally, on every participant's client. Chat is NOT split by breakout —
+// everyone in the room sees the same shared chat regardless of breakout
+// assignment (an earlier version of this comment claimed messages got
+// tagged with a breakout id for filtering, but that was never actually
+// implemented; documenting the real behavior here rather than partitioning
+// chat, since a shared "ask the host something" channel while split into
+// breakouts is arguably useful to keep, not a bug). The host can always
+// see/hear everyone (no filtering applied to the host's own call
+// rendering) so they can float between rooms. Whoever gets moved is told
+// about it directly — see notifyMyBreakoutChange() below — since silently
+// muting/hiding people with zero explanation was confusing on its own.
 function breakoutState() {
   return { rooms: roomBreakouts.get('rooms') || {}, assignments: roomBreakouts.get('assignments') || {} };
 }
@@ -7774,6 +8213,31 @@ function closeAllBreakouts() {
   applyBreakoutFiltering();
 }
 function myBreakoutId() { return breakoutState().assignments[myId] || null; }
+// undefined = "haven't looked at my own assignment yet" (covers page load —
+// don't fire a notification just because the Yjs doc synced in the state
+// that was already there). Once initialized it's always a real id or null.
+let lastKnownMyBreakoutId;
+// The one piece of breakout feedback that was completely missing: getting
+// assigned to (or pulled out of) a breakout used to be silent — the only
+// sign anything happened was other people's video/audio disappearing or
+// reappearing, with no explanation. This tells the affected user directly,
+// the same way other state changes already do (addSystemMessage), and also
+// flags it as unread on the Activities/Breakouts badge until they open that
+// tab — see updateMeetBadges().
+function notifyMyBreakoutChange() {
+  const cur = myBreakoutId();
+  if (lastKnownMyBreakoutId === undefined) { lastKnownMyBreakoutId = cur; return; }
+  if (cur === lastKnownMyBreakoutId) return;
+  lastKnownMyBreakoutId = cur;
+  breakoutsTabSeen = false;
+  if (cur) {
+    const { rooms } = breakoutState();
+    const name = (rooms[cur] && rooms[cur].name) || 'a breakout room';
+    addSystemMessage(`The host moved you to ${name}. You can still hear/see the host, but other main-room participants outside your room are muted for you until you're brought back.`);
+  } else {
+    addSystemMessage("You're back in the main room.");
+  }
+}
 // Applies local media muting based on breakout assignment — the host
 // (session.isInitiator) never filters their own view, matching "host can
 // still see/hear everyone" expectations for a room facilitator.
@@ -7796,6 +8260,8 @@ function applyBreakoutFiltering() {
 }
 roomBreakouts.observe(() => {
   applyBreakoutFiltering();
+  notifyMyBreakoutChange();
+  updateMeetBadges();
   const panel = document.getElementById('breakouts-list');
   if (panel) renderBreakoutsTab(panel.parentElement);
 });
@@ -7836,6 +8302,81 @@ function renderBreakoutsTab(body) {
       sel.onchange = () => { if (sel.value) { assignToBreakout(sel.value, sel.dataset.assignBo); sel.value = ''; } };
     });
   }
+}
+
+// ---- Unread / update badges (Meet: Chat/Polls/Q&A/Breakouts, Work:
+// Chat/Tasks) ------------------------------------------------------
+// Small numeric counts using the same look as the existing
+// meet-people-count badge (.mode-nav-badge). This is pure "have I looked
+// at this yet" bookkeeping — it doesn't change what data exists, just
+// tracks how much of it this client has already seen, so a badge reflects
+// genuinely-new items and clears once you actually open that tab/panel
+// instead of just counting forever or double-counting things you've
+// already viewed.
+let seenChatLogLen = 0;           // chatLog.length as of the last time Chat was opened
+const seenPollIds = new Set();    // poll ids seen (Activities > Polls opened)
+const seenQnaIds = new Set();     // question ids seen (Activities > Q&A opened)
+const seenTaskIds = new Set();    // task ids seen (Work > Tasks opened)
+let breakoutsTabSeen = true;      // false right after a breakout change until the Breakouts tab is opened
+
+function unreadChatCount() {
+  if (seenChatLogLen >= chatLog.length) return 0;
+  let n = 0;
+  for (let i = seenChatLogLen; i < chatLog.length; i++) {
+    const m = chatLog[i];
+    if (m && m.kind !== 'system' && m.from !== 'me' && !m.deleted) n++;
+  }
+  return n;
+}
+function markChatSeen() {
+  seenChatLogLen = chatLog.length;
+  updateMeetBadges();
+  updateWorkBadges();
+}
+
+function unreadPollCount() {
+  let n = 0;
+  roomPolls.forEach((_v, id) => { if (!seenPollIds.has(id)) n++; });
+  return n;
+}
+function markPollsSeen() { roomPolls.forEach((_v, id) => seenPollIds.add(id)); updateMeetBadges(); }
+
+function unreadQnaCount() {
+  let n = 0;
+  roomQna.forEach((_v, id) => { if (!seenQnaIds.has(id)) n++; });
+  return n;
+}
+function markQnaSeen() { roomQna.forEach((_v, id) => seenQnaIds.add(id)); updateMeetBadges(); }
+
+function markBreakoutsSeen() { breakoutsTabSeen = true; updateMeetBadges(); }
+
+function unreadTaskCount() {
+  let n = 0;
+  roomTasks.forEach((_v, id) => { if (!seenTaskIds.has(id)) n++; });
+  return n;
+}
+function markTasksSeen() { roomTasks.forEach((_v, id) => seenTaskIds.add(id)); updateWorkBadges(); }
+
+function setBadgeEl(el, n) {
+  if (!el) return;
+  if (n > 0) { el.textContent = n > 99 ? '99+' : String(n); el.style.display = 'inline-block'; }
+  else { el.style.display = 'none'; }
+}
+
+// Cheap enough (a handful of DOM lookups + Yjs map iterations) to call
+// freely from every place that can change one of these counts, rather than
+// threading "did anything change" plumbing through each call site.
+function updateMeetBadges() {
+  setBadgeEl(document.getElementById('meet-chat-count'), unreadChatCount());
+  const activitiesTotal = unreadPollCount() + unreadQnaCount() + (breakoutsTabSeen ? 0 : 1);
+  setBadgeEl(document.getElementById('meet-activities-count'), activitiesTotal);
+  setBadgeEl(document.getElementById('atab-polls-count'), unreadPollCount());
+  setBadgeEl(document.getElementById('atab-qna-count'), unreadQnaCount());
+  setBadgeEl(document.getElementById('atab-breakouts-count'), breakoutsTabSeen ? 0 : 1);
+}
+function updateWorkBadges() {
+  setBadgeEl(document.getElementById('work-chat-count'), unreadChatCount());
+  setBadgeEl(document.getElementById('work-tasks-count'), unreadTaskCount());
 }
 
 // ---- Gaming mode -------------------------------------------------
@@ -7917,7 +8458,7 @@ function renderGamingQuickControls() {
   const inVoice = groupCallState === 'active' || groupCallState === 'available' || inCall;
   el.innerHTML = `
     <button type="button" id="gq-mic-btn" title="Mute/unmute">${meetIconInner('mic')}</button>
-    <button type="button" id="gq-deafen-btn" title="Deafen">${meetIconInner('micOff')}</button>
+    <button type="button" id="gq-deafen-btn" title="${deafened ? 'Undeafen' : 'Deafen'}">${meetIconInner(deafened ? 'headphonesOff' : 'headphones')}</button>
     <button type="button" id="gq-cam-btn" title="Camera">${meetIconInner('video')}</button>
     <button type="button" id="gq-ptt-btn" title="Push-to-talk (hold Space)">PTT</button>
     <button type="button" id="gq-leave-btn" class="danger-active" title="Leave voice" style="${inVoice ? '' : 'display:none;'}">${meetIconInner('phoneOff')}</button>
@@ -8076,13 +8617,13 @@ function buildWorkLayout() {
   modeSidebar.classList.remove('hidden');
   modeSidebar.innerHTML = `
     <div class="mode-nav-header">💼 Work</div>
-    <button type="button" class="mode-nav-item" data-work-nav="chat">${navIcon('fileText')} Chat</button>
+    <button type="button" class="mode-nav-item" data-work-nav="chat">${navIcon('fileText')} Chat<span id="work-chat-count" class="mode-nav-badge" style="display:none;"></span></button>
     <button type="button" class="mode-nav-item" data-work-nav="people">${navIcon('users')} People</button>
     <div class="mode-nav-section">Workspace</div>
     <button type="button" class="mode-nav-item" data-work-nav="board">${navIcon('grid')} Board</button>
     <button type="button" class="mode-nav-item" data-work-nav="code">${navIcon('code')} Code</button>
     <button type="button" class="mode-nav-item" data-work-nav="canvas">${navIcon('fileText')} Canvas</button>
-    <button type="button" class="mode-nav-item" data-work-nav="tasks">${navIcon('grid')} Tasks</button>
+    <button type="button" class="mode-nav-item" data-work-nav="tasks">${navIcon('grid')} Tasks<span id="work-tasks-count" class="mode-nav-badge" style="display:none;"></span></button>
     <button type="button" class="mode-nav-item" data-work-nav="files">${navIcon('paperclip')} Files</button>
     <div class="mode-nav-section">Call</div>
     <button type="button" class="mode-nav-item" data-work-nav="huddle">${navIcon('phone')} Huddle</button>
@@ -8090,6 +8631,7 @@ function buildWorkLayout() {
   modeSidebar.querySelectorAll('[data-work-nav]').forEach((btn) => {
     btn.onclick = () => selectWorkNav(btn.dataset.workNav);
   });
+  updateWorkBadges();
   // 'huddle' is deliberately excluded from WORK_TABS (it isn't shown in the
   // regular workspace tab row — see renderWorkMain), but it's still a valid
   // tab a user can be sitting on. Without allowing it here too, any full
@@ -8109,6 +8651,7 @@ function selectWorkNav(which) {
   modeSecondary.classList.remove('panel-open');
   restoreChatToSecondaryHome();
   renderWorkMain(which);
+  if (which === 'tasks') markTasksSeen();
 }
 
 function renderWorkMain(which) {
@@ -8268,7 +8811,7 @@ function openTaskEditor(id, allPeople) {
   backdrop.querySelector('#task-modal-close').onclick = () => closeTaskEditor();
   backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeTaskEditor(); });
 }
-roomTasks.observe(() => { const b = document.getElementById('tasks-board'); if (b) renderTasksBoard(b.parentElement); });
+roomTasks.observe(() => { updateWorkBadges(); const b = document.getElementById('tasks-board'); if (b) renderTasksBoard(b.parentElement); });
 
 // ---- Canvas (Work) — block-based collaborative doc -------------------
 // Not full rich-text (no ProseMirror/contentEditable-HTML diffing here —
@@ -8355,38 +8898,100 @@ function renderCanvasTab(body) {
   });
   renderCanvasDoc(body.querySelector('#canvas-doc'));
 }
+// Builds one block's DOM node from scratch (used the first time a block id
+// shows up) and wires its event handlers once, up front, rather than
+// re-assigning them on every render — the handlers close over `id`, not
+// over any per-render `b` snapshot, so they always see live data.
+function buildCanvasBlockEl(id) {
+  const b = roomCanvasBlocks.get(id) || { type: 'p', text: '', checked: false };
+  const el = document.createElement('div');
+  el.className = 'canvas-block';
+  el.dataset.id = id;
+  el.dataset.type = b.type;
+  el.dataset.checked = String(!!b.checked);
+  el.contentEditable = 'true';
+  if (b.type === 'checklist') {
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.className = 'canvas-block-checkbox';
+    cb.checked = !!b.checked;
+    cb.onclick = (e) => { e.stopPropagation(); toggleCanvasChecked(id); };
+    el.appendChild(cb);
+  }
+  const menu = document.createElement('span');
+  menu.className = 'canvas-block-menu';
+  const delBtn = document.createElement('button');
+  delBtn.type = 'button';
+  delBtn.dataset.cvDel = id;
+  delBtn.title = 'Delete';
+  delBtn.textContent = '✕';
+  delBtn.onclick = (e) => { e.stopPropagation(); deleteCanvasBlock(id); };
+  menu.appendChild(delBtn);
+  el.appendChild(menu);
+  const textNode = document.createTextNode(b.text || '');
+  el.insertBefore(textNode, el.firstChild ? el.firstChild.nextSibling : null);
+
+  el.oninput = () => {
+    const t = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.nodeValue).join('');
+    setCanvasBlockText(id, t);
+  };
+  el.onkeydown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const cur = roomCanvasBlocks.get(id);
+      const newId = addCanvasBlock(id, cur && (cur.type === 'h1' || cur.type === 'h2') ? 'p' : (cur ? cur.type : 'p'));
+      setTimeout(() => { const n = document.getElementById('canvas-doc'); const target = n && n.querySelector(`[data-id="${newId}"]`); if (target) target.focus(); }, 30);
+    }
+  };
+  return el;
+}
+
+// Reconciles the doc's DOM against the current block order/content instead
+// of rebuilding it from scratch on every render. The old version replaced
+// container.innerHTML wholesale on every keystroke (since typing writes
+// into the shared Yjs doc, which fires this same render on the very client
+// that just typed) — that tore down and recreated every contenteditable
+// element mid-edit, and simply calling .focus() on the fresh replacement
+// doesn't restore where the caret was, so the cursor kept jumping to the
+// start of the block on every character. Now existing block elements are
+// reused in place, and a block's own text is only touched here when it's
+// NOT the one currently focused (a remote edit can still update it; your
+// own typing is already reflected in the DOM and doesn't need to be
+// written back into itself).
 function renderCanvasDoc(container) {
   const order = canvasBlockOrder();
-  const focusedId = document.activeElement && document.activeElement.closest ? (document.activeElement.closest('.canvas-block') || {}).dataset?.id : null;
-  container.innerHTML = order.map((id) => {
-    const b = roomCanvasBlocks.get(id);
-    if (!b) return '';
-    return `<div class="canvas-block" data-id="${id}" data-type="${b.type}" data-checked="${!!b.checked}" contenteditable="true">
-      ${b.type === 'checklist' ? `<input type="checkbox" class="canvas-block-checkbox" ${b.checked ? 'checked' : ''} />` : ''}
-      <span class="canvas-block-menu"><button type="button" data-cv-del="${id}" title="Delete">✕</button></span>
-    </div>`;
-  }).join('');
+  const activeEl = document.activeElement;
+  const editingId = activeEl && activeEl.classList && activeEl.classList.contains('canvas-block') ? activeEl.dataset.id : null;
+
+  // Drop DOM nodes for blocks that no longer exist.
+  container.querySelectorAll('.canvas-block').forEach((el) => {
+    if (!order.includes(el.dataset.id)) el.remove();
+  });
+
+  let prevEl = null;
   order.forEach((id) => {
     const b = roomCanvasBlocks.get(id);
-    const el = container.querySelector(`[data-id="${id}"]`);
-    if (!el || !b) return;
-    // Set text content without clobbering the checkbox/menu children.
-    let textNode = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
-    if (!textNode) { textNode = document.createTextNode(''); el.insertBefore(textNode, el.firstChild ? el.firstChild.nextSibling : null); }
-    if (textNode.nodeValue !== b.text) textNode.nodeValue = b.text;
-    el.oninput = () => {
-      const t = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.nodeValue).join('');
-      setCanvasBlockText(id, t);
-    };
-    el.onkeydown = (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); const newId = addCanvasBlock(id, b.type === 'h1' || b.type === 'h2' ? 'p' : b.type); setTimeout(() => { const n = container.querySelector(`[data-id="${newId}"]`); if (n) n.focus(); }, 30); }
-    };
+    if (!b) return;
+    let el = container.querySelector(`[data-id="${id}"]`);
+    if (!el) el = buildCanvasBlockEl(id);
+
+    // Keep DOM order in sync with the CRDT's block order.
+    const wantPos = prevEl ? prevEl.nextElementSibling : container.firstElementChild;
+    if (wantPos !== el) container.insertBefore(el, wantPos || null);
+    prevEl = el;
+
+    if (el.dataset.type !== b.type) el.dataset.type = b.type;
+    const checkedStr = String(!!b.checked);
+    if (el.dataset.checked !== checkedStr) el.dataset.checked = checkedStr;
     const cb = el.querySelector('.canvas-block-checkbox');
-    if (cb) cb.onclick = (e) => { e.stopPropagation(); toggleCanvasChecked(id); };
-    const delBtn = el.querySelector('[data-cv-del]');
-    if (delBtn) delBtn.onclick = (e) => { e.stopPropagation(); deleteCanvasBlock(id); };
+    if (cb && cb.checked !== !!b.checked) cb.checked = !!b.checked;
+
+    if (id !== editingId) {
+      let textNode = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
+      if (!textNode) { textNode = document.createTextNode(''); el.insertBefore(textNode, el.firstChild ? el.firstChild.nextSibling : null); }
+      if (textNode.nodeValue !== b.text) textNode.nodeValue = b.text;
+    }
   });
-  if (focusedId) { const el = container.querySelector(`[data-id="${focusedId}"]`); if (el) el.focus(); }
 }
 
 // ---- Files panel (Work) — surfaces the existing file-transfer history --
@@ -8500,9 +9105,13 @@ function buildStudyLayout() {
     const others = connectedPeers();
     if (others.length > 1) sendGroupCallInvite('video'); else if (videoCallBtn) videoCallBtn.click();
   };
-  document.getElementById('study-screen-btn').onclick = () => { if (inCall || groupCallState !== 'idle') { if (panelScreenBtn) panelScreenBtn.click(); } else addSystemMessage('Start a video call first to share your screen.'); };
+  // Reuses the exact same requestScreenShare() entry point as Meet mode —
+  // see that function for the direct-share/permission-request logic —
+  // rather than duplicating the old "start a call first" gating here.
+  document.getElementById('study-screen-btn').onclick = () => requestScreenShare();
   document.getElementById('study-hand-btn').classList.toggle('active', !!roomHandRaise.get(myId));
   renderStudyTimerDisplay();
+  updatePresentButtonsActive();
   if (modeChatOpen && ['timer', 'quiz', 'chat'].includes(lastMeetPanel)) openModeSecondaryPanel(lastMeetPanel);
 }
 
@@ -8668,6 +9277,33 @@ roomQuiz.observe(() => { const p = document.getElementById('quiz-panel-body'); i
 // Netflix/Disney+/Prime Video, so this deliberately does NOT try to
 // embed or fake support for them.
 function watchState() { return { url: roomWatch.get('url') || null, playing: !!roomWatch.get('playing'), positionAt: roomWatch.get('positionAt') || 0, position: roomWatch.get('position') || 0, controllerId: roomWatch.get('controllerId') || null }; }
+
+// Load URL only ever works with a direct, fetchable video file — the exact
+// same thing a plain HTML5 <video src="..."> tag can play (.mp4/.webm/
+// .ogg, effectively). A YouTube/Vimeo/etc. page URL was never going to
+// work here: those sites don't serve the video as one plain file at that
+// address at all — playback goes through their own JS player, fetching
+// encrypted/adaptive chunks a <video> tag can't be pointed at directly.
+// Recreating that would mean embedding their official player (e.g.
+// YouTube's IFrame API) with a completely separate playback/sync system
+// from the one this Watch mode uses, which doesn't exist here — so rather
+// than pretend to support it and fail with a generic error later, this
+// catches the well-known cases upfront with an honest, specific reason.
+const UNSUPPORTED_VIDEO_HOSTS = [
+  { hosts: ['youtube.com', 'youtu.be'], message: "That's a YouTube link. YouTube doesn't serve a direct, fetchable video file at that address — playback goes through YouTube's own player, in encrypted/adaptive chunks, not something a plain video tag can load. Supporting YouTube properly would need a separate embedded-player system with its own sync mechanism, which Watch mode doesn't have. Use \"Choose local file\" instead, or a direct link to a video file (.mp4/.webm/.ogg)." },
+  { hosts: ['vimeo.com'], message: "That's a Vimeo link — same limitation as YouTube: its pages don't expose a direct, fetchable video file, only their own player. Use \"Choose local file\" instead, or a direct link to a video file (.mp4/.webm/.ogg)." },
+  { hosts: ['netflix.com', 'disneyplus.com', 'primevideo.com', 'hulu.com', 'hbomax.com', 'max.com', 'peacocktv.com', 'appletv.com', 'tv.apple.com'], message: "That's a DRM-protected streaming service. Browsers deliberately block extracting or relaying that video — no app, including this one, can play it outside the service's own official app or player. Use \"Choose local file\" instead, or a direct link to a video file (.mp4/.webm/.ogg)." },
+  { hosts: ['tiktok.com', 'instagram.com', 'facebook.com', 'twitch.tv'], message: "That page doesn't expose a direct, fetchable video file — like YouTube, it's served through the site's own player. Use \"Choose local file\" instead, or a direct link to a video file (.mp4/.webm/.ogg)." },
+];
+function unsupportedVideoHostMessage(url) {
+  let host;
+  try { host = new URL(url).hostname.replace(/^www\./i, '').toLowerCase(); } catch { return null; }
+  for (const entry of UNSUPPORTED_VIDEO_HOSTS) {
+    if (entry.hosts.some((h) => host === h || host.endsWith('.' + h))) return entry.message;
+  }
+  return null;
+}
+
 function setWatchSource(url) {
   roomWatch.set('url', url);
   roomWatch.set('playing', false);
@@ -8744,6 +9380,7 @@ function buildWatchLayout() {
         <div style="font-size:15px;font-weight:600;">Load something to watch together</div>
         <p>Paste a direct video file URL (.mp4/.webm), or pick a local file everyone in the room also has — Troxengy can't play DRM-protected streaming services (Netflix, Disney+, Prime Video, etc.) since browsers don't allow extracting or relaying that content. A local file isn't transferred to others — each person picks their own copy of the same file and playback stays in sync.</p>
         <input type="text" id="watch-url-input" placeholder="https://example.com/video.mp4" />
+        <div id="watch-url-error" style="display:none;color:var(--danger);font-size:12.5px;margin-top:-4px;"></div>
         <div style="display:flex;gap:8px;">
           <button type="button" class="primary-btn" id="watch-load-url-btn" style="width:auto;margin:0;">Load URL</button>
           <button type="button" class="secondary-btn" id="watch-load-file-btn" style="width:auto;margin:0;">Choose local file</button>
@@ -8752,7 +9389,25 @@ function buildWatchLayout() {
       </div>`;
     document.getElementById('watch-load-url-btn').onclick = () => {
       const url = document.getElementById('watch-url-input').value.trim();
-      if (url) setWatchSource(url);
+      if (!url) return;
+      const errEl = document.getElementById('watch-url-error');
+      // Recognized non-direct-file sites (YouTube, Vimeo, DRM streaming
+      // services, etc.) are caught here instead of being sent through the
+      // player — without this, everyone in the room would just see the
+      // same generic "couldn't load this video" failure a few seconds
+      // later with no explanation of *why*, for a whole category of link
+      // that was never going to work no matter what. Anything else is
+      // still just handed to the player as before and relies on its
+      // onerror handling (see wireWatchVideoEvents) — there's no reliable
+      // way to know in advance whether an arbitrary URL is really a
+      // direct video file.
+      const blocked = unsupportedVideoHostMessage(url);
+      if (blocked) {
+        if (errEl) { errEl.textContent = blocked; errEl.style.display = 'block'; }
+        return;
+      }
+      if (errEl) errEl.style.display = 'none';
+      setWatchSource(url);
     };
     document.getElementById('watch-load-file-btn').onclick = () => document.getElementById('watch-file-input').click();
     document.getElementById('watch-file-input').onchange = (e) => {

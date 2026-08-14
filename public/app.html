@@ -10,9 +10,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=20260810d" />
+<link rel="stylesheet" href="style.css?v=20260815a" />
 <link rel="stylesheet" href="entry.css?v=20260810b" />
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="jszip.min.js?v=20260810a"></script>
 <script src="qrcode.min.js?v=20260808r"></script>
 <script src="yjs.min.js?v=20260808r"></script>
 </head>
@@ -818,7 +818,13 @@
 
     <footer id="composer">
       <input id="file-input" type="file" class="hidden" multiple />
-      <button id="attach-btn" title="Send a file" disabled><span class="icon" data-icon="paperclip" aria-hidden="true"></span></button>
+      <div class="composer-plus-wrap">
+        <button id="composer-plus-btn" title="Add" disabled><span class="icon" data-icon="plus" aria-hidden="true"></span></button>
+        <div id="composer-plus-menu" class="composer-plus-menu hidden">
+          <button type="button" id="attach-btn" class="composer-plus-item"><span class="icon" data-icon="paperclip" aria-hidden="true"></span><span>Attach file</span></button>
+          <button type="button" id="emoji-btn" class="composer-plus-item"><span class="icon" data-icon="smile" aria-hidden="true"></span><span>Emoji</span></button>
+        </div>
+      </div>
       <button id="voice-btn" title="Record a voice message" disabled><span class="icon" data-icon="mic" aria-hidden="true"></span></button>
       <input id="message-input" type="text" placeholder="Type a message…" autocomplete="off" disabled />
       <button id="send-btn" class="primary-btn" disabled title="Send"><span class="icon" data-icon="send" aria-hidden="true"></span></button>
@@ -833,6 +839,6 @@
 </div>
 
 <script src="entry.js?v=20260810b"></script>
-<script src="client.js?v=20260810c"></script>
+<script src="client.js?v=20260815a"></script>
 </body>
 </html>

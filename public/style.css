@@ -821,6 +821,24 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 }
 #main-join-requests .request-card { background: var(--panel-2); }
 
+/* Floating Allow/Deny card for non-host screen-share requests — same
+   look as the join-request cards above, just anchored to a small fixed
+   stack in the corner instead of a docked banner, since it can pop up in
+   any mode/screen, not just the initial join flow. */
+#screen-share-requests {
+  position: fixed; top: 74px; right: 16px; z-index: 220;
+  display: flex; flex-direction: column; gap: 8px; width: 300px; max-width: calc(100vw - 32px);
+}
+#screen-share-requests.hidden { display: none; }
+#screen-share-requests .request-card { background: var(--panel-2); box-shadow: 0 10px 28px rgba(0,0,0,.4); }
+
+/* Group video tile presenting-screen indicator */
+.gv-tile.presenting { box-shadow: 0 0 0 2px var(--accent) inset; }
+.gv-presenting-label {
+  position: absolute; top: 8px; left: 8px; background: var(--accent); color: #fff;
+  font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; z-index: 2;
+}
+
 /* Floating, draggable call panel (video calls + screen share) */
 #video-area {
   position: fixed;
@@ -2373,7 +2391,7 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
 }
 #composer .primary-btn { width: auto; margin-top: 0; padding: 12px 22px; }
 
-#attach-btn, #voice-btn {
+#composer-plus-btn, #voice-btn {
   background: var(--panel-2);
   border: 1px solid #2a323e;
   color: var(--text);
@@ -2383,8 +2401,48 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   font-size: 16px;
   flex: none;
 }
-#attach-btn:disabled, #voice-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+#composer-plus-btn:disabled, #voice-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 #voice-btn.recording { background: var(--danger); border-color: var(--danger); }
+
+/* "+" attach/emoji submenu — a single composer button that opens a small
+   dropdown (Attach file, Emoji) instead of two always-visible icon buttons.
+   Same floating-popover shell as .call-more-menu for visual consistency. */
+.composer-plus-wrap { position: relative; flex: none; }
+#composer-plus-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.composer-plus-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 65;
+  background: var(--panel-2);
+  border: 1px solid #2a323e;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  overflow: hidden;
+  min-width: 170px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+.composer-plus-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 7px;
+  color: var(--text);
+  padding: 10px 10px;
+  font-size: 13.5px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.composer-plus-item:hover { background: rgba(255,255,255,0.06); }
+.composer-plus-item .icon-svg, .composer-plus-item svg { width: 17px; height: 17px; flex: none; color: var(--muted); }
 
 /* Attachment preview — shown between picking/dropping/pasting a file and
    it actually being sent, so there's a chance to see it and back out. */
@@ -2421,6 +2479,41 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   z-index: 2;
 }
 .attachment-preview-close:hover { background: rgba(0,0,0,0.6); }
+
+/* In-app confirm dialog (End room, etc.) — replaces window.confirm(). Mirrors
+   the attachment-preview card's panel/border/radius so it reads as part of
+   this app instead of a bare unstyled browser dialog. */
+.confirm-overlay-card {
+  width: min(380px, calc(100vw - 32px));
+  background: var(--panel);
+  border: 1px solid #2a323e;
+  border-radius: 14px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.5);
+}
+.confirm-overlay-title { font-weight: 700; font-size: 16px; }
+.confirm-overlay-body { color: var(--muted); font-size: 13.5px; line-height: 1.4; }
+.confirm-overlay-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.confirm-overlay-actions button {
+  padding: 10px 16px;
+  border-radius: 9px;
+  border: 1px solid #2a323e;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.confirm-overlay-actions button:hover { filter: brightness(1.15); }
+.confirm-overlay-actions button.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+.confirm-overlay-actions button.danger:hover { filter: brightness(1.1); }
 #attachment-preview-body {
   display: flex;
   align-items: center;
@@ -2777,6 +2870,13 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   position: absolute; top: -4px; right: -4px; background: var(--accent);
   border-radius: 8px; font-size: 9.5px; padding: 0 4px; font-weight: 700;
 }
+/* Same small pill as .mode-nav-badge, but inline next to tab/nav text
+   instead of absolutely positioned in a button's corner — used for the
+   Polls/Q&A/Breakouts tab counts and reused by any other inline label. */
+.tab-badge {
+  display: inline-block; margin-left: 6px; background: var(--accent); color: #fff;
+  border-radius: 9px; padding: 0 5px; font-size: 9.5px; font-weight: 700; line-height: 15px; vertical-align: 1px;
+}
 .meet-bar-sep { width: 1px; height: 26px; background: #2a323e; margin: 0 4px; align-self: center; }
 
 /* ---- Generic mode side panel (People / Activities / Polls / Q&A / etc.) --- */
@@ -2816,6 +2916,23 @@ input[type="text"][readonly] { opacity: 0.85; cursor: default; }
   background: none; border: none; font-size: 22px; cursor: pointer; border-radius: 8px; padding: 4px 6px;
 }
 .reaction-picker button:hover { background: rgba(255,255,255,0.08); }
+
+/* Composer emoji picker — same floating-popover shell as .call-more-menu/
+   .reaction-picker, just a wider grid since it holds a full emoji set
+   instead of a handful of quick reactions. Anchored above the composer's
+   emoji button (bottom: 100%+8px, from .call-more-menu) so it opens
+   upward and never covers the message being typed. */
+.emoji-picker-grid {
+  display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; padding: 8px;
+  max-width: 280px; bottom: calc(100% + 8px); left: 0; right: auto;
+}
+.emoji-picker-grid button {
+  background: none; border: none; font-size: 19px; cursor: pointer; border-radius: 6px; padding: 5px; line-height: 1;
+}
+.emoji-picker-grid button:hover { background: rgba(255,255,255,0.08); }
+@media (max-width: 480px) {
+  .emoji-picker-grid { grid-template-columns: repeat(6, 1fr); max-width: calc(100vw - 24px); }
+}
 
 /* Hand-raised badge on the mode chip / bottom bar */
 .hand-raised-badge {
