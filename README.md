@@ -1,13 +1,17 @@
 # Troxengy
 
-A self-hosted, peer-to-peer chat and calling app for small groups. One link
-gets everyone in — no accounts, no installs, and once the connection is up,
-the server never sees a single message, file, call, or keystroke.
+An all-in-one collaboration room — chat, calls, screen share, file
+transfer, voice messages, a shared whiteboard, and more, all in the same
+place. No signup, no login, no workspace to configure: open the app,
+create a room, share the link, and start. Not every conversation needs a
+permanent account behind it — the room exists only while it's open, and
+when it ends there's nothing left to manage.
 
-Built for the "instant, works anywhere, nothing stored" pitch: create a
-room, share a link (or a QR code), and up to 5 people are talking directly
-to each other over an encrypted mesh — on the same Wi-Fi or across the
-world.
+It's also peer-to-peer and end-to-end encrypted. One link gets everyone
+in — up to 5 people, talking directly to each other over an encrypted
+mesh, on the same Wi-Fi or across the world. Once the connection is up,
+the server never sees a single message, file, call, or keystroke; its only
+job is helping browsers find each other.
 
 <!--
   Screenshots go here. Suggested set (drop images into docs/screenshots/
@@ -27,6 +31,7 @@ world.
 ## Contents
 
 - [Features](#features)
+- [Room modes](#room-modes)
 - [How it works](#how-it-works)
 - [Quick start](#quick-start)
 - [Creating and joining a room](#creating-and-joining-a-room)
@@ -83,6 +88,30 @@ world.
   both sides before switching over — never silent
 - Clear connection-method indicator: local network, direct internet, mesh,
   or backup relay
+
+## Room modes
+
+A room isn't locked into being just a chat window. Switch its mode at any
+point and the conversation, connections, and shared pad all carry over —
+nothing resets:
+
+- **Chat** — a fast, private thread with reliable file transfer and voice
+  messages built in.
+- **Meet** — face-to-face group video, with direct screen sharing,
+  active-speaker focus, hand-raise, reactions, polls/Q&A, and breakout
+  rooms.
+- **Work** — a shared whiteboard and live code pad that sync instantly,
+  a task list, chat, and a voice huddle, all in one place.
+- **Gaming** — low-friction voice with quick controls, built for a group
+  that just wants to play.
+- **Study** — quizzes, a timer, and raised hands — a quiet room built for
+  focus, together.
+- **Watch** — load a video (a direct file URL, or a locally shared file)
+  and stay in sync — play, pause, and seek move together in real time.
+- **Custom** — start plain and add exactly what the moment needs.
+
+Unread badges on chat, tasks, polls, and Q&A make it easy to tell what
+changed while you were looking at something else in the room.
 
 ## How it works
 
