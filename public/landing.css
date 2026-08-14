@@ -372,6 +372,15 @@ body.cursor-ready a, body.cursor-ready button { cursor: none; }
 /* =======================================================================
    MODES rail
 ======================================================================= */
+/* Recreates the exact box a plain .section provides (centered, capped at
+   --container, padded by --gutter) so .modes-rail's own negative-margin
+   bleed trick below has the same padding to cancel out no matter whether
+   the section around it is light or dark. Needed because .section-dark's
+   children are individually re-centered via `.section-dark > *`, and that
+   rule loses to .modes-rail's own margin at equal specificity — without
+   this wrapper the rail would hug the left edge instead of staying
+   centered on wide screens. */
+.modes-rail-wrap { max-width: var(--container); margin: 0 auto; padding: 0 var(--gutter); }
 .modes-rail {
   display: flex; gap: 22px; overflow-x: auto; scroll-snap-type: x mandatory;
   padding-bottom: 8px; margin: 0 calc(var(--gutter) * -1); padding-left: var(--gutter); padding-right: var(--gutter);
